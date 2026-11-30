@@ -25,6 +25,7 @@ from foil.runner import (
     first_prompt,
     load_plan,
     load_record,
+    opening_prompt,
     record_path,
     wake_prompt,
 )
@@ -548,6 +549,20 @@ def test_delivered_paths_are_compacted_before_the_record_limit(tmp_path: Path) -
     assert len(encoded) <= MAX_BYTES - 64 * 1024
     assert 0 < len(record["delivered"]) < before
     assert not record["delivered"][0].startswith("mail/seat-1/00000-")
+
+
+def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
+    """A restart on an existing session still delivers the role. An ordinary wake does not."""
+
+    plan = _plan(tmp_path, first="turn", restarted=True)
+    prompt = opening_prompt(plan, [], kind="turn", restarted=True, opening="turn")
+    assert prompt.startswith("Do the task.\n")
+    assert RESTARTED in prompt
+    assert "Re-read" not in prompt
+    ordinary = opening_prompt(plan, [], kind="turn", restarted=False, opening="turn")
+    assert ordinary == "Nothing new for seat-1.\n"
+    assert "Do the task." not in ordinary
+    assert "Re-read" not in ordinary
 
 
 def test_a_system_seat_gets_a_short_first_prompt_and_no_reread_line(tmp_path: Path) -> None:
