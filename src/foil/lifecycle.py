@@ -787,12 +787,10 @@ def _write_instruction(
         branch=branch,
         predecessor=predecessor,
     ).rstrip("\n")
-    if joined:
-        reread = f"Re-read `{path}` after your harness compacts this conversation, or when unsure."
-    elif system:
+    if system and not joined:
         reread = f"These instructions are also kept in `{path}`."
     else:
-        reread = f"Re-read `{path}` whenever you are woken."
+        reread = f"Re-read `{path}` after your harness compacts this conversation, or when unsure."
     text = f"{body}\n{reread}\n"
     scan(text)
     write_bytes(path, text.encode())

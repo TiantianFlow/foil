@@ -298,12 +298,8 @@ def wake_prompt(
         if len(inlined) < len(items)
         else ""
     )
-    if plan["system"]:
-        if unread:
-            lines.append(unread)
-    else:
-        reread = f"Re-read {plan['instruction']} before you act."
-        lines.append(f"{reread} {unread}" if unread else reread)
+    if unread:
+        lines.append(unread)
     return "\n".join(lines) + "\n"
 
 

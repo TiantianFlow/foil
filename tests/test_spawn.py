@@ -748,8 +748,11 @@ def test_launch_prompt_inlines_the_skill_and_only_system_presets_gain_a_flag(
         preset = load_preset(repo, harness)
         if preset["instructions"] is None:
             assert plan["system"] is False
-            assert f"Re-read `{reread}`" in text
-            assert "whenever you are woken." in text
+            assert (
+                f"Re-read `{reread}` after your harness compacts this conversation, "
+                "or when unsure."
+            ) in text
+            assert "whenever you are woken." not in text
         else:
             assert plan["system"] is True
             assert f"These instructions are also kept in `{reread}`." in text

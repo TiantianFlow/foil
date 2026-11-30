@@ -130,10 +130,13 @@ def test_the_wake_prompt_inlines_short_mail_and_names_the_rest(tmp_path: Path) -
     assert lines[1] == "New for seat-1 (2):"
     assert lines[2:4] == [f"t1 lead {short}", f"t2 lead {long}"]
     assert f"--- {short}" in prompt and f"--- {long}" not in prompt
-    assert lines[-1].startswith(f"Re-read {plan['instruction']} before you act. Read each item")
-    assert wake_prompt(plan, [], restarted=False) == (
-        f"Nothing new for seat-1.\nRe-read {plan['instruction']} before you act.\n"
-    )
+    assert lines[-1].startswith("Read each item")
+    assert "Re-read" not in prompt
+    assert first_prompt(plan) == "Do the task.\n"
+    assert wake_prompt(plan, [], restarted=False) == "Nothing new for seat-1.\n"
+    restarted = wake_prompt(plan, [], restarted=True)
+    assert restarted.startswith(RESTARTED)
+    assert "Re-read" not in restarted
 
 
 def test_a_damaged_record_loads_as_defaults(tmp_path: Path) -> None:

@@ -595,7 +595,7 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                 assert text.split("\n", 1)[0] not in first["prompt"], harness
             else:
                 assert first["prompt"].startswith(text.split("\n", 1)[0]), harness
-                assert "Re-read" in second["prompt"], harness
+                assert "Re-read" not in second["prompt"], harness
             assert first["home"] == second["home"] == os.environ["HOME"]
             transcript = _transcript(seat)
             if harness == "agy":
