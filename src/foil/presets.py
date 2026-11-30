@@ -653,6 +653,17 @@ def rotation_index(registry: dict[str, Any], role: str, key: str) -> int:
     return held["next"] if held and held["list"] == key else 0
 
 
+def split_harness(spec: str) -> tuple[str, str]:
+    """`ID` or `ID/MODEL`, the form `foil master renew --harness` accepts."""
+
+    harness, _separator, model = spec.partition("/")
+    if not SAFE_ID.fullmatch(harness) or (model and (model.startswith("-") or "\x00" in model)):
+        raise FoilError(f"foil: unknown harness '{shown(spec)}'")
+    if model:
+        scan(model)
+    return harness, model
+
+
 def model_warning(preset: dict[str, Any], model: str) -> str | None:
     """A warning when ``model`` is not one of the ids the preset lists. Nothing is refused."""
 

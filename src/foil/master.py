@@ -33,6 +33,7 @@ from foil.presets import (
     installed_harness,
     load_preset,
     model_warning,
+    split_harness,
 )
 from foil.project import checkout_for_key, common_dir, project_key, store_root
 from foil.runner import (
@@ -116,15 +117,7 @@ def _ensure(root: Path) -> None:
 
 
 def _split(spec: str) -> tuple[str, str]:
-    harness, sep, model = spec.partition("/")
-    if (
-        not SAFE_ID.fullmatch(harness)
-        or (model and (model.startswith("-") or "\x00" in model))
-    ):
-        raise FoilError(f"foil: unknown harness '{shown(spec)}'")
-    if model:
-        scan(model)
-    return harness, model
+    return split_harness(spec)
 
 
 def _preset(harness: str) -> dict[str, Any]:

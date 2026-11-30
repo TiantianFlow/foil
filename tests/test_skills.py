@@ -23,7 +23,7 @@ FLAGS = {
     ("seat", "spawn"): {"--name", "--task", *_SHARED},
     ("seat", "kill"): {"--all", *_SHARED},
     ("seat", "resume"): set(_SHARED),
-    ("seat", "renew"): set(_SHARED),
+    ("seat", "renew"): {"--harness", *_SHARED},
     ("seat", "list"): {"--json", "--archived", "--all-fleets", *_SHARED},
     ("seat", "archive"): set(_SHARED),
     ("seat", "peek"): {"--lines", "--json", *_SHARED},
