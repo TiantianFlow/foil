@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import http.client
 import json
 import os
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
 from foil.api import inbox
-from foil.cli import main
-from foil.events import KEYS, event_id, notice_flush, runner_flush
+from foil.cli import _build_parser, main
+from foil.events import KEYS, decide_flush, event_id, notice_flush, runner_flush
 from foil.journal import note, read_log
-from foil.project import foil_root
+from foil.master import load_record
+from foil.project import foil_root, store_root
 from foil.store import load_registry
 from tests.test_joined import _handoff
 from tests.test_room_post import _install_tmux
@@ -327,3 +332,163 @@ def test_ordinary_journal_events_are_not_sent(
     assert "leave" in stored
     names = sorted(path.name for path in (fleet / "run" / "lifecycle").glob("*.json"))
     assert names == ["baseline.json"]
+
+
+def _commands() -> set[str]:
+    parser = _build_parser()
+    for action in parser._actions:
+        choices = getattr(action, "choices", None)
+        if isinstance(choices, dict) and "inbox" in choices and "seat" in choices:
+            return set(choices)
+    raise AssertionError("parser has no command list")
+
+
+def _hand_post(url: str, payload: dict) -> None:
+    """A person's own client, not the core sender."""
+
+    parts = urlsplit(url)
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=5)
+    try:
+        connection.request(
+            "POST", parts.path or "/", body=body, headers={"Content-Type": "application/json"}
+        )
+        response = connection.getresponse()
+        response.read()
+    finally:
+        connection.close()
+
+
+def test_a_pause_and_a_decision_are_written_and_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    fleet = _fleet(repo)
+    server, url = _serve([200, 200])
+    try:
+        _target(fleet, url)
+        seat, code, when = "implementer-1", 1, "2026-11-30T02:19:22Z"
+        runner_flush(fleet, "pause", seat=seat, code=code, when=when)
+        text, why, decided = "Ship it", "The tests passed.", "2026-11-30T02:19:23Z"
+        decide_flush(fleet, decided, text, why)
+    finally:
+        _stop(server)
+    assert len(server.bodies) == 2
+    failure, decision = (json.loads(body) for body in server.bodies)
+    assert list(failure) == PAYLOAD_KEYS
+    assert list(decision) == PAYLOAD_KEYS
+    assert failure["event_type"] == "failure"
+    assert failure["task_id"] == ""
+    assert failure["summary"] == "implementer-1 paused (exit 1)"
+    assert failure["status"] == "status.md"
+    assert failure["event_id"] == event_id(fleet.name, "failure", "\x1f".join((seat, when)))
+    assert decision["event_type"] == "decision"
+    assert decision["task_id"] == ""
+    assert decision["summary"] == text
+    assert decision["status"] == "status.md#decisions"
+    assert "why" not in decision
+    assert decision["event_id"] == event_id(
+        fleet.name, "decision", "\x1f".join((decided, text, why))
+    )
+    stored = {record["payload"]["event_type"]: record for record in _records(fleet)}
+    assert set(stored) == {"failure", "decision"}
+    assert stored["failure"]["accepted"] is True
+    assert stored["decision"]["accepted"] is True
+    assert stored["failure"]["payload"]["event_id"] == failure["event_id"]
+    assert stored["decision"]["payload"]["event_id"] == decision["event_id"]
+
+
+def test_a_2xx_response_means_the_target_accepted_the_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    fleet = _fleet(repo)
+    server, url = _serve([202])
+    try:
+        _target(fleet, url)
+        runner_flush(fleet, "pause", seat="implementer-1", code=1, when="2026-11-30T02:19:22Z")
+    finally:
+        _stop(server)
+    assert len(server.bodies) == 1
+    record = _records(fleet)[0]
+    assert record["accepted"] is True
+    assert record["error"] == ""
+    assert "secret-body" not in json.dumps(record)
+    master = load_record(store_root() / "master")
+    assert master["started"] is False
+    assert master["pgid"] == 0
+    assert master["turn_started"] is None
+
+
+def test_a_failed_send_can_be_replayed_by_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    fleet = _fleet(repo)
+    seat, code, when = "implementer-1", 2, "2026-11-30T02:19:22Z"
+    server, url = _serve([500])
+    try:
+        _target(fleet, url)
+        runner_flush(fleet, "pause", seat=seat, code=code, when=when)
+        assert len(server.bodies) == 1
+        record = _records(fleet)[0]
+        payload = record["payload"]
+        assert record["attempted"] is True
+        assert record["accepted"] is False
+        listed = [item for item in inbox(repo, "main", "user") if item["kind"] == "lifecycle"]
+        assert [item["id"] for item in listed] == [f"lifecycle:{payload['event_id']}"]
+        _hand_post(url, payload)
+        assert len(server.bodies) == 2
+        replayed = json.loads(server.bodies[1])
+        assert replayed == payload
+        assert replayed["event_id"] == payload["event_id"]
+        assert replayed["event_id"] == event_id(fleet.name, "failure", "\x1f".join((seat, when)))
+        runner_flush(fleet, "pause", seat=seat, code=code, when=when)
+        assert len(server.bodies) == 2
+    finally:
+        _stop(server)
+    again = _records(fleet)[0]
+    assert again["payload"]["event_id"] == payload["event_id"]
+    assert again["accepted"] is False
+    listed = [item for item in inbox(repo, "main", "user") if item["kind"] == "lifecycle"]
+    assert [item["id"] for item in listed] == [f"lifecycle:{payload['event_id']}"]
+    assert _commands() == {
+        "init", "seat", "send", "quote", "answer", "post", "mail", "board", "memory",
+        "roster", "journal", "decide", "fleet", "inbox", "brief", "master", "doctor", "bridge",
+    }
+
+
+def test_a_lifecycle_send_starts_no_mcp_server_and_no_ui(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = Path(runner_flush.__code__.co_filename).read_text(encoding="utf-8")
+    imported: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            imported.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.append(node.module)
+    assert imported
+    assert not any(
+        "mcp" in name.lower() or "foil_bridge" in name or name in {"tkinter", "curses"}
+        for name in imported
+    )
+    repo = _repo(tmp_path, monkeypatch)
+    fleet = _fleet(repo)
+    server, url = _serve([204])
+    loaded = set(sys.modules)
+    try:
+        _target(fleet, url)
+        runner_flush(fleet, "pause", seat="implementer-1", code=1, when="2026-11-30T02:19:22Z")
+    finally:
+        _stop(server)
+    extra = set(sys.modules) - loaded
+    assert not any(
+        "mcp" in name.lower() or name == "foil_bridge" or name.startswith("foil_bridge.")
+        or name == "tkinter" or name.startswith("tkinter.") or name == "curses"
+        for name in extra
+    )
+    assert len(server.bodies) == 1
+    assert _records(fleet)[0]["accepted"] is True
+    master = load_record(store_root() / "master")
+    assert master["started"] is False and master["pgid"] == 0
