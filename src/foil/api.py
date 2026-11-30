@@ -13,14 +13,22 @@ caller for its thread and does not read or write them on the process.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from foil.answer import answer_question
 from foil.board import post_room, send_mail
 from foil.board_ops import board_list_payload, board_read_payload, show_board_list, show_board_read
 from foil.delivery import pause_fleet, resume_fleet
-from foil.errors import FoilError
-from foil.events import decide_flush
+from foil.errors import FoilError, shown
+from foil.events import (
+    DEFAULT_HEADER,
+    clear_target,
+    configured_target,
+    decide_flush,
+    secret_path,
+    set_target,
+)
 from foil.inbox import (
     collect,
     collect_brief,
@@ -71,7 +79,7 @@ from foil.roster_ops import (
     update_template,
 )
 from foil.scope import bound
-from foil.store import RESERVED, SAFE_ID, fleet_dir, fleet_id, fleet_ids
+from foil.store import RESERVED, SAFE_ID, fleet_dir, fleet_id, fleet_ids, in_seat
 
 VERSION = 1
 
@@ -113,6 +121,7 @@ _ALLOWED = {
     "fleet-pause": {_OUTSIDE, _LEAD},
     "fleet-resume": {_OUTSIDE, _LEAD},
     "fleet-merge": {_OUTSIDE},
+    "fleet-target": {_OUTSIDE},
     "inbox": {_OUTSIDE, _LEAD},
     "brief": {_OUTSIDE, _LEAD},
     "master-start": {_OUTSIDE},
@@ -812,6 +821,52 @@ def fleet_resume(
         resume_fleet(fleet_dir(root))
     print("foil: fleet resumed")
     return {"paused": False}
+
+
+def fleet_target(
+    project: Path | None,
+    fleet: str,
+    caller: str,
+    action: str,
+    url: str | None,
+    header: str | None,
+    *,
+    inside: bool = False,
+    pinned: bool = True,
+) -> dict:
+    """Set, show, or clear one fleet's target, or print the secret path."""
+
+    if os.environ.get("FOIL_MASTER") == "1" and not in_seat():
+        raise FoilError("foil: the master does not set the target")
+    _authorize("fleet-target", caller=caller, inside=inside)
+    if action not in {"set", "show", "clear", "secret"}:
+        raise FoilError(f"foil: unknown target action '{shown(action)}'")
+    if action != "set" and (url is not None or header is not None):
+        raise FoilError(f"foil: target {action} takes no URL")
+    if action == "set" and not url:
+        raise FoilError("foil: URL is required")
+    root = _root(project)
+    with _enter(project, fleet, caller, inside=inside, pinned=pinned):
+        directory = fleet_dir(root)
+        if action == "set":
+            set_target(directory, url or "", header)
+            print("foil: target set")
+            return {"ok": True}
+        if action == "show":
+            target = configured_target(directory)
+            if target is None:
+                print("foil: no target")
+                return {"target": None}
+            name = target.get("header") or DEFAULT_HEADER
+            print(target["url"])
+            print(name)
+            return {"url": target["url"], "header": name}
+        if action == "clear":
+            clear_target(directory)
+            print("foil: target cleared")
+            return {"ok": True}
+        print(secret_path(directory))
+    return {"ok": True}
 
 
 def fleet_merge(
