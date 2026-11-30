@@ -145,7 +145,7 @@ def _check(event: str, fields: dict[str, Any]) -> None:
         raise ValueError("journal kind")
 
 
-def note(fleet: Path, event: str, **fields: Any) -> None:
+def note(fleet: Path, event: str, **fields: Any) -> dict[str, Any]:
     """Append one fact. ``fields`` are that event's fields, in display order."""
 
     ordered = {key: fields[key] for key in _FIELDS[event]}
@@ -153,6 +153,7 @@ def note(fleet: Path, event: str, **fields: Any) -> None:
     with exclusive_lock(_run(fleet) / "journal.lock"):
         record = {"time": _now(), "n": _number(fleet), "event": event, **ordered}
         _append(fleet, _line(record))
+    return record
 
 
 def sent(fleet: Path, board: Path, sender: str, to: str, path: Path) -> None:

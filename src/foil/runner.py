@@ -22,6 +22,7 @@ from foil.board_ops import body_for_inline, front_fields
 from foil.delivery import append, fleet_paused, list_pointers, pending_pointers
 from foil.delivery import skipped as log_skipped
 from foil.errors import FoilError
+from foil.events import runner_flush
 from foil.journal import note, sent
 from foil.store import MAX_BYTES, SAFE_ID, SCHEMA_VERSION, read_json, write_json
 
@@ -538,13 +539,16 @@ class Runner:
         while True:
             self._renew()
             if self._paused():
+                self._lifecycle("between")
                 time.sleep(POLL)
                 continue
             if fleet_paused(self.board.parent):
+                self._lifecycle("between")
                 time.sleep(POLL)
                 continue
             items = self._new()
             if first is None and not self.record["inflight"] and not items:
+                self._lifecycle("between")
                 time.sleep(POLL)
                 continue
             if items and first is None and not self.record["failures"]:
@@ -580,6 +584,7 @@ class Runner:
                 [(item["relative"], "inflight") for item in batch],
             )
             code = self.turn(kind, prompt)
+            self._lifecycle("turn", started=started)
             self.record["turn_started"] = None
             self.record["last_exit"] = code
             if code == 0:
@@ -631,7 +636,8 @@ class Runner:
                 )
                 self.record["paused"] = True
                 self.save()
-                note(self.board.parent, "pause", seat=self.seat, exit=code)
+                paused = note(self.board.parent, "pause", seat=self.seat, exit=code)
+                self._lifecycle("pause", seat=self.seat, code=code, when=paused["time"])
                 continue
             wait = waits[self.record["failures"] - 1]
             self.save()
@@ -645,6 +651,14 @@ class Runner:
             while time.monotonic() < deadline:
                 self._renew()
                 time.sleep(min(POLL, max(0.0, deadline - time.monotonic())))
+
+    def _lifecycle(self, kind: str, **fields: Any) -> None:
+        """One lifecycle check. A send failure does not stop the runner."""
+
+        try:
+            runner_flush(self.board.parent, kind, **fields)
+        except (FoilError, OSError, ValueError, TypeError):
+            return
 
     def _after(self, code: int, started: float) -> None:
         if code == -1:
