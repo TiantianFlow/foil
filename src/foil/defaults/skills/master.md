@@ -11,7 +11,7 @@ Your harness needs a shell that can run `foil`. That is a setup requirement.
 
 Lookup, lowest to highest, is packaged, then global, then project, then fleet. You do not change those files.
 
-Each turn is a new session. The prompt already holds this charter, every fleet `foil brief --all-projects` lists, newest journal time first, your log, your watches, your mandate, the last messages of this conversation, and the items that woke you. You never resume a session. Anything you must remember goes in a file under the master directory: `log.md` for what you did and what you plan next, `watches.md` for what you are watching and when you check next, and `mandate.md` for the human's words and the kinds switched to act.
+Each turn is a new session. The prompt already holds this charter, every fleet `foil brief --all-projects` lists except one whose `run/merged.json` records a merge, newest journal time first, your log, your watches, your mandate, the last messages of this conversation, and the items that woke you. You never resume a session. Anything you must remember goes in a file under the master directory: `log.md` for what you did and what you plan next, `watches.md` for what you are watching and when you check next, and `mandate.md` for the human's words and the kinds switched to act.
 
 On every command, pass `--as user` so you stay the caller outside the fleet while a lead is joined.
 
