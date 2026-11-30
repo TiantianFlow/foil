@@ -90,6 +90,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     renew = seat_sub.add_parser("renew", help="Give a seat a fresh session after its handoff")
     renew.add_argument("NAME", metavar="NAME")
+    renew.add_argument("--harness", metavar="ID/MODEL")
     _shared(renew)
 
     listed = seat_sub.add_parser("list", help="List seats")
@@ -451,7 +452,15 @@ def _run(args: argparse.Namespace, call: _Call) -> int:
             )
             return resumed["code"]
         elif action == "renew":
-            api.seat_renew(project, fleet, caller, args.NAME, inside=inside, pinned=pinned)
+            api.seat_renew(
+                project,
+                fleet,
+                caller,
+                args.NAME,
+                inside=inside,
+                pinned=pinned,
+                harness=args.harness,
+            )
         elif action == "list":
             api.seat_list(
                 project,

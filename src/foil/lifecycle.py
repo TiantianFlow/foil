@@ -42,6 +42,7 @@ from foil.presets import (
     rotation_index,
     rotation_key,
     spawn_entry,
+    split_harness,
     write_default_templates,
 )
 from foil.project import (
@@ -564,6 +565,18 @@ def _persona_line(template: dict) -> str:
     return persona_text(template).strip() or "none"
 
 
+def _predecessor_line(harness: str, session_id: str) -> str:
+    """Name the session this renew replaced. An empty id stays the word empty."""
+
+    named = session_id if session_id else "empty"
+    return (
+        f"The predecessor harness is `{harness}` and its session id is `{named}`. "
+        "Read that session itself. Do not replay its tool calls. "
+        "When that read fails, continue from the board and the tree "
+        "and report what is missing."
+    )
+
+
 def _instruction(
     root: Path,
     seat: str,
@@ -575,6 +588,7 @@ def _instruction(
     joined: bool = False,
     handoff: Path | None = None,
     branch: str = "",
+    predecessor: tuple[str, str] | None = None,
 ) -> str:
     board = (fleet_dir(root) / "board").resolve()
     lessons = _accepted(root)
@@ -678,7 +692,7 @@ def _instruction(
             [
                 f"Fleet memory: `{override_path}`. Re-read that file before you spawn.",
                 "A role's rows in that file replace its default list for this fleet.",
-                "You do not pass a harness or a model flag.",
+                "You do not pass a harness or a model flag on spawn.",
                 "Current overrides:",
                 memory,
             ]
@@ -704,6 +718,8 @@ def _instruction(
             f"Read your handoff `{handoff.resolve()}` first, then list your mail with "
             "`foil mail list`."
         )
+        if predecessor is not None:
+            lines.append(_predecessor_line(*predecessor))
     elif task is not None:
         lines.append(
             f"Your task is `{task.resolve()}`. Read it first with `foil mail read`."
@@ -756,6 +772,7 @@ def _write_instruction(
     handoff: Path | None = None,
     branch: str = "",
     system: bool = False,
+    predecessor: tuple[str, str] | None = None,
 ) -> Path:
     path = (fleet_dir(root) / "run" / "instructions" / f"{seat}.md").resolve()
     body = _instruction(
@@ -768,6 +785,7 @@ def _write_instruction(
         joined=joined,
         handoff=handoff,
         branch=branch,
+        predecessor=predecessor,
     ).rstrip("\n")
     if joined:
         reread = f"Re-read `{path}` after your harness compacts this conversation, or when unsure."
@@ -907,6 +925,7 @@ def _open(
     task: Path | None = None,
     handoff: Path | None = None,
     branch: str = "",
+    predecessor: tuple[str, str] | None = None,
 ) -> str:
     instruction = _write_instruction(
         root,
@@ -918,6 +937,7 @@ def _open(
         handoff=handoff,
         branch=branch,
         system=preset.get("instructions") is not None,
+        predecessor=predecessor,
     )
     plan_path, cwd = _write_plan(
         root,
@@ -1377,7 +1397,27 @@ def handoff_on_board(root: Path, name: str) -> Path | None:
     return handoff
 
 
-def renew_seat(root: Path, name: str) -> None:
+def _named_harness(root: Path, spec: str) -> tuple[str, str, dict]:
+    """The harness and model `--harness ID/MODEL` names. Unknown ids change nothing."""
+
+    harness, model = split_harness(spec)
+    try:
+        preset = load_preset(root, harness)
+    except FoilError as exc:
+        if "unknown harness" in str(exc):
+            raise FoilError(f"foil: unknown harness '{shown(harness)}'") from exc
+        raise
+    return harness, model, preset
+
+
+def _working(root: Path, registry: dict, name: str, record: dict) -> None:
+    """Refuse while `seat list` would show this seat as working (F44)."""
+
+    if _shown_state(root, registry, name, record) == "working":
+        raise FoilError(f"foil: seat '{shown(name)}' is working")
+
+
+def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     """A fresh session on the same name, worktree, and branch, after its handoff (F44)."""
 
     registry = load_registry(root)
@@ -1387,21 +1427,29 @@ def renew_seat(root: Path, name: str) -> None:
         raise FoilError(JOINED)
     if state == "killed":
         raise FoilError(f"foil: seat '{name}' is killed")
+    _working(root, registry, name, record)
     handoff = handoff_on_board(root, name)
     if handoff is None:
         raise FoilError(f"foil: write board/handoffs/{name}.md first")
+    named = _named_harness(root, harness) if harness is not None else None
     loaded = load_template(root, record["template"])
     persona_text(loaded)
     role = loaded["name"]
     key = rotation_key(root, role, loaded["harness"])
     window = record.get("window_id") or ""
     session = record.get("session_id") or ""
+    prior = load_record(_board(root), name)
+    # Seat list shows the runner id when it has one, else the registry id.
+    old_session = prior["session_id"] or session
+    old_harness = str(record.get("harness") or "")
+    old_model = str(record.get("model") or "")
     reserved: dict[str, object] = {}
 
     def apply(fresh: dict) -> None:
         current = fresh["seats"].get(name)
         if current is None:
             raise FoilError(f"foil: unknown seat '{shown(name)}'")
+        _working(root, fresh, name, current)
         if current.get("state") == "joined":
             raise FoilError(JOINED)
         if current.get("state") == "killed":
@@ -1410,15 +1458,19 @@ def renew_seat(root: Path, name: str) -> None:
             current.get("session_id") or ""
         ) != session:
             raise FoilError(f"foil: seat '{shown(name)}' changed")
-        count = rotation_index(fresh, role, key)
-        chosen = spawn_entry(root, role, loaded["harness"], count)
-        preset = load_preset(root, chosen["id"])
+        if named is None:
+            count = rotation_index(fresh, role, key)
+            chosen = spawn_entry(root, role, loaded["harness"], count)
+            preset = load_preset(root, chosen["id"])
+            fresh["rotation"][role] = {
+                "list": key,
+                "next": max(count, rotation_index(fresh, role, key)) + 1,
+            }
+        else:
+            harness_id, model, preset = named
+            chosen = {"id": harness_id, "model": model}
         native = str(uuid.uuid4()) if preset["session_id"] == "generated" else ""
         current.update({"harness": chosen["id"], "model": chosen["model"], "session_id": native})
-        fresh["rotation"][role] = {
-            "list": key,
-            "next": max(count, rotation_index(fresh, role, key)) + 1,
-        }
         reserved.update(chosen=chosen, preset=preset, session_id=native, seat=dict(current))
 
     update_registry(root, apply)
@@ -1437,6 +1489,8 @@ def renew_seat(root: Path, name: str) -> None:
     turns = load_record(_board(root), name)
     fresh = empty_record()
     fresh["sessions"] = list(turns["sessions"])
+    # Keep the predecessor row. remember_session leaves an empty id unset.
+    remember_session(fresh, session_id=old_session, harness=old_harness, model=old_model)
     remember_session(
         fresh,
         session_id=str(reserved["session_id"]),
@@ -1453,6 +1507,7 @@ def renew_seat(root: Path, name: str) -> None:
         _relaunch(
             root, registry, name, record, preset, fresh,
             first="start", restarted=False, handoff=handoff, branch=branch,
+            predecessor=(old_harness, old_session),
         )
         with contextlib.suppress(OSError):
             _fresh_path(root, name).unlink()
@@ -1460,6 +1515,7 @@ def renew_seat(root: Path, name: str) -> None:
         instruction = _write_instruction(
             root, name, loaded, restarted=False, handoff=handoff, branch=branch,
             system=preset.get("instructions") is not None,
+            predecessor=(old_harness, old_session),
         )
         _write_plan(
             root,

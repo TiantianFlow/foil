@@ -276,6 +276,7 @@ def seat_renew(
     *,
     inside: bool = False,
     pinned: bool = True,
+    harness: str | None = None,
 ) -> dict:
     _authorize("renew", caller=caller, inside=inside)
     if name == "lead":
@@ -284,7 +285,7 @@ def seat_renew(
         observe("renew")
     root = _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
-        renew_seat(root, name)
+        renew_seat(root, name, harness)
     return {"ok": True}
 
 
