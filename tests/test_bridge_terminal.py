@@ -107,6 +107,7 @@ def test_a_symlink_on_the_store_chain_is_not_owned(
         assert owned_worktree(str(repo.resolve())) is None
 
 
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
 def test_the_shell_runs_in_the_worktree_and_not_in_tmux(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -219,6 +220,7 @@ def test_a_paste_larger_than_the_pty_buffer_arrives_whole(
             client.close()
 
 
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
 def test_a_full_pty_still_ends_when_the_socket_closes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -251,6 +253,7 @@ def test_stopping_the_bridge_ends_the_shell(
             client.close()
 
 
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
 def test_interrupt_reaches_the_foreground_command(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

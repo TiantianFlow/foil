@@ -14,6 +14,7 @@ import pytest
 
 from foil.board_ops import split_front_matter
 from foil.cli import main
+from foil.events import event_id
 from foil.master import load_record as load_master
 from foil.project import foil_root, store_root
 from foil.runner import RESTARTED, load_record
@@ -665,18 +666,37 @@ def test_scenario_17_the_master_wakes_on_the_leads_closed_question(
         _wait(repo, lambda: _completed(repo, "lead", 1) and _completed(repo, "implementer-1", 1),
               timeout=20)
         assert (_board(repo) / "results" / "work.md").read_text() == "work complete"
-        wake = f"inbox: {foil_root(repo).name} main question:ship"
-        turn_files = list((master / "run" / "fake" / "master.turns").glob("*.json"))
-        assert len(turn_files) == 1
-        master_turn = json.loads(turn_files[0].read_text())
-        assert "end" in master_turn and master_turn["home"] == os.environ["HOME"]
-        assert master_turn["prompt"].rsplit("# Wake\n", 1)[1].splitlines() == [wake]
+        project = foil_root(repo).name
+        question = f"inbox: {project} main question:ship"
+        lifecycle = (
+            f"inbox: {project} main lifecycle:"
+            + event_id("main", "completion", "results/work.md")
+        )
+        turns = master / "run" / "fake" / "master.turns"
+
+        def wake_lines() -> list[str]:
+            if load_master(master)["turn_started"] is not None or not turns.is_dir():
+                return []
+            lines: list[str] = []
+            for path in turns.glob("*.json"):
+                turn = json.loads(path.read_text())
+                if "end" not in turn or turn["home"] != os.environ["HOME"]:
+                    return []
+                lines.extend(turn["prompt"].rsplit("# Wake\n", 1)[1].splitlines())
+            return lines
+
+        _wait(repo, lambda: {question, lifecycle} <= set(wake_lines()), timeout=20)
+        assert set(wake_lines()) <= {question, lifecycle}
         for seat, excerpt in (("lead", "file the ship question"),
-                              ("implementer-1", "file the worker result"), ("master", wake)):
+                              ("implementer-1", "file the worker result"), ("master", question)):
             transcript = _transcript(seat)
             assert transcript["source"] == "file"
             assert any(excerpt in text for text in _messages(transcript, "user"))
-            assert _messages(transcript, "assistant") == [ASSISTANT]
+            replies = _messages(transcript, "assistant")
+            if seat == "master":
+                assert replies and set(replies) == {ASSISTANT}
+            else:
+                assert replies == [ASSISTANT]
     finally:
         assert main(["master", "stop"]) == 0
         _close(repo)

@@ -404,7 +404,10 @@ def test_a_directory_name_that_is_not_utf8_is_skipped(tmp_path: Path) -> None:
     board.mkdir()
     (board / "status.md").write_text("status\n", encoding="utf-8")
     bad = os.fsencode(board) + b"/\xff"
-    os.mkdir(bad)
+    try:
+        os.mkdir(bad)
+    except OSError:
+        pytest.skip("this filesystem rejects a non-UTF-8 directory name")
     with open(bad + b"/note.md", "w", encoding="utf-8") as handle:
         handle.write("password=hunter2\n")
     assert board_listing(board) == ["status.md"]

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from foil.board import items_for, write_mail
 from foil.errors import FoilError
+from foil.events import leave_flush, notice_flush
 from foil.journal import note, sent
 from foil.lifecycle import _state, _write_instruction, handoff_on_board
 from foil.presets import load_preset, load_template
@@ -337,6 +338,7 @@ def leave_lead(root: Path) -> None:
 
     update_registry(root, apply)
     note(fleet_dir(root), "leave", seat="lead")
+    leave_flush(fleet_dir(root))
     print("lead left. Mail to lead queues until a lead joins or is spawned.")
 
 
@@ -462,6 +464,8 @@ def mail_wait(
     sys.stdout.flush()
     if wake_argv and items:
         _wake(wake_argv, session, [item for _fleet, item in found])
+    if joined(root) and actor(root) == "lead":
+        notice_flush(fleet_dir(root))
     return result
 
 
@@ -520,4 +524,5 @@ def notice(root: Path) -> None:
         count = len(_new_items(root, "lead", set(record["seen"])))
     if count and actor(root) == "lead":
         print(f"foil: {count} new for lead. Run foil mail wait --timeout 0.", file=sys.stderr)
+    notice_flush(fleet_dir(root))
 

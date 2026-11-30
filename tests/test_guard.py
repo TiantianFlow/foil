@@ -31,6 +31,8 @@ def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[st
         "GIT_COMMITTER_NAME": "Foil Test",
         "GIT_COMMITTER_EMAIL": "foil-test@localhost",
     }
+    # This repository has no seat worktree. An ambient one must not bind the hook.
+    env.pop("FOIL_WORKTREE", None)
     env.update(hook_environment(repo, repo, ""))
     _seat_git(env, repo, "config", "user.email", "alice@mail.test")
     return repo, env

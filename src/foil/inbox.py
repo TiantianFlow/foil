@@ -13,6 +13,7 @@ from typing import Any
 from foil.board import items_for
 from foil.delivery import fleet_paused
 from foil.errors import FoilError
+from foil.events import unaccepted
 from foil.front import parse_front
 from foil.journal import read_log
 from foil.journal import render as render_event
@@ -30,6 +31,7 @@ _RANKS = {
     "mail": 0,
     "seat": 1,
     "undelivered": 2,
+    "lifecycle": 2,
     "blocked": 3,
     "paused": 4,
     "done": 4,
@@ -355,6 +357,19 @@ def fleet_items(
                 **{"from": item["from"]},
                 evidence=relative,
                 since=_stamp(item["time"]),
+                project=project,
+                fleet=fleet,
+            )
+        )
+    for record in unaccepted(directory):
+        items.append(
+            _item(
+                "lifecycle",
+                id=f"lifecycle:{record['event_id']}",
+                subject=f"lifecycle:{record['event_id']}",
+                title=record["summary"],
+                evidence=record["status"],
+                since=_stamp(record["time"]),
                 project=project,
                 fleet=fleet,
             )
