@@ -14,7 +14,7 @@ from foil.bridge_cmd import bridge_root, read_desk_token, write_private
 ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 CODE_RE = re.compile(rf"[{ALPHABET}]{{8}}")
 DEVICE_RE = re.compile(r"[0-9a-f]{16}")
-TTL = 300
+TTL = 15 * 60
 
 
 class Identity(NamedTuple):
@@ -38,19 +38,27 @@ def _devices() -> Path:
     return bridge_root() / "devices"
 
 
-def code_pending(code: str) -> bool:
-    """True when the code file is still inside its 300 seconds and has not been spent."""
+def code_state(code: str) -> str:
+    """``ok``, ``missing``, ``expired``, or ``used``."""
 
     if not CODE_RE.fullmatch(code or ""):
-        return False
+        return "missing"
     path = _codes() / code
     if path.is_symlink() or not path.is_file():
-        return False
+        return "used"
     try:
         expiry = int(path.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
-        return False
-    return expiry >= time.time()
+        return "used"
+    if expiry < time.time():
+        return "expired"
+    return "ok"
+
+
+def code_pending(code: str) -> bool:
+    """True when the code file is still inside its lifetime and has not been spent."""
+
+    return code_state(code) == "ok"
 
 
 def consume(code: str) -> bool:
@@ -69,11 +77,11 @@ def consume(code: str) -> bool:
     return expiry >= time.time()
 
 
-def mint(node: tuple[str, str] | None) -> dict[str, object]:
+def mint(node: tuple[str, str] | None, *, seconds: int = TTL) -> dict[str, object]:
     """A new code. ``url`` is the phone address when this machine's tailnet name is known."""
 
     code = "".join(secrets.choice(ALPHABET) for _ in range(8))
-    expiry = int(time.time()) + TTL
+    expiry = int(time.time()) + seconds
     write_private(_codes() / code, f"{expiry}\n")
     url = f"https://{node[0]}/pair?code={code}" if node is not None else ""
     return {"code": code, "expires": expiry, "url": url}

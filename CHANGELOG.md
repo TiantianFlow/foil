@@ -6,6 +6,7 @@ Notable changes to Foil, newest first.
 
 ### Added
 
+- Packaged Python is 14845 lines, above the N4 2500-line target (the #130 count was 14010). The count includes the lifecycle files already on main. The pairing growth is the lifetime flag. The count is reported, not enforced. (#188, #187)
 - `foil fleet target` sets, shows, and clears one fleet's lifecycle URL. `secret` prints the path of the local signing file and does not print the secret. A signed POST uses `Foil-Signature` unless the target stores another header name. The value is `t=<unix seconds>,v1=<64 lowercase hex>` over those seconds, a dot, and the body. Signing stays off until that file exists. The command surface stays eighteen top-level commands and is forty-four actions. (#184)
 - A completion, a pause after the retry waits, a `foil decide` line, or a fleet whose status says `state: done` is written under that fleet's `run/lifecycle/` and sent when `run/lifecycle.json` holds one `http` or `https` URL with no userinfo. Ordinary journal events stay stored and are not sent. A response from 200 through 299 means the target accepted the event. `foil seat leave` posts every unsent record when a target is configured, and returns without a connection when it is not. A failed send stays in `foil inbox` for a person to post the stored payload again. (#172)
 - The default simulation tier runs the phone path on the scenario 1 fixture: a paired device posts on the home, a lead and a worker fix the calc, the phone answers a closed question, and a tap merges. The done message cites the reviewer's result. One push for that question carries a label and a card id and no fleet text. (#144)
@@ -48,6 +49,7 @@ Notable changes to Foil, newest first.
 
 ### Fixed
 
+- The pairing page can reach its own `/v1/pair` request. A blocked request is not the same message as a refused code. An expired code, a used code, or a missing code shows how to ask the desk for a new one. A code lasts 15 minutes unless `foil bridge --for SECONDS` sets another lifetime, and the desk shows that expiry in local time beside the QR. (#188, #187)
 - The two-turn live probe writes a row for a preset that fails and continues with the next preset. One preset's failure no longer skips the later presets. (#108)
 - The live-runs record keeps the note that fake is the packaged double and this probe does not run it, so a later write does not drop it. (#108)
 - A joined lead's skill says how to run a scheduled check, instead of pointing at the README: the interval comes from the work's phase, five to ten minutes only for a few hours while a seat is mid-task on a change the lead drives, hourly and then every few hours or daily once the work waits on something long, never a five- or ten-minute schedule for more than a day, one check at a known milestone instead of a repeating one, and an end condition on every schedule, told to the human. A cron check appends to a log the next session reads first, because the check marks items seen. The README recipe is an hourly crontab line with the interval limits and the end condition. (#157)

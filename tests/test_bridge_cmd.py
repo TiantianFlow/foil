@@ -69,6 +69,35 @@ def test_present_bridge_prints_its_version_and_does_not_listen(
     assert not (tmp_path / "config").exists() or not any((tmp_path / "config").rglob("*"))
 
 
+def test_bridge_for_mints_a_code_and_rejects_a_bad_lifetime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    binary = _stub(tmp_path / "bin", "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+    _isolate(monkeypatch, tmp_path, str(binary))
+    assert main(["bridge", "--for", "60"]) == 0
+    assert capfd.readouterr().out == "pair\n--for\n60\n"
+    assert main(["bridge", "--for", "0"]) == 1
+    assert capfd.readouterr().err == "foil: invalid lifetime\n"
+    assert main(["bridge", "--for", "nope"]) == 1
+    assert capfd.readouterr().err == "foil: invalid lifetime\n"
+
+
+def test_the_pair_program_prints_the_local_expiry(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from foil.bridge_cmd import bridge_root
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    before = time.time()
+    assert bridge_main(["pair", "--for", "60"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 and lines[1].startswith("expires ")
+    stored = int((bridge_root() / "codes" / lines[0]).read_text(encoding="utf-8"))
+    assert int(before) + 60 <= stored <= int(before) + 62
+    assert bridge_main(["pair", "--for", "86401"]) == 1
+    assert capsys.readouterr().err == "foil-bridge: invalid lifetime\n"
+
+
 def test_a_failing_program_is_bridge_failed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
