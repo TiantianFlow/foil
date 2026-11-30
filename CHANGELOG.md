@@ -60,6 +60,7 @@ This release records signed fleet lifecycle events (#184), lead-driven seat take
 ### Fixed
 
 - The Bridge listens while it is still recording boards, mail, and run state. A mail change does not walk the rest of the store. A watcher thread that does not start still fails within 5 seconds. (#186)
+- A wake for a preset without a system slot no longer asks the seat to re-read an instruction file that has not changed. The file's last line says to re-read it after a compaction, or when unsure. The first prompt still includes the file when it is under 64 KiB, and a restart still includes the restarted paragraph. (#177)
 - The pairing page can reach its own `/v1/pair` request. A blocked request is not the same message as a refused code. An expired code, a used code, or a missing code shows how to ask the desk for a new one. A code lasts 15 minutes unless `foil bridge --for SECONDS` sets another lifetime, and the desk shows that expiry in local time beside the QR. (#188, #187)
 - The two-turn live probe writes a row for a preset that fails and continues with the next preset. One preset's failure no longer skips the later presets. (#108)
 - The live-runs record keeps the note that fake is the packaged double and this probe does not run it, so a later write does not drop it. (#108)
