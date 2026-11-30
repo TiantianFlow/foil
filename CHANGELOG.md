@@ -6,6 +6,7 @@ Notable changes to Foil, newest first.
 
 ### Added
 
+- The lead skill names the journal as the decision history. `status.md` keeps the mandate, the open questions, the checklist, and only the decisions still in force, each with its undo. A decision that no longer constrains open work is dropped from that file. (#182)
 - `foil seat renew NAME` takes `--harness ID/MODEL` for that renew only. With no `--harness`, renew still takes the role's next entry. Neither form writes the role list or the fleet harness override. The previous session stays on the `sessions` list, an empty predecessor id is not replaced, and the new instruction names that predecessor and says to read it without replaying its tool calls. Renew refuses a seat that `seat list` would show as `working`. (#185)
 - Packaged Python is 14845 lines, above the N4 2500-line target (the #130 count was 14010). The count includes the lifecycle files already on main. The pairing growth is the lifetime flag. The count is reported, not enforced. (#188, #187)
 - `foil fleet target` sets, shows, and clears one fleet's lifecycle URL. `secret` prints the path of the local signing file and does not print the secret. A signed POST uses `Foil-Signature` unless the target stores another header name. The value is `t=<unix seconds>,v1=<64 lowercase hex>` over those seconds, a dot, and the body. Signing stays off until that file exists. The command surface stays eighteen top-level commands and is forty-four actions. (#184)
