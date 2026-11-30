@@ -59,10 +59,13 @@ from foil.tmux import TmuxController, TmuxError, TmuxTarget
 
 MARKER_FLEET = "master"
 MARKER_SEAT = "master"
-BRIEF_CAP = 16 * 1024
 FILE_CAP = 8 * 1024
 LAST_MAIL = 20
 BODY_CAP = 600
+LOG_DID_KEEP = 3
+_LOG_HEAD = re.compile(
+    r"^## ([A-Za-z0-9][A-Za-z0-9-]{0,63}) ([A-Za-z0-9][A-Za-z0-9_-]{0,127})$"
+)
 _PLAN_FIELDS = {
     "kind",
     "start",
@@ -674,6 +677,100 @@ def _cap(text: str, limit: int) -> str:
     return kept + "\n... truncated\n"
 
 
+def _log_sections(text: str) -> tuple[str, list[dict[str, Any]]]:
+    preamble: list[str] = []
+    sections: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    bucket: str | None = None
+    for line in text.splitlines():
+        head = _LOG_HEAD.fullmatch(line)
+        if head:
+            current = {
+                "project": head.group(1),
+                "fleet": head.group(2),
+                "did": [],
+                "next": [],
+                "other": False,
+            }
+            sections.append(current)
+            bucket = None
+            continue
+        if current is None:
+            preamble.append(line)
+            continue
+        if line == "### Did":
+            bucket = "did"
+            continue
+        if line == "### Next":
+            bucket = "next"
+            continue
+        if line.startswith("### "):
+            current["other"] = True
+            bucket = None
+            continue
+        if bucket is not None and line.startswith("- ") and line[2:].strip():
+            current[bucket].append(line)
+            continue
+        if line.strip():
+            current["other"] = True
+    return "\n".join(preamble), sections
+
+
+def _render_log(sections: list[dict[str, Any]], keep: int) -> str:
+    blocks = []
+    for section in sections:
+        lines = [f"## {section['project']} {section['fleet']}"]
+        did = section["did"][-keep:] if keep else []
+        if did:
+            lines += ["### Did", *did]
+        if section["next"]:
+            lines += ["### Next", *section["next"]]
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _dropped_log(preamble: str, sections: list[dict[str, Any]], keep: int) -> list[str]:
+    names: list[str] = []
+
+    def add(line: str) -> None:
+        if line not in names:
+            names.append(line)
+
+    if preamble.strip():
+        add("text before the first fleet section")
+    for section in sections:
+        label = f"{section['project']} {section['fleet']}"
+        if section["other"]:
+            add(f"other lines in {label}")
+        if len(section["did"]) > keep:
+            add(f"older ### Did lines for {label}")
+    return names
+
+
+def cap_log(text: str, limit: int = FILE_CAP) -> str:
+    """Keep each fleet's next step once ``text`` exceeds ``limit``.
+
+    A file with no fleet section keeps its head. Otherwise each section keeps
+    every ``### Next`` bullet and its newest ``### Did`` bullets. Anything
+    still cut is named. A next step stays even when that text exceeds ``limit``.
+    """
+
+    if len(text.encode()) <= limit:
+        return text
+    preamble, sections = _log_sections(text)
+    if not sections:
+        return _cap(text, limit)
+    keep = LOG_DID_KEEP
+    body = _render_log(sections, keep)
+    while keep and len(body.encode()) > limit:
+        keep -= 1
+        body = _render_log(sections, keep)
+    names = _dropped_log(preamble, sections, keep)
+    if not names:
+        return text
+    return body + "\n... truncated\ndropped: " + "; ".join(names) + "\n"
+
+
 def _file(root: Path, name: str) -> str:
     path = root / name
     if path.is_symlink() or not path.is_file():
@@ -682,6 +779,42 @@ def _file(root: Path, name: str) -> str:
         return _cap(path.read_text(encoding="utf-8"), FILE_CAP)
     except (OSError, UnicodeDecodeError):
         return "(unreadable)\n"
+
+
+def _log(root: Path) -> str:
+    path = root / "log.md"
+    if path.is_symlink() or not path.is_file():
+        return "(missing)\n"
+    try:
+        return cap_log(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return "(unreadable)\n"
+
+
+def _activity(record: dict[str, Any]) -> str:
+    """The newest journal time the brief record already carries."""
+
+    journal = record.get("journal")
+    if not isinstance(journal, list) or not journal:
+        return ""
+    last = journal[-1]
+    if not isinstance(last, dict):
+        return ""
+    stamp = last.get("time")
+    return stamp if isinstance(stamp, str) else ""
+
+
+def order_brief(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Newest journal time first. A record with no journal line stays, last."""
+
+    active = []
+    quiet = []
+    for index, record in enumerate(records):
+        stamp = _activity(record)
+        (quiet if stamp == "" else active).append((stamp, index, record))
+    active.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+    quiet.sort(key=lambda item: item[1])
+    return [item[2] for item in active] + [item[2] for item in quiet]
 
 
 def _watch_line(line: str) -> dict[str, str] | None:
@@ -940,7 +1073,7 @@ def seed(
     """The whole prompt for one fresh session."""
 
     try:
-        brief = format_brief(collect_brief_projects(), projects_named=True)
+        brief = format_brief(order_brief(collect_brief_projects()), projects_named=True)
     except (FoilError, OSError):
         brief = ""
     if removed is _READ:
@@ -950,10 +1083,10 @@ def seed(
         charter_text().rstrip("\n"),
         "",
         "# Brief",
-        _cap(brief, BRIEF_CAP).rstrip("\n") if brief else "(none)",
+        brief.rstrip("\n") if brief else "(none)",
         "",
         "# Log",
-        _file(root, "log.md").rstrip("\n"),
+        _log(root).rstrip("\n"),
         "",
         "# Watches",
         _file(root, "watches.md").rstrip("\n"),

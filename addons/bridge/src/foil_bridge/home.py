@@ -21,6 +21,7 @@ from foil.inbox import fleet_groups
 from foil.master import (
     KINDS,
     acting,
+    cap_log,
     conversation,
     directory,
     load_record,
@@ -388,7 +389,11 @@ def parse_log(text: str) -> list[dict[str, Any]]:
 
 
 def master_log(root: Path) -> dict[str, Any]:
-    """The first 8 KiB of `log.md`, parsed for the page. A symlink is empty."""
+    """Fleet sections of `log.md`, including one past the old 8 KiB head.
+
+    A file over that size keeps every next step and the newest did lines.
+    A symlink is empty.
+    """
 
     path = root / "log.md"
     if path.is_symlink() or not path.is_file():
@@ -397,8 +402,9 @@ def master_log(root: Path) -> dict[str, Any]:
         data = path.read_bytes()
     except OSError:
         return {"truncated": False, "fleets": []}
-    text = data[:BODY_CAP].decode("utf-8", errors="ignore")
-    return {"truncated": len(data) > BODY_CAP, "fleets": parse_log(text)}
+    text = data.decode("utf-8", errors="ignore")
+    shown = cap_log(text)
+    return {"truncated": shown != text, "fleets": parse_log(shown)}
 
 
 def shown_watches(root: Path) -> list[dict[str, str]]:
