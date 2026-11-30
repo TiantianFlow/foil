@@ -7,3 +7,38 @@ another version of that CLI.
 
 | Harness | CLI version | Scenario | Result | Date | Foil |
 |---|---|---|---|---|---|
+| agy | 1.5.20 | preset_round_trip | failed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | 1 | failed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | 2 | passed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | 3 | failed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | 5 | failed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | 6 | passed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | preset_round_trip | failed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | scenario_4a | failed | 2026-11-29 | 0.7.0 |
+| claude | 2.1.306 (Claude Code) | scenario_4b | failed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | 1 | failed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | 2 | passed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | 3 | failed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | 5 | passed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | 6 | passed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | preset_round_trip | failed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | scenario_4a | passed | 2026-11-29 | 0.7.0 |
+| codex | codex-cli 0.167.0 | scenario_4b | passed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | 1 | failed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | 2 | passed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | 3 | failed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | 5 | passed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | 6 | passed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | preset_round_trip | failed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | scenario_4a | passed | 2026-11-29 | 0.7.0 |
+| grok | grok 1.0.5 (5115b46bc909) [stable] | scenario_4b | passed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | 1 | failed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | 2 | passed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | 3 | failed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | 5 | failed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | 6 | passed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | preset_round_trip | failed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | scenario_4a | failed | 2026-11-29 | 0.7.0 |
+| opencode | 1.19.0 | scenario_4b | failed | 2026-11-29 | 0.7.0 |
+
+fake is the packaged double, not a login CLI, and this probe does not run it.
