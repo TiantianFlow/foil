@@ -222,6 +222,42 @@ def test_a_long_log_keeps_every_fleets_next_step(
         assert all(not item.startswith(f"{name} did 0 ") for item in found[name]["did"])
 
 
+def test_three_newest_did_lines_stay_when_they_do_not_fit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three newest did lines stay when they themselves are over 8 KiB."""
+
+    from foil_bridge.home import snapshot
+
+    monkeypatch.chdir(tmp_path)
+    root = directory()
+    root.mkdir(parents=True)
+    (root / "mail").mkdir()
+    pad = "y" * 80
+    names = [f"f{index:02d}" for index in range(60)]
+    blocks = []
+    for name in names:
+        did = "\n".join(f"- {name} did {n} {pad}" for n in range(3))
+        blocks.append(f"## demo {name}\n### Did\n{did}\n### Next\n- {name} next step\n")
+    text = "\n".join(blocks)
+    assert len(text.encode()) > 8 * 1024
+    (root / "log.md").write_text(text, encoding="utf-8")
+    prompt = seed(root, [], [])
+    log = prompt.split("# Log\n", 1)[1].split("\n# Watches\n", 1)[0]
+    assert len(log.encode()) > 8 * 1024
+    assert "older ### Did lines" not in prompt
+    for name in names:
+        assert f"- {name} next step" in prompt
+        for n in range(3):
+            assert f"- {name} did {n} " in prompt
+    view = snapshot()["log"]
+    found = {item["fleet"]: item for item in view["fleets"]}
+    assert list(found) == names
+    for name in names:
+        assert found[name]["next"] == [f"{name} next step"]
+        assert found[name]["did"] == [f"{name} did {n} {pad}" for n in range(3)]
+
+
 def test_the_master_brief_keeps_every_fleet_ordered_by_journal_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
