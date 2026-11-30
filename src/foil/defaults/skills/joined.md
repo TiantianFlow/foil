@@ -118,7 +118,7 @@ The page is the Bridge. When `foil-bridge` is on `PATH`, run `foil bridge instal
 
 ## Leaving
 
-Write `board/handoffs/lead.md` with the plan, the open tasks, the seats, and the open rooms, then leave. Mail to `lead` queues until a lead joins or is spawned.
+Write `board/handoffs/lead.md` with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the plan, the open tasks, the seats, and the open rooms, then leave. Mail to `lead` queues until a lead joins or is spawned.
 
 ```text
 foil seat leave

@@ -169,19 +169,19 @@ foil send user "task received; the plan is in board/status.md"
 
 ## Handoff
 
-A seat near a full context writes `board/handoffs/<name>.md`, with what is done, what is next, and its branch, and mails you. Renew it: it goes on in a fresh session with the same name, worktree, branch, and mailbox, and reads the handoff first.
+A seat near a full context writes `board/handoffs/<name>.md`, with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, plus what is done, what is next, its branch, and the open rooms it is in, and mails you. Renew it: it goes on in a fresh session with the same name, worktree, branch, and mailbox, and reads the handoff first.
 
 ```text
 foil seat renew implementer-1
 ```
 
-Hand off at milestones too, not only near a full context: at the end of a round, when a design is accepted, and before a coding phase starts. Every call a seat makes resends its whole context, so a seat far below its limit can still resend hundreds of thousands of tokens a call. Ask the seat for its handoff, then renew it. The handoff is the compact state: the brief, the latest decision, the open items, and the board files to read. Do not mail a checkpoint into a seat that keeps running. That adds to its context instead of replacing it. A renewed seat takes the next entry of its role's list, so it may run on another harness or model. The handoff names the open rooms the seat was in. When you replace a seat with a new one instead, put the new seat in them with `--members` on a reply in each, in place of the old one.
+Hand off at milestones too, not only near a full context: at the end of a round, when a design is accepted, and before a coding phase starts. Every call a seat makes resends its whole context, so a seat far below its limit can still resend hundreds of thousands of tokens a call. Ask the seat for its handoff, then renew it. The handoff is the compact state: the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the brief, the latest decision, the open items, and the board files to read. Do not mail a checkpoint into a seat that keeps running. That adds to its context instead of replacing it. A renewed seat takes the next entry of its role's list, so it may run on another harness or model. The handoff names the open rooms the seat was in. When you replace a seat with a new one instead, put the new seat in them with `--members` on a reply in each, in place of the old one.
 
 <!-- launched -->
-Near your own full context, or at a milestone, write `board/handoffs/lead.md` the same way, with the plan, the open tasks, the seats, and the open rooms, then run `foil seat renew lead`. Your next session reads it first. Nobody watches context for you.
+Near your own full context, or at a milestone, write `board/handoffs/lead.md` the same way, with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the plan, the open tasks, the seats, and the open rooms, then run `foil seat renew lead`. Your next session reads it first. Nobody watches context for you.
 <!-- end -->
 <!-- joined -->
-When the human ends the session or the goal is done, write `board/handoffs/lead.md` the same way, with the plan, the open tasks, the seats, and the open rooms, then leave as Leaving says.
+When the human ends the session or the goal is done, write `board/handoffs/lead.md` the same way, with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the plan, the open tasks, the seats, and the open rooms, then leave as Leaving says.
 <!-- end -->
 
 ```text
