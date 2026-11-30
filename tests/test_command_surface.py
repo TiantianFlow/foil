@@ -269,7 +269,7 @@ SECTION_6 = CommandSpec(
         ),
         "doctor": CommandSpec(flags=_flags()),
         "bridge": CommandSpec(
-            flags=_flags(),
+            flags=_flags(FlagSpec("--for", metavar="SECONDS")),
             commands={"install": CommandSpec(flags=_flags())},
         ),
     },

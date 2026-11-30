@@ -40,6 +40,7 @@ from foil_bridge.pages import (
     asset,
     desk_html,
     evidence_html,
+    explain_page,
     home_html,
     icon_png,
     manifest,
@@ -194,18 +195,29 @@ class Handler(BaseHTTPRequestHandler):
         self._authed(method, path, identity)
 
     def _pair_get(self, query: Mapping[str, list[str]], method: str) -> None:
-        code = (query.get("code") or [""])[-1]
-        if not auth.code_pending(code):
-            self._send(401, b"")
-            return
         if not self._host_ok():
             self._send(403, b"")
+            return
+        code = (query.get("code") or [""])[-1]
+        state = auth.code_state(code)
+        if state != "ok":
+            body = b"" if method == "HEAD" else explain_page(state)
+            self._send(
+                200,
+                body,
+                "text/html",
+                policy=(
+                    "default-src 'none'; base-uri 'none'; form-action 'none'; "
+                    "frame-ancestors 'none'"
+                ),
+                force=True,
+            )
             return
         nonce = secrets.token_urlsafe(16)
         policy = (
             "default-src 'none'; style-src 'unsafe-inline'; "
-            f"script-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; "
-            "frame-ancestors 'none'"
+            f"script-src 'nonce-{nonce}'; connect-src 'self'; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         )
         body = b"" if method == "HEAD" else pair_page(code, nonce)
         self._send(200, body, "text/html", policy=policy, force=True)
