@@ -694,7 +694,9 @@ probe also records argv, stdout, and any session-file records in the
 credentials and personal identifiers removed. It never copies an entire
 user store. A later probe replaces that harness's recording. A failure of
 one preset still writes that preset's row, and the probe continues with
-the next preset.
+the next preset. The record ends with one sentence: fake is the packaged
+double, not a login CLI, and this probe does not run it. A later write
+keeps that sentence.
 
 ## 11. Out of scope
 
