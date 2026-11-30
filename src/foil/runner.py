@@ -315,6 +315,30 @@ def first_prompt(plan: dict[str, Any]) -> str:
     return f"Read {path} before anything else. It is your instruction file.\n"
 
 
+def opening_prompt(
+    plan: dict[str, Any],
+    items: list[dict[str, str]],
+    *,
+    kind: str,
+    restarted: bool,
+    opening: str,
+    pointers: list[dict[str, str]] | None = None,
+) -> str:
+    """The prompt for one turn.
+
+    A start inlines the role. A restart that continues a session does too.
+    An ordinary wake is only the new items, and does not ask for a re-read.
+    """
+
+    if kind == "start" or restarted:
+        prompt = first_prompt(plan)
+        said = restarted and not (opening == "start" and kind == "start")
+        if items or said or pointers:
+            prompt += "\n" + wake_prompt(plan, items, restarted=said, pointers=pointers)
+        return prompt
+    return wake_prompt(plan, items, restarted=False, pointers=pointers)
+
+
 def _wrote(board: Path, seat: str, since: float) -> bool:
     """Whether the seat wrote mail, a room file, or a result since ``since``."""
 
@@ -557,16 +581,14 @@ class Runner:
             ):
                 kind = "start"
             pointers = pending_pointers(self.board.parent) if self.seat == "lead" else []
-            if kind == "start":
-                prompt = first_prompt(self.plan)
-                # The instruction file says it already when the plan starts with start.
-                said = restarted and not (self.plan["first"] == "start" and first == "start")
-                if batch or said or pointers:
-                    prompt += "\n" + wake_prompt(
-                        self.plan, batch, restarted=said, pointers=pointers
-                    )
-            else:
-                prompt = wake_prompt(self.plan, batch, restarted=restarted, pointers=pointers)
+            prompt = opening_prompt(
+                self.plan,
+                batch,
+                kind=kind,
+                restarted=restarted,
+                opening=first or "",
+                pointers=pointers,
+            )
             if pointers:
                 list_pointers(self.board.parent, [item["path"] for item in pointers])
             self.record["inflight"] = [item["relative"] for item in batch]
