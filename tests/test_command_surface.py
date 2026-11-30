@@ -93,7 +93,7 @@ SECTION_6 = CommandSpec(
                     positionals=(PositionalSpec("NAME", "?"),),
                 ),
                 "renew": CommandSpec(
-                    flags=_flags(),
+                    flags=_flags(FlagSpec("--harness", metavar="ID/MODEL")),
                     positionals=(PositionalSpec("NAME"),),
                 ),
                 "list": CommandSpec(
