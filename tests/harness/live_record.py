@@ -2,7 +2,9 @@
 
 The record is one Markdown table with one row per harness and scenario.
 A later run of the same pair replaces that row, so the table stays the
-latest result for each pair and does not grow with every run.
+latest result for each pair and does not grow with every run. The file
+ends with the note that fake is the packaged double and this probe does
+not run it.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ _INTRO = (
     "another version of that CLI.\n"
     "\n"
 )
+_NOTE = "fake is the packaged double, not a login CLI, and this probe does not run it.\n"
 
 
 def record_path() -> Path:
@@ -88,7 +91,7 @@ def merged(old: list[tuple[str, ...]], new: list[tuple[str, ...]]) -> list[tuple
 
 def render(table: list[tuple[str, ...]]) -> str:
     lines = [_HEAD, _RULE, *("| " + " | ".join(row) + " |" for row in table)]
-    return _INTRO + "\n".join(lines) + "\n"
+    return _INTRO + "\n".join(lines) + "\n\n" + _NOTE
 
 
 def write(path: Path, new: list[tuple[str, ...]]) -> None:

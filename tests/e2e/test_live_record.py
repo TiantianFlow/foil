@@ -30,6 +30,8 @@ def test_a_later_run_replaces_the_row_for_its_harness_and_scenario(tmp_path: Pat
     ]
     assert text == live_record.render(live_record.rows(text))
     assert text.startswith("# Live runs\n")
+    note = "fake is the packaged double, not a login CLI, and this probe does not run it.\n"
+    assert text.endswith(note)
 
 
 def test_a_row_keeps_the_table_whole() -> None:
@@ -56,6 +58,8 @@ def test_a_cli_that_cannot_say_its_version_is_unknown(tmp_path: Path) -> None:
 def test_the_committed_record_is_the_table_the_tier_writes() -> None:
     text = live_record.RECORD.read_text(encoding="utf-8")
     assert text == live_record.render(live_record.rows(text))
+    note = "fake is the packaged double, not a login CLI, and this probe does not run it.\n"
+    assert text.endswith(note)
 
 
 def test_a_failed_scenario_is_recorded_as_failed(
