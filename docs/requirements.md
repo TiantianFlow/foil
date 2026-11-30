@@ -1010,8 +1010,17 @@ started is not down.
 
 Once a second, or every `FOIL_BRIDGE_INTERVAL` seconds when that value is
 a positive number up to 60, the process records the modification time of
-each regular file under the store except `<root>/bridge/` and except a
-symlink. `GET /v1/events` is a text event stream. Each event is
+each regular file under a fleet board
+(`<root>/projects/<key>/fleets/<id>/board/`), that fleet's `run/`
+directory, the master's mail (`<root>/master/mail/`), and the master's
+run directory (`<root>/master/run/`). It does not walk
+`<root>/projects/<key>/worktrees` or any other tree, including
+`<root>/bridge/`, and it skips a symlink. The process listens while the
+first of those records is still running. `GET /v1/items` can be empty
+until that record finishes. A watcher thread that does not start fails
+within 5 seconds with `foil: bridge watcher did not start`. A later pass
+records those same directories, so one mail change does not walk the rest
+of the store. `GET /v1/events` is a text event stream. Each event is
 `{"id":"<path>"}` and nothing else. An id `*` means more than 500 paths
 changed and the client lists again. `GET /v1/items` and
 `GET /v1/items/<id>` return `id` and `mtime` and no file bytes. A missing
