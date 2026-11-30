@@ -26,7 +26,7 @@ from typing import Any
 from foil.board import mail_name
 from foil.errors import FoilError, shown
 from foil.inbox import collect_brief_projects, collect_projects, format_brief
-from foil.merge import finish_block
+from foil.merge import finish_block, merged_mark
 from foil.presets import (
     TURN_TIMEOUT,
     expand_argv,
@@ -47,6 +47,7 @@ from foil.store import (
     actor,
     create_exclusive,
     exclusive_lock,
+    fleet_dir,
     fleet_id,
     in_seat,
     private_dir,
@@ -817,6 +818,24 @@ def order_brief(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [item[2] for item in active] + [item[2] for item in quiet]
 
 
+def _without_merged(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop a fleet only when `run/merged.json` is a regular success record."""
+
+    kept = []
+    for record in records:
+        project, fleet = record.get("project"), record.get("fleet")
+        if not isinstance(project, str) or not isinstance(fleet, str):
+            kept.append(record)
+            continue
+        try:
+            mark = merged_mark(fleet_dir(checkout_for_key(project), fleet))
+        except (FoilError, OSError):
+            mark = None
+        if mark is None:
+            kept.append(record)
+    return kept
+
+
 def _watch_line(line: str) -> dict[str, str] | None:
     if not line.startswith("- "):
         return None
@@ -1073,7 +1092,9 @@ def seed(
     """The whole prompt for one fresh session."""
 
     try:
-        brief = format_brief(order_brief(collect_brief_projects()), projects_named=True)
+        brief = format_brief(
+            order_brief(_without_merged(collect_brief_projects())), projects_named=True
+        )
     except (FoilError, OSError):
         brief = ""
     if removed is _READ:

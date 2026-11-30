@@ -31,6 +31,9 @@ _FILE_CAP = 1024 * 1024
 _LINE_CAP = 200
 
 
+_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -85,6 +88,46 @@ def _clear(fleet: Path) -> None:
     if path.is_symlink() or not path.is_file():
         return
     path.unlink()
+
+
+def _merged_path(fleet: Path) -> Path:
+    return fleet / "run" / "merged.json"
+
+
+def _text_field(value: object) -> str | None:
+    if not isinstance(value, str) or not value or any(ord(char) < 32 for char in value):
+        return None
+    return value
+
+
+def _mark_merged(fleet: Path, branch: str, into: str) -> None:
+    path = _merged_path(fleet)
+    if path.is_symlink():
+        return
+    payload = (
+        json.dumps({"at": _now(), "branch": branch, "into": into}, sort_keys=True) + "\n"
+    ).encode()
+    write_bytes(path, payload)
+
+
+def merged_mark(fleet: Path) -> dict[str, str] | None:
+    """The success record, or None unless the file is a regular one."""
+
+    path = _merged_path(fleet)
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    branch = _text_field(data.get("branch"))
+    into = _text_field(data.get("into"))
+    stamp = data.get("at")
+    if branch is None or into is None or not isinstance(stamp, str) or not _TIME.fullmatch(stamp):
+        return None
+    return {"at": stamp, "branch": branch, "into": into}
 
 
 def _refuse(fleet: Path, line: str) -> NoReturn:
@@ -287,6 +330,7 @@ def merge_goal(root: Path, fleet: str, *, into: str | None = None) -> dict[str, 
                 _refuse(directory, "could not merge")
             _refuse(directory, "merge conflict" if conflict else "could not merge")
         _clear(directory)
+        _mark_merged(directory, goal, target)
         return {"branch": goal, "into": target}
 
 

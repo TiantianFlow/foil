@@ -64,6 +64,41 @@ def _both(repo: Path) -> list[dict]:
     return collect(repo, ["main", "side"], foil_root(repo).name)
 
 
+def _fleet(repo: Path, name: str, state: str) -> None:
+    run = foil_root(repo) / "fleets" / name / "run"
+    run.mkdir(parents=True)
+    (run / "registry.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "fleet_id": name,
+                "tmux_session": "",
+                "lead": "",
+                "seats": {},
+                "rotation": {},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    board = run.parent / "board"
+    board.mkdir()
+    (board / "status.md").write_text(
+        "---\n"
+        "contract: status/v1\n"
+        f"state: {state}\n"
+        "updated: 2026-11-30T00:00:00Z\n"
+        "questions: []\n"
+        "decisions: []\n"
+        "---\n"
+        "\n"
+        "## Mandate\n"
+        "\n"
+        "Done when: finished.\n",
+        encoding="utf-8",
+    )
+
+
 def _side(repo: Path) -> None:
     side = foil_root(repo) / "fleets" / "side" / "run"
     side.mkdir(parents=True)
@@ -106,6 +141,57 @@ def test_merge_lands_the_goal_and_a_second_run_stays_clean(
     assert main(["fleet", "merge"]) == 0
     assert capsys.readouterr().out == f"foil: merged foil/goal-main into {current}\n"
     assert _merge_item(repo) is None
+
+
+def test_a_merged_fleet_leaves_the_master_brief(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, "base.txt", "base\n", "base")
+    _fleet(repo, "work", "working")
+    _fleet(repo, "done", "done")
+    _fleet(repo, "refused", "working")
+    current = _ahead(repo, "foil/goal-main", "from-goal.txt", "from the goal\n")
+    _ahead(repo, "foil/goal-refused", "refused-goal.txt", "refused\n")
+    capsys.readouterr()
+
+    assert main(["fleet", "merge"]) == 0
+    store = foil_root(repo) / "fleets"
+    mark_path = store / "main" / "run" / "merged.json"
+    mark = json.loads(mark_path.read_text(encoding="utf-8"))
+    assert mark == {"at": mark["at"], "branch": "foil/goal-main", "into": current}
+    assert len(mark["at"]) == 20 and mark["at"].endswith("Z")
+    assert not (store / "main" / "run" / "merge.json").exists()
+
+    (repo / "scratch.txt").write_text("nope\n", encoding="utf-8")
+    monkeypatch.setenv("FOIL_FLEET", "refused")
+    assert main(["fleet", "merge"]) == 1
+    assert capsys.readouterr().err == "foil: checkout is dirty\n"
+    assert (store / "refused" / "run" / "merge.json").is_file()
+    assert not (store / "refused" / "run" / "merged.json").exists()
+
+    assert main(["brief", "--all-projects"]) == 0
+    listed = capsys.readouterr().out
+    for name in ("main", "work", "done", "refused"):
+        assert f"fleet {name}" in listed
+    assert "state: done" in listed
+    assert "state: working" in listed
+
+    root = directory()
+    root.mkdir(parents=True)
+    brief = seed(root, [], []).split("# Brief\n", 1)[1].split("\n# Log\n", 1)[0]
+    assert "fleet main" not in brief
+    for name in ("work", "done", "refused"):
+        assert f"fleet {name}" in brief
+    assert "state: done" in brief
+
+    saved = mark_path.read_text(encoding="utf-8")
+    mark_path.unlink()
+    target = tmp_path / "merged.json"
+    target.write_text(saved, encoding="utf-8")
+    mark_path.symlink_to(target)
+    brief = seed(root, [], []).split("# Brief\n", 1)[1].split("\n# Log\n", 1)[0]
+    assert "fleet main" in brief
 
 
 def test_into_checks_out_that_branch(
