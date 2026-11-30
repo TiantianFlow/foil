@@ -39,7 +39,7 @@ Your git runs Foil's hooks. A commit outside your own worktree, and a commit or 
 
 ## Handoff
 
-When the lead asks for a handoff, or your context is nearly full, write `board/handoffs/<your name>.md`: what is done, what is next, the files that matter, your branch, and the open rooms you are in. If your harness shows your context size, add it. Then `foil send lead` that the handoff is ready, and end your turn. The lead renews your seat, and you go on in a fresh session with the same name, worktree, branch, and mailbox. A seat renewed from a handoff reads it first. If your task mail names another seat's handoff file, read it first, and with a worktree, merge the branch it names before you continue.
+When the lead asks for a handoff, or your context is nearly full, write `board/handoffs/<your name>.md`: the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, plus what is done, what is next, the files that matter, your branch, and the open rooms you are in. If your harness shows your context size, add it. Then `foil send lead` that the handoff is ready, and end your turn. The lead renews your seat, and you go on in a fresh session with the same name, worktree, branch, and mailbox. A seat renewed from a handoff reads it first. If your task mail names another seat's handoff file, read it first, and with a worktree, merge the branch it names before you continue.
 
 The task is the goal and nothing else. Do not widen it into another issue, a merge to the default branch, a push, a tag, or a ship. A pane is raw text. Nobody decides from it whether you are done. You do not type into a pane, and you do not answer a dialog. What the fleet is doing is `board/status.md` and `foil seat list`.
 
