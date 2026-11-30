@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import traceback
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from tests.e2e.conftest import STAND_INS
 from tests.e2e.test_scenarios import _close, _prepare, _set_auto, _set_harness, _wait
 from tests.e2e.test_turns import _board
 from tests.harness import live_capture, live_record, recordings
+from tests.harness.probe_loop import observe_wake, run_named
 from tests.harness.shims import install_shims, install_tmux
 
 pytestmark = [
@@ -36,10 +38,29 @@ def test_preset_round_trip_live(tmp_path, monkeypatch):
     assert all(binaries.values()), "the live preset probe needs all five real CLI binaries on PATH"
     tmux = _REAL_WHICH("tmux", path=_REAL_PATH)
     assert tmux is not None
-    for harness, binary in binaries.items():
-        match = re.search(r"\b[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)[.0-9]*)?\b",
-                          live_record.cli_version(binary))
-        assert match is not None, f"{harness}: could not determine a safe CLI version"
+    failures = run_named(
+        STAND_INS,
+        lambda harness: _probe_one(tmp_path, monkeypatch, harness, binaries[harness], tmux),
+    )
+    if failures:
+        pytest.fail("preset round trip failed: " + ", ".join(name for name, _exc in failures))
+
+
+def _probe_one(tmp_path, monkeypatch, harness, binary, tmux):
+    """One preset. A failure is written, then re-raised so the next preset still runs."""
+
+    version_line = live_record.cli_version(binary)
+    match = re.search(
+        r"\b[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)[.0-9]*)?\b", version_line,
+    )
+    version = live_record.cell(version_line) if match else "unknown"
+    passed = False
+    started = False
+    wake = ("not observed", "the start did not finish")
+    error = None
+    try:
+        if match is None:
+            raise AssertionError("could not determine a safe CLI version")
         with monkeypatch.context() as env, tempfile.TemporaryDirectory(dir=tmp_path) as scratch:
             root = Path(scratch)
             bindir = root / "bin"
@@ -52,7 +73,8 @@ def test_preset_round_trip_live(tmp_path, monkeypatch):
             install_shims(bindir)
             env.setenv("PATH", f"{bindir}{os.pathsep}{_REAL_PATH}")
             env.setattr(shutil, "which", _REAL_WHICH)
-            for name in ("TMUX", "TMUX_PANE", "FOIL_E2E_HARNESS"):
+            for name in ("TMUX", "TMUX_PANE", "FOIL_E2E_HARNESS", "FOIL_SEAT_ID",
+                         "FOIL_PROJECT", "FOIL_FLEET"):
                 env.delenv(name, raising=False)
             repo = _prepare(root, "scenario-2", env, fake=False)
             _set_harness(repo, harness)
@@ -63,11 +85,16 @@ def test_preset_round_trip_live(tmp_path, monkeypatch):
                 return ((raw / f"{turn}.done").is_file() and state["turn_started"] is None
                         and state["last_exit"] == 0 and state["session_id"])
 
-            passed = False
             try:
                 first_task = "Run pwd once, then reply only with ready. Do not edit any files."
                 assert main(["seat", "spawn", "lead", "--task", first_task]) == 0
-                _wait(repo, lambda: completed("start"), timeout=180)
+                try:
+                    _wait(repo, lambda: completed("start"), timeout=180)
+                    started = True
+                except AssertionError:
+                    state = load_record(_board(repo), "lead")
+                    started = state["turn_started"] is not None or state["last_exit"] is not None
+                    raise
                 first = load_record(_board(repo), "lead")["session_id"]
                 second_task = "Run pwd once more. Reply only with done. Do not edit any files."
                 assert main(["send", "lead", second_task]) == 0
@@ -81,13 +108,23 @@ def test_preset_round_trip_live(tmp_path, monkeypatch):
                 )
                 passed = True
             finally:
-                try:
-                    live_record.write(live_record.record_path(), [(
-                        harness, match.group(), "preset_round_trip",
-                        "passed" if passed else "failed", datetime.now(UTC).date().isoformat(),
-                        __version__,
-                    )])
-                finally:
-                    _close(repo)
-                    subprocess.run([tmux, "-L", label, "kill-server"], check=False,
-                                   capture_output=True)
+                _close(repo)
+                subprocess.run([tmux, "-L", label, "kill-server"], check=False,
+                               capture_output=True)
+    except Exception as exc:
+        error = exc
+    finally:
+        live_record.write(live_record.record_path(), [(
+            harness, version, "preset_round_trip",
+            "passed" if passed else "failed", datetime.now(UTC).date().isoformat(),
+            __version__,
+        )])
+    if started:
+        wake = observe_wake(harness, binary)
+    print(f"foil-wake {harness} {wake[0]} | {wake[1]}", flush=True)
+    if error is not None:
+        last = traceback.extract_tb(error.__traceback__)[-1]
+        kind = "timed out" if "timed out" in str(error) else type(error).__name__
+        print(f"foil-probe {harness} fail {Path(last.filename).name}:{last.lineno} {kind}",
+              flush=True)
+        raise error

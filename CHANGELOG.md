@@ -46,6 +46,7 @@ Notable changes to Foil, newest first.
 
 ### Fixed
 
+- The two-turn live probe writes a row for a preset that fails and continues with the next preset. One preset's failure no longer skips the later presets. (#108)
 - A joined lead's skill says how to run a scheduled check, instead of pointing at the README: the interval comes from the work's phase, five to ten minutes only for a few hours while a seat is mid-task on a change the lead drives, hourly and then every few hours or daily once the work waits on something long, never a five- or ten-minute schedule for more than a day, one check at a known milestone instead of a repeating one, and an end condition on every schedule, told to the human. A cron check appends to a log the next session reads first, because the check marks items seen. The README recipe is an hourly crontab line with the interval limits and the end condition. (#157)
 - A reply the master writes during a turn does not wake another turn. `talk_to_master` returns the master mail from every finished turn that read that user file, so a reply written on a failed attempt is kept when the attempt that delivers the file wrote none. (#127)
 - `talk_to_master` returns every master message from the turn that read that user file. A file written by a turn that was already running, or by the page or another client during the wait, is not that reply, and a later call does not skip the real one. (#127)
