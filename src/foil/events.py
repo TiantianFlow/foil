@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import http.client
 import json
 import os
 import re
+import secrets
+import time
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,15 +25,19 @@ from urllib.parse import urlsplit
 from foil.errors import FoilError
 from foil.front import parse_front
 from foil.journal import TEXT_LIMIT, check_line
-from foil.store import exclusive_lock, scan, write_bytes
+from foil.store import exclusive_lock, private_dir, scan, write_bytes
 
 WAIT = 5
 READ_LIMIT = 1024
 STATUS_CAP = 1024 * 1024
 KEYS = ("event_id", "fleet_id", "task_id", "event_type", "time", "summary", "status")
+DEFAULT_HEADER = "Foil-Signature"
+SECRET_NAME = "lifecycle.secret"
 _TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _ID = re.compile(r"^[0-9a-f]{32}$")
+_HEADER = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 _RECORD = ("schema", "payload", "accepted", "attempted", "error")
+_SIGN: ContextVar[tuple[str, bytes] | None] = ContextVar("foil_lifecycle_sign", default=None)
 
 
 def _now() -> str:
@@ -118,17 +126,31 @@ def _valid_url(url: str) -> bool:
     return parts.username is None and parts.password is None and "@" not in parts.netloc
 
 
-def target_url(fleet: Path) -> str | None:
-    """The one configured URL, or None when the fleet has no target."""
+def _target_path(fleet: Path) -> Path:
+    return fleet / "run" / "lifecycle.json"
 
-    path = fleet / "run" / "lifecycle.json"
+
+def _secret_path(fleet: Path) -> Path:
+    return fleet / "run" / SECRET_NAME
+
+
+def configured_target(fleet: Path) -> dict[str, str] | None:
+    """The configured URL, plus ``header`` when that key is stored.
+
+    A file with no valid URL, an extra key, or a header that is not one
+    field name is not a target. The signature value is not in the file.
+    """
+
+    path = _target_path(fleet)
     try:
         if path.is_symlink() or not path.is_file():
             return None
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):
         return None
-    if not isinstance(data, dict) or set(data) != {"url"} or not isinstance(data["url"], str):
+    if not isinstance(data, dict) or not isinstance(data.get("url"), str):
+        return None
+    if not set(data) <= {"url", "header"}:
         return None
     url = data["url"]
     if not _valid_url(url):
@@ -137,7 +159,96 @@ def target_url(fleet: Path) -> str | None:
         scan(url)
     except FoilError:
         return None
-    return url
+    target = {"url": url}
+    if "header" not in data:
+        return target
+    header = data["header"]
+    if not isinstance(header, str) or not _HEADER.fullmatch(header):
+        return None
+    try:
+        scan(header)
+    except FoilError:
+        return None
+    target["header"] = header
+    return target
+
+
+def target_url(fleet: Path) -> str | None:
+    """The one configured URL, or None when the fleet has no target."""
+
+    target = configured_target(fleet)
+    return None if target is None else target["url"]
+
+
+def header_name(target: dict[str, str]) -> str:
+    """The header a signed POST uses. Absent means the documented default."""
+
+    return target.get("header") or DEFAULT_HEADER
+
+
+def signing_secret(fleet: Path) -> bytes | None:
+    """The secret bytes, or None when signing is off."""
+
+    path = _secret_path(fleet)
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+def set_target(fleet: Path, url: str, header: str | None) -> None:
+    """Write ``lifecycle.json``. A refused header or URL leaves the file as it was."""
+
+    if not _valid_url(url):
+        raise FoilError("foil: invalid target URL")
+    scan(url)
+    body: dict[str, str] = {"url": url}
+    if header is not None:
+        if not _HEADER.fullmatch(header):
+            raise FoilError("foil: invalid header name")
+        scan(header)
+        body["header"] = header
+    path = _target_path(fleet)
+    if path.is_symlink():
+        raise FoilError("foil: refusing symlink")
+    private_dir(path.parent)
+    _write_json(path, body)
+
+
+def clear_target(fleet: Path) -> None:
+    """Remove the target file. The next send is the no-target path."""
+
+    path = _target_path(fleet)
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+        return
+    if path.exists():
+        raise FoilError("foil: target cannot be cleared")
+
+
+def secret_path(fleet: Path) -> Path:
+    """Create the secret file when it is absent. A second call keeps the bytes."""
+
+    path = _secret_path(fleet)
+    if path.is_symlink():
+        raise FoilError("foil: refusing symlink")
+    if path.is_file():
+        return path
+    if path.exists():
+        raise FoilError("foil: refusing symlink")
+    private_dir(path.parent)
+    write_bytes(path, secrets.token_bytes(32))
+    return path
+
+
+def _sign_material(fleet: Path) -> tuple[str, bytes] | None:
+    secret = signing_secret(fleet)
+    target = configured_target(fleet)
+    if secret is None or target is None:
+        return None
+    return header_name(target), secret
 
 
 def _write_json(path: Path, body: dict[str, Any]) -> None:
@@ -345,22 +456,36 @@ def _pick(records: list[dict[str, Any]], fresh: set[str]) -> dict[str, Any] | No
     return oldest
 
 
+def _signature(secret: bytes, body: bytes) -> str:
+    """``t=<unix seconds>,v1=<64 lowercase hex>`` over those seconds, a dot, and the body."""
+
+    stamp = str(int(time.time()))
+    mac = hmac.new(secret, stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return f"t={stamp},v1={mac}"
+
+
 def _deliver(url: str, payload: dict[str, str]) -> tuple[bool, str]:
-    """POST the payload. Redirects are not followed. The body is not kept."""
+    """POST the payload. Redirects are not followed. The body is not kept.
+
+    A secret adds one signature header. No secret leaves the F46 POST unchanged.
+    """
 
     parts = urlsplit(url)
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     path = parts.path or "/"
     if parts.query:
         path = f"{path}?{parts.query}"
+    headers = {"Content-Type": "application/json"}
+    material = _SIGN.get()
+    if material is not None:
+        name, secret = material
+        headers[name] = _signature(secret, body)
     connection_cls = (
         http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     )
     connection = connection_cls(parts.hostname, parts.port, timeout=WAIT)
     try:
-        connection.request(
-            "POST", path, body=body, headers={"Content-Type": "application/json"}
-        )
+        connection.request("POST", path, body=body, headers=headers)
         response = connection.getresponse()
         status = response.status
         response.read(READ_LIMIT)
@@ -382,7 +507,11 @@ def _transmit(record: dict[str, Any], url: str) -> None:
     record["error"] = ""
     _store(path, record)
     payload = {key: record["payload"][key] for key in KEYS}
-    accepted, error = _deliver(url, payload)
+    token = _SIGN.set(_sign_material(path.parent.parent.parent))
+    try:
+        accepted, error = _deliver(url, payload)
+    finally:
+        _SIGN.reset(token)
     record["accepted"] = accepted
     record["error"] = error
     _store(path, record)

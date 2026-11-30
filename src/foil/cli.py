@@ -244,6 +244,11 @@ def _build_parser() -> argparse.ArgumentParser:
     merge = fleet_sub.add_parser("merge", help="Merge the goal branch into this checkout")
     merge.add_argument("--into", metavar="BRANCH")
     _shared(merge)
+    target = fleet_sub.add_parser("target", help="Set, show, or clear the lifecycle target")
+    target.add_argument("ACTION", metavar="ACTION")
+    target.add_argument("URL", nargs="?", metavar="URL")
+    target.add_argument("HEADER", nargs="?", metavar="HEADER")
+    _shared(target)
 
     inbox = sub.add_parser("inbox", help="List what needs the human")
     inbox.add_argument("--all-fleets", action="store_true")
@@ -630,6 +635,17 @@ def _run(args: argparse.Namespace, call: _Call) -> int:
         elif args.fleet_command == "merge":
             api.fleet_merge(
                 project, fleet, caller, inside=inside, pinned=pinned, into=args.into
+            )
+        elif args.fleet_command == "target":
+            api.fleet_target(
+                project,
+                fleet,
+                caller,
+                args.ACTION,
+                args.URL,
+                args.HEADER,
+                inside=inside,
+                pinned=pinned,
             )
         else:
             api.fleet_resume(project, fleet, caller, inside=inside, pinned=pinned)

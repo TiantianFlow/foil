@@ -60,6 +60,7 @@ FLAGS = {
     ("fleet", "pause"): set(_SHARED),
     ("fleet", "resume"): set(_SHARED),
     ("fleet", "merge"): {"--into", *_SHARED},
+    ("fleet", "target"): set(_SHARED),
 }
 
 ROLE_COMMANDS = {
@@ -81,6 +82,8 @@ ROLE_COMMANDS = {
         ("roster", "remove"),
         ("bridge",),
         ("fleet", "merge"),
+        ("fleet", "target"),
+        ("inbox",),
     },
     "lead.md": {
         # The roster-before-init sentence names `foil init`.
