@@ -37,7 +37,7 @@ A dialog (login, update, approval) is reported to the human, never answered. You
 foil decide "the choice" --why "the evidence"
 ```
 
-That line is the fleet's record of the choice. It stores the choice and the reason, not a mail body, a pane, or a secret. The `decisions` list in `status.md` stays the mandate record.
+That line is the fleet's record of the choice. It stores the choice and the reason, not a mail body, a pane, or a secret. The journal is the decision history. `status.md` keeps the mandate, the open questions, the checklist, and only the decisions still in force, each with its undo. Drop a decision from `status.md` when it no longer constrains open work.
 
 <!-- launched -->
 Write the mandate from your goal before your first spawn. You integrate on your goal branch: your worktree is on `foil/goal-<fleet>`, and each worker's branch starts from it.
