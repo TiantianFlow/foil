@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import socket
 import threading
 import time
@@ -260,6 +261,7 @@ def test_events_name_the_path_and_not_the_bytes(
 ) -> None:
     monkeypatch.setenv("FOIL_BRIDGE_INTERVAL", "0.05")
     with _serving(monkeypatch) as server:
+        assert server.watch.baseline.wait(3)
         port = server.server_address[1]
         token = read_desk_token()
         assert token is not None
@@ -273,14 +275,15 @@ def test_events_name_the_path_and_not_the_bytes(
             sock.sendall(
                 f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode()
             )
-            folder = root / "projects" / "demo"
+            folder = root / "projects" / "demo" / "fleets" / "main" / "board" / "mail"
             folder.mkdir(parents=True)
             (folder / "note.txt").write_text(SENTINEL, encoding="utf-8")
             (root / "bridge" / "desk").touch()
             sock.settimeout(0.3)
             buf = b""
             deadline = time.time() + 3
-            while time.time() < deadline and b"projects/demo/note.txt" not in buf:
+            wanted = b"projects/demo/fleets/main/board/mail/note.txt"
+            while time.time() < deadline and wanted not in buf:
                 try:
                     chunk = sock.recv(4096)
                 except TimeoutError:
@@ -290,22 +293,138 @@ def test_events_name_the_path_and_not_the_bytes(
                 buf += chunk
         finally:
             sock.close()
-        assert b'data: {"id":"projects/demo/note.txt"}' in buf
+        assert b'data: {"id":"projects/demo/fleets/main/board/mail/note.txt"}' in buf
         assert SENTINEL.encode() not in buf
         assert b"bridge/desk" not in buf
         assert OUTSIDE.encode() not in buf
         status, body = _request(port, "GET", "/v1/items", token=token)
         assert status == 200
-        assert b"projects/demo/note.txt" in body
+        assert b"projects/demo/fleets/main/board/mail/note.txt" in body
         assert b"linked.txt" not in body
         assert SENTINEL.encode() not in body
         assert OUTSIDE.encode() not in body
-        status, body = _request(port, "GET", "/v1/items/projects/demo/note.txt", token=token)
+        status, body = _request(
+            port, "GET", "/v1/items/projects/demo/fleets/main/board/mail/note.txt", token=token
+        )
         row = json.loads(body)
         assert status == 200 and set(row) == {"id", "mtime"}
-        assert row["id"] == "projects/demo/note.txt"
+        assert row["id"] == "projects/demo/fleets/main/board/mail/note.txt"
         status, body = _request(port, "GET", "/v1/items/linked.txt", token=token)
         assert status == 404 and OUTSIDE.encode() not in body
+
+
+def test_startup_succeeds_on_a_large_store_and_mail_does_not_walk_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "store"
+    bulk = root / "projects" / "demo" / "worktrees" / "seat"
+    bulk.mkdir(parents=True)
+    for index in range(200):
+        (bulk / f"{index}.txt").write_text("bulk", encoding="utf-8")
+    mail = root / "projects" / "demo" / "fleets" / "main" / "board" / "mail"
+    mail.mkdir(parents=True)
+    marker = "projects/demo/fleets/main/board/mail/marker.txt"
+    note = "projects/demo/fleets/main/board/mail/note.txt"
+    (root / marker).write_text("marker", encoding="utf-8")
+    (root / "projects" / "demo" / "note.txt").write_text("outside-the-watch", encoding="utf-8")
+    monkeypatch.setenv("FOIL_HOME", str(root))
+    monkeypatch.setenv("FOIL_BRIDGE_INTERVAL", "0.05")
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+
+    entered = threading.Event()
+    release = threading.Event()
+    walked: list[str] = []
+    real_walk = os.walk
+
+    def recording(top: str, **kwargs: object):
+        first = not entered.is_set()
+        entered.set()
+        if first:
+            release.wait(timeout=10)
+        yield from _record_walk(real_walk, top, walked, **kwargs)
+
+    monkeypatch.setattr("foil_bridge.watch.os.walk", recording)
+    done: list[bool] = []
+    servers: list[object] = []
+    errors: list[BaseException] = []
+
+    def launch() -> None:
+        try:
+            servers.append(open_server(0))
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            done.append(True)
+
+    starter = threading.Thread(target=launch)
+    starter.start()
+    server = None
+    serve: threading.Thread | None = None
+    try:
+        assert entered.wait(2)
+        starter.join(1)
+        assert done and not errors
+        server = servers[0]
+        port = server.server_address[1]
+        probe = socket.create_connection(("127.0.0.1", port), timeout=1)
+        probe.close()
+        serve = threading.Thread(target=server.serve_forever, daemon=True)
+        serve.start()
+        token = read_desk_token()
+        assert token is not None
+        status, body = _request(port, "GET", "/v1/items", token=token)
+        assert status == 200 and marker.encode() not in body
+        release.set()
+        assert server.watch.baseline.wait(3)
+        status, body = _request(port, "GET", "/v1/items", token=token)
+        assert status == 200 and marker.encode() in body
+        assert b"projects/demo/note.txt" not in body
+        assert b"worktrees/" not in body
+        sock = socket.create_connection(("127.0.0.1", port), timeout=3)
+        try:
+            target = "/v1/events?token=" + quote(token, safe="")
+            sock.sendall(f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+            (mail / "note.txt").write_text(SENTINEL, encoding="utf-8")
+            sock.settimeout(0.3)
+            buf = b""
+            deadline = time.time() + 3
+            wanted = note.encode()
+            while time.time() < deadline and wanted not in buf:
+                try:
+                    chunk = sock.recv(4096)
+                except TimeoutError:
+                    continue
+                if not chunk:
+                    break
+                buf += chunk
+        finally:
+            sock.close()
+        assert f'data: {{"id":"{note}"}}'.encode() in buf
+        assert SENTINEL.encode() not in buf
+        assert b"worktrees/" not in buf
+        assert walked
+        assert all("worktrees" not in path for path in walked)
+        assert any(path.endswith(f"{os.sep}board{os.sep}mail") for path in walked)
+        status, body = _request(port, "GET", "/v1/items", token=token)
+        assert status == 200 and note.encode() in body
+        assert b"worktrees/" not in body
+    finally:
+        release.set()
+        starter.join(6)
+        found = servers[0] if servers else None
+        if found is not None:
+            found.stopped.set()
+            found.watch.stop()
+            if serve is not None:
+                found.shutdown()
+                serve.join(5)
+            found.server_close()
+
+
+def _record_walk(real_walk, top: str, walked: list[str], **kwargs: object):
+    for dirpath, dirnames, filenames in real_walk(top, **kwargs):
+        walked.append(dirpath)
+        yield dirpath, dirnames, filenames
 
 
 def test_doctor_is_clear_when_the_page_answers_401(
