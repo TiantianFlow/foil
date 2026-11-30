@@ -56,6 +56,7 @@ Notable changes to Foil, newest first.
 
 ### Changed
 
+- A handoff states the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, and it still states the branch and the open rooms. A worker handoff still states what is done, what is next, and the files that matter, and adds context size when the harness shows it. A lead handoff still states the brief, the latest decision, the open items, and the board files to read, and a lead file still states the plan, the open tasks, and the seats. Renew still starts when that file exists and does not read it. (#173)
 - Packaged Python is 12838 lines, above the N4 2500-line target (the #121 count was 14542). Removing `foil view` is the drop. The count is reported, not enforced. (#122)
 - The command surface is eighteen top-level commands and forty-one actions. `fleet merge` is the new action. (#121)
 - Packaged Python is 14542 lines, above the N4 2500-line target (the #118 count was 14094). `foil fleet merge`, the refusal record, and the done-goal finish block are the growth. The count is reported, not enforced. (#121)
