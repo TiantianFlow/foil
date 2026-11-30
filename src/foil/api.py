@@ -20,6 +20,7 @@ from foil.board import post_room, send_mail
 from foil.board_ops import board_list_payload, board_read_payload, show_board_list, show_board_read
 from foil.delivery import pause_fleet, resume_fleet
 from foil.errors import FoilError
+from foil.events import decide_flush
 from foil.inbox import (
     collect,
     collect_brief,
@@ -769,7 +770,8 @@ def decide(
     reason = check_line(why, "decision reason")
     root = _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
-        note(fleet_dir(root), "decision", by=caller, text=choice, why=reason)
+        written = note(fleet_dir(root), "decision", by=caller, text=choice, why=reason)
+        decide_flush(fleet_dir(root), str(written["time"]), choice, reason)
     return {"ok": True}
 
 
