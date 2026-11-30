@@ -112,6 +112,10 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 Each line `foil mail wait --all-fleets` prints starts with its fleet. Merge a done goal with `foil fleet merge` once that fleet's `status.md` says `state: done`. To check on the fleets while nobody is in a conversation, use a scheduled check as Hearing from the fleet says.
 
+## Lifecycle target
+
+When you spawn a fleet and a webhook can wake you, set the target to your own wake URL with `foil fleet target set URL`. `foil fleet target secret` turns signing on and prints the path only. The default header is `Foil-Signature`. An optional argument overrides it: `foil fleet target set URL HEADER`. Completion, failure, decision, and fleet-done are sent. Ordinary journal events, including turn_end, retry, and leave, are stored and not sent. The payload has no logs and no credentials. A failed send stays in `foil inbox`. Core does not POST a record again after attempted is true. Replay is your POST of the stored payload. There is no automatic retry.
+
 ## The viewer
 
 The page is the Bridge. When `foil-bridge` is on `PATH`, run `foil bridge install`, show the human the address it prints, and load the unit only after they agree. The page needs the token in that address. To open it from another device, use the `tailscale serve` line the command prints. On a seat's page the human can mail that seat. A worker's lead is told on its next wake, and that notice wakes nobody. A joined lead's mail lands when its session is waiting. A question can be answered in that session or on the page; the first answer is the one both show.
