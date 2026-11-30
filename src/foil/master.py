@@ -749,11 +749,11 @@ def _dropped_log(preamble: str, sections: list[dict[str, Any]], keep: int) -> li
 
 
 def cap_log(text: str, limit: int = FILE_CAP) -> str:
-    """Keep each fleet's next step once ``text`` exceeds ``limit``.
+    """Keep each fleet's next step and its three newest did lines.
 
     A file with no fleet section keeps its head. Otherwise each section keeps
-    every ``### Next`` bullet and its newest ``### Did`` bullets. Anything
-    still cut is named. A next step stays even when that text exceeds ``limit``.
+    every ``### Next`` bullet and its three newest ``### Did`` bullets, even
+    when that text stays over ``limit``. A drop names older did lines only.
     """
 
     if len(text.encode()) <= limit:
@@ -761,12 +761,8 @@ def cap_log(text: str, limit: int = FILE_CAP) -> str:
     preamble, sections = _log_sections(text)
     if not sections:
         return _cap(text, limit)
-    keep = LOG_DID_KEEP
-    body = _render_log(sections, keep)
-    while keep and len(body.encode()) > limit:
-        keep -= 1
-        body = _render_log(sections, keep)
-    names = _dropped_log(preamble, sections, keep)
+    body = _render_log(sections, LOG_DID_KEEP)
+    names = _dropped_log(preamble, sections, LOG_DID_KEEP)
     if not names:
         return text
     return body + "\n... truncated\ndropped: " + "; ".join(names) + "\n"

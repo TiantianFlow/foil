@@ -42,7 +42,7 @@ breaks one updates this list in the same pull request.
 7. **The master is a control plane.** It talks to leads and writes no project code. A question the human has to decide stays with the human.
 8. **The human can reach any seat directly.** A direct path to every seat stays open.
 9. **The master proposes. The human's tap acts.** A merge, a settings change, a new fleet, and init of a repository trace back to the human. The master may pause a fleet, resume a fleet, and renew a lead. A spawn, a seat resume, a renew of any other seat, a kill, and an archive are proposed, and the tap acts.
-10. **The master starts a fresh session every turn,** seeded from files: its charter, `foil brief --all-projects`, its log, its watches, its mandate, the recent conversation, and the items that woke it. Its context stays the size of that seed, and anything it must remember is in a file.
+10. **The master starts a fresh session every turn,** seeded from files: its charter, every fleet `foil brief --all-projects` lists except one with a regular `run/merged.json`, newest journal time first, its log, its watches, its mandate, the recent conversation, and the items that woke it. `foil brief` still lists every fleet in its own order. Its context stays the size of that seed, and anything it must remember is in a file.
 11. **Confirm on consequences.** Confirm a merge, a kill, an archive, and a settings change. On the Bridge, also confirm a control the fleet's mandate does not cover. A control the mandate covers needs no confirm. A tool call needs no confirm.
 
 ### Layers
