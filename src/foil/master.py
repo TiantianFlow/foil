@@ -25,7 +25,7 @@ from typing import Any
 
 from foil.board import mail_name
 from foil.errors import FoilError, shown
-from foil.inbox import collect_brief_projects, collect_projects, format_brief
+from foil.inbox import collect_brief_projects, collect_projects, format_brief, projects
 from foil.merge import finish_block, merged_mark
 from foil.presets import (
     TURN_TIMEOUT,
@@ -819,16 +819,22 @@ def order_brief(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _without_merged(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop a fleet only when `run/merged.json` is a regular success record."""
+    """Drop a fleet only when `run/merged.json` is a regular success record.
 
+    The checkout comes from the same listing as the brief. A store key can
+    start with a hyphen, which `checkout_for_key` rejects.
+    """
+
+    roots = dict(projects())
     kept = []
     for record in records:
         project, fleet = record.get("project"), record.get("fleet")
-        if not isinstance(project, str) or not isinstance(fleet, str):
+        root = roots.get(project) if isinstance(project, str) else None
+        if not isinstance(fleet, str) or root is None:
             kept.append(record)
             continue
         try:
-            mark = merged_mark(fleet_dir(checkout_for_key(project), fleet))
+            mark = merged_mark(fleet_dir(root, fleet))
         except (FoilError, OSError):
             mark = None
         if mark is None:
