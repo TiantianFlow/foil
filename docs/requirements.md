@@ -692,7 +692,9 @@ replaces the row for the same harness and scenario. The two-turn preset
 probe also records argv, stdout, and any session-file records in the
 `preset-round-trip` directory under `tests/golden/live/<harness>/`, with
 credentials and personal identifiers removed. It never copies an entire
-user store. A later probe replaces that harness's recording.
+user store. A later probe replaces that harness's recording. A failure of
+one preset still writes that preset's row, and the probe continues with
+the next preset.
 
 ## 11. Out of scope
 

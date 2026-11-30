@@ -72,7 +72,12 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
     scratch = getattr(item, "funcargs", {}).get("tmp_path")
     if report.when != "call" or scratch is None or item.get_closest_marker("e2e_live") is None:
         return
+    # The two-turn probe writes one row per preset itself. It has no single
+    # project directory, and a missing one must not fall back to the store.
+    project = scratch / "project"
+    if not project.is_dir():
+        return
     try:
-        record(scratch / "project", item.name, report.passed)
+        record(project, item.name, report.passed)
     except Exception as exc:
         report.sections.append(("live record", f"not written: {exc}"))
