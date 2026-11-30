@@ -180,6 +180,87 @@ def test_seed_includes_the_charter_and_cuts_a_long_log(tmp_path: Path) -> None:
     assert "(none)" in text
 
 
+def test_a_long_log_keeps_every_fleets_next_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A log past 8 KiB still has each fleet's next step in the prompt and on the home."""
+
+    from foil_bridge.home import snapshot
+
+    monkeypatch.chdir(tmp_path)
+    root = directory()
+    root.mkdir(parents=True)
+    (root / "mail").mkdir()
+    pad = "x" * 100
+    names = ("aa", "bb", "cc")
+    blocks = []
+    for name in names:
+        did = "\n".join(f"- {name} did {n} {pad}" for n in range(50))
+        blocks.append(f"## demo {name}\n### Did\n{did}\n### Next\n- {name} next step\n")
+    text = "preamble that will not fit\n" + "\n".join(blocks)
+    raw = text.encode()
+    assert len(raw) > 8 * 1024
+    assert raw.find(b"## demo cc") > 8 * 1024
+    (root / "log.md").write_text(text, encoding="utf-8")
+    prompt = seed(root, [], [])
+    for name in names:
+        assert f"- {name} next step" in prompt
+        assert f"- {name} did 0 " not in prompt
+        assert f"- {name} did 49 " in prompt
+    assert "dropped: " in prompt
+    assert "older ### Did lines for demo cc" in prompt
+    assert "text before the first fleet section" in prompt
+    assert "Keep `### Did` to the last few lines." in prompt
+    view = snapshot()["log"]
+    assert view["truncated"] is True
+    found = {item["fleet"]: item for item in view["fleets"]}
+    assert list(found) == list(names)
+    for name in names:
+        assert found[name]["next"] == [f"{name} next step"]
+        assert len(found[name]["did"]) == 3
+        assert found[name]["did"][-1].startswith(f"{name} did 49 ")
+        assert all(not item.startswith(f"{name} did 0 ") for item in found[name]["did"])
+
+
+def test_the_master_brief_keeps_every_fleet_ordered_by_journal_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from foil.inbox import format_brief
+
+    monkeypatch.chdir(tmp_path)
+    root = directory()
+    root.mkdir(parents=True)
+
+    def record(fleet: str, stamp: str = "") -> dict[str, object]:
+        journal = [{"time": stamp, "event": "spawn", "seat": "lead"}] if stamp else []
+        return {
+            "project": "demo",
+            "fleet": fleet,
+            "goal": "g" * 200,
+            "state": "working",
+            "paused": False,
+            "journal": journal,
+            "questions": [],
+            "stuck": [],
+        }
+
+    records = [
+        record("m-old", "2026-01-01T00:00:00Z"),
+        record("m-quiet"),
+        record("m-new", "2026-06-01T00:00:00Z"),
+    ]
+    records.extend(record(f"q{index:03d}") for index in range(80))
+    monkeypatch.setattr("foil.master.collect_brief_projects", lambda: list(records))
+    prompt = seed(root, [], [])
+    brief = prompt.split("# Brief\n", 1)[1].split("\n# Log\n", 1)[0]
+    assert len(brief.encode()) > 16 * 1024
+    assert brief.index("fleet m-new") < brief.index("fleet m-old") < brief.index("fleet m-quiet")
+    plain = format_brief(records, projects_named=True)
+    assert plain.index("fleet m-old") < plain.index("fleet m-new")
+    for item in records:
+        assert f"fleet {item['fleet']}" in brief
+
+
 def test_start_stop_and_renew(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
