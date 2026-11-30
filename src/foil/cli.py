@@ -283,6 +283,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _shared(doctor)
 
     bridge = sub.add_parser("bridge", help="The local Bridge")
+    bridge.add_argument("--for", dest="lifetime", metavar="SECONDS")
     _shared(bridge)
     bridge_sub = bridge.add_subparsers(dest="bridge_command", required=False)
     install = bridge_sub.add_parser("install", help="Write the boot unit")
@@ -697,9 +698,18 @@ def _run(args: argparse.Namespace, call: _Call) -> int:
         return api.doctor(project, fleet, caller, inside=inside, pinned=pinned)["code"]
     if args.command == "bridge":
         if getattr(args, "bridge_command", None) == "install":
+            if getattr(args, "lifetime", None) is not None:
+                raise FoilError("foil: bridge install does not take --for")
             api.bridge_install(project, fleet, caller, inside=inside, pinned=pinned)
         else:
-            api.bridge(project, fleet, caller, inside=inside, pinned=pinned)
+            api.bridge(
+                project,
+                fleet,
+                caller,
+                inside=inside,
+                pinned=pinned,
+                seconds=getattr(args, "lifetime", None),
+            )
         return 0
     action = args.roster_command
     layer = getattr(args, "project", False)

@@ -463,10 +463,42 @@ def manifest(token: str) -> bytes:
     return json.dumps(body).encode()
 
 
+_NEW_CODE = "On the machine, open the Bridge desk and ask for a new code."
+_EXPLAIN = {
+    "missing": f"This pairing code is missing. {_NEW_CODE}",
+    "expired": f"This code expired. {_NEW_CODE}",
+    "used": f"This code was already used. {_NEW_CODE}",
+}
+_REFUSED = f"This code expired or was already used. {_NEW_CODE}"
+_UNREACHABLE = "This machine can't be reached. Check Tailscale."
+
+
+def explain_page(kind: str) -> bytes:
+    """A page for a missing, expired, or already used code. It is never empty."""
+
+    text = _EXPLAIN[kind]
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foil Bridge</title>
+</head>
+<body>
+<main>
+<p id="status">{text}</p>
+</main>
+</body>
+</html>
+""".encode()
+
+
 def pair_page(code: str, nonce: str) -> bytes:
     """The phone page. The code is spent by the script's POST, not by opening this page."""
 
     payload = json.dumps(code)
+    refused = json.dumps(_REFUSED)
+    unreachable = json.dumps(_UNREACHABLE)
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -488,7 +520,7 @@ fetch("/v1/pair", {{
   body: JSON.stringify({{code}})
 }}).then((response) => {{
   if (!response.ok) {{
-    status.textContent = "This code was already used.";
+    status.textContent = {refused};
     return null;
   }}
   return response.json();
@@ -497,7 +529,7 @@ fetch("/v1/pair", {{
   localStorage.setItem("foil-bridge-token", body.token);
   location.replace("/?token=" + encodeURIComponent(body.token));
 }}).catch(() => {{
-  status.textContent = "This machine can't be reached. Check Tailscale.";
+  status.textContent = {unreachable};
 }});
 </script>
 </body>

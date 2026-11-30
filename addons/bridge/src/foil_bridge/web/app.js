@@ -62,15 +62,22 @@ document.querySelector("#mint").addEventListener("click", async () => {
   const note = document.querySelector("#pair-note");
   note.hidden = false;
   const image = document.querySelector("#qr");
+  const clock = new Date(body.expires * 1000).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
   if (body.url) {
     image.hidden = false;
     image.src =
       "/v1/pairing/" + encodeURIComponent(body.code) + "/qr.svg?token=" + encodeURIComponent(token);
     image.alt = "The pairing address";
-    note.textContent = "Open this on the phone. It works once.";
+    note.textContent = "Open this on the phone. It works once, until " + clock + ".";
   } else {
     image.hidden = true;
-    note.textContent = "Run tailscale serve, then show a code again. This one still works once.";
+    note.textContent =
+      "Run tailscale serve, then show a code again. This one still works once, until " +
+      clock +
+      ".";
   }
 });
 

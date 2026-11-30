@@ -475,3 +475,57 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             server.server_close()
             thread.join(timeout=5)
         assert errors == []
+
+
+def test_the_pairing_page_completes_pairing(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    from foil_bridge import auth
+
+    from foil.bridge_cmd import bridge_root
+
+    monkeypatch.setattr(
+        "foil_bridge.tailnet.tailnet", lambda: ("box.tail1234.ts.net", "owner@github")
+    )
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    assert token is not None
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    try:
+        missing = context.new_page()
+        missing.goto(f"{origin}/pair")
+        expect(missing.locator("#status")).to_have_text(
+            "This pairing code is missing. "
+            "On the machine, open the Bridge desk and ask for a new code."
+        )
+        expired = auth.mint(None, seconds=60)
+        (bridge_root() / "codes" / str(expired["code"])).write_text("1\n", encoding="utf-8")
+        old = context.new_page()
+        old.goto(f"{origin}/pair?code={expired['code']}")
+        expect(old.locator("#status")).to_contain_text("This code expired.")
+        expect(old.locator("#status")).to_contain_text("ask for a new code.")
+        desk = context.new_page()
+        desk.goto(f"{origin}/desk?token={token}")
+        desk.get_by_role("button", name="Show a code").click()
+        code = desk.locator("#code")
+        expect(code).to_be_visible()
+        expect(desk.locator("#qr")).to_be_visible()
+        expect(desk.locator("#pair-note")).to_contain_text("until")
+        phone = context.new_page()
+        phone.goto(f"{origin}/pair?code={code.inner_text()}")
+        expect(phone).to_have_url(re.compile(r"/\?token="), timeout=5000)
+        expect(phone.locator("#lede")).to_contain_text("The conversation with the master")
+        phone.goto(f"{origin}/pair?code={code.inner_text()}")
+        expect(phone.locator("#status")).to_contain_text("This code was already used.")
+        expect(phone.locator("#status")).to_contain_text("ask for a new code.")
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

@@ -23,11 +23,22 @@ from foil.errors import FoilError
 from foil.project import store_root
 
 PORT = 8791
+MAX_LIFETIME = 24 * 60 * 60
 INSTALL = (
     'uv tool install "git+https://github.com/TiantianFlow/foil.git#subdirectory=addons/bridge"'
 )
 MISSING = f"foil: bridge is not installed; {INSTALL}"
 _ENV_KEYS = ("FOIL_HOME", "XDG_DATA_HOME")
+
+
+def lifetime_seconds(text: str) -> int:
+    """A pairing lifetime in seconds, from 1 to one day."""
+
+    if text.isascii() and text.isdecimal():
+        value = int(text)
+        if 1 <= value <= MAX_LIFETIME:
+            return value
+    raise FoilError("foil: invalid lifetime")
 
 
 def bridge_port() -> int:
@@ -263,7 +274,16 @@ def _version_line(binary: str) -> str | None:
     return line
 
 
-def show_bridge() -> dict[str, object]:
+def show_bridge(seconds: str | None = None) -> dict[str, object]:
+    if seconds is not None:
+        count = lifetime_seconds(seconds)
+        binary = bridge_binary()
+        if binary is None:
+            raise FoilError(MISSING)
+        result = subprocess.run([binary, "pair", "--for", str(count)], check=False)
+        if result.returncode != 0:
+            raise FoilError("foil: bridge failed")
+        return {"installed": True, "lifetime": count}
     binary = bridge_binary()
     if binary is None:
         raise FoilError(MISSING)

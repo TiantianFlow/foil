@@ -1054,13 +1054,14 @@ def bridge(
     *,
     inside: bool = False,
     pinned: bool = True,
+    seconds: str | None = None,
 ) -> dict:
     _outside("bridge", inside=inside)
     _authorize("bridge", caller=caller, inside=inside)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
         from foil.bridge_cmd import show_bridge
 
-        return show_bridge()
+        return show_bridge(seconds)
 
 
 def bridge_install(

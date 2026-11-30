@@ -338,7 +338,7 @@ rows after this table are not in the binary.
 | `foil master unwatch ID` | none | Removes that watch from `watches.md` and records the removal for the master's next turn (section 13). `ID` is the watch id. Outside the fleet only (`foil: not allowed`). An id that is not a safe id, or that is not a watch line, is `foil: unknown watch '<id>'`. A symlink at `watches.md` is `foil: refusing symlink`. A file that cannot be read is `foil: watches cannot be read`. Prints `foil: removed watch <id>`. |
 | `foil master mode KIND MODE` | none | Sets one proactive kind in `mandate.md` to `observe` or `act` (section 13). `KIND` is `nudge`, `pause`, `resume`, or `renew`. `MODE` is `observe` or `act`. Outside the fleet only (`foil: not allowed`). When `FOIL_MASTER` is set, `foil: the master does not set the mode` and the file is unchanged. Anything else is `foil: unknown mode '<value>'`. A symlink at `mandate.md` is `foil: refusing symlink`. A file that cannot be read is `foil: mandate cannot be read`. The human's other words stay. `## Act` lists the kinds set to act, and it runs until the next `##` heading. Prints `foil: <kind> <mode>`. |
 | `foil doctor` | none | Outside the fleet only (`foil: doctor is outside the fleet only`). Needs no checkout. Prints one line per check in section 12 and exits 0, 1, 2, or 3 as that section says. The lines cover the Bridge, the master's runner, each fleet's runners, and the push path. |
-| `foil bridge` | none | Outside the fleet only (`foil: bridge is outside the fleet only`). Needs no checkout. When `foil-bridge` is missing from `PATH`, prints the install line in section 12 and exits non-zero. When it is present, prints the version line and does not start the Bridge. |
+| `foil bridge` | `--for SECONDS` | Outside the fleet only (`foil: bridge is outside the fleet only`). Needs no checkout. When `foil-bridge` is missing from `PATH`, prints the install line in section 12 and exits non-zero. With no `--for`, and when `foil-bridge` is present, prints the version line and does not start the Bridge. `--for SECONDS` mints one pairing code that lasts that many seconds, prints the code and its expiry in local time, and does not start the Bridge. `SECONDS` is a whole number from 1 to 86400 (`foil: invalid lifetime` otherwise). `bridge install` does not take `--for`. |
 | `foil bridge install` | none | Outside the fleet only, the same refusal as `foil bridge`. When `foil-bridge` is not on `PATH`, prints the install line and writes nothing. Otherwise writes the boot unit in section 12, creates the desk token if it is missing, and prints the unit path, the page address, the load command, and the `tailscale serve` line. It does not start the Bridge and does not import the package. |
 | `foil answer ID [TEXT]` | none | Answers one closed question in the current fleet (section 12). Outside the fleet only (`foil: not allowed` inside). The caller must be `user`: a joined lead that did not pass `--as user` gets `foil: answer is from user`. When `FOIL_MASTER` is set, the command gets `foil: the master does not answer` and writes nothing. `ID` is that question's id in the fleet's `status.md`. An id that is not a safe id, or that is not an open question there, is `foil: unknown question '<id>'`. A question whose `owner` is `master` is `foil: that question is for the master`. `TEXT` is the answer. Omitted, empty, or only space is `foil: answer text is empty`. `TEXT` of `-` reads stdin. The mail is from `user` to `lead`, and its body is the line `question: ID`, a blank line, and the text. That first line is how a later read quotes the id. There is no printed line. A later answer for an id that already has this mail writes nothing, and the first text stays. The desk and the app both show that text. A symlink at `board/mail`, at `board/mail/lead`, or at a user mail file there is `foil: refusing symlink` and writes nothing. A user mail file in that mailbox that cannot be read is `foil: mail cannot be read` and writes nothing. |
 
@@ -832,11 +832,20 @@ The load command it prints is
 
 The desk page asks for a code with `POST /v1/pairing`, the desk token,
 and a matching `Origin`. The code is 8 characters from
-`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`, it expires in 300 seconds, and `url`
+`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. It expires in 15 minutes, unless
+`foil bridge --for SECONDS` minted it for another lifetime. `url`
 is `https://<tailnet>/pair?code=<code>` when the tailnet name was read,
-or empty when it was not. The page shows the code, and a QR of `url`
-only when `url` is not empty. `GET /pair?code=<code>` returns the pairing
-page and does not spend the code. `POST /v1/pair` with
+or empty when it was not. The page shows the code, a QR of `url`
+only when `url` is not empty, and the expiry in local time beside that
+QR. `GET /pair?code=<code>` returns the pairing page and does not spend
+the code when the code is still inside its lifetime. The page's policy
+allows its own `fetch` of `/v1/pair` (`connect-src 'self'`). A request
+the browser blocks, or that fails to reach the machine, says: This
+machine can't be reached. Check Tailscale. A response that refuses the
+code says the code expired or was already used, and how to ask the desk
+for a new one. A missing code, an expired code, or a code already used
+returns that explanation on `GET /pair` and is not an empty page.
+`POST /v1/pair` with
 `{"code":"<code>"}` and a matching `Origin` spends it and returns
 `{"token","id"}` once. A second use, an expired code, or a wrong code is
 401 and creates no device. A device token on `POST /v1/pairing` is 403.

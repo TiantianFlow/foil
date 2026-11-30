@@ -176,6 +176,59 @@ def test_pairing_code_works_once(monkeypatch: pytest.MonkeyPatch) -> None:
         assert device["id"].encode() not in listed
 
 
+def _pair_page(port: int, code: str | None) -> tuple[int, bytes, str]:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    path = "/pair" if code is None else "/pair?code=" + quote(code, safe="")
+    connection.request("GET", path)
+    response = connection.getresponse()
+    body = response.read()
+    status = response.status
+    policy = response.getheader("Content-Security-Policy") or ""
+    connection.close()
+    return status, body, policy
+
+
+def test_a_bad_pairing_code_explains_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    from foil_bridge import auth
+
+    from foil.bridge_cmd import bridge_root
+
+    before = time.time()
+    minted = auth.mint(None)
+    assert int(before) + 15 * 60 <= int(minted["expires"]) <= int(before) + 15 * 60 + 2
+    short = auth.mint(None, seconds=60)
+    assert int(before) + 60 <= int(short["expires"]) <= int(before) + 62
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        status, page, policy = _pair_page(port, str(minted["code"]))
+        assert status == 200 and b"connect-src 'self'" in policy.encode()
+        assert b"fetch(\"/v1/pair\"" in page
+        expired = str(short["code"])
+        (bridge_root() / "codes" / expired).write_text("1\n", encoding="utf-8")
+        status, page, _policy = _pair_page(port, expired)
+        assert status == 200 and b"This code expired." in page
+        assert b"ask for a new code" in page and page.strip() != b""
+        desk = read_desk_token()
+        assert desk is not None
+        status, body = _request(
+            port, "POST", "/v1/pairing", token=desk, headers=_origin(port)
+        )
+        used = json.loads(body)["code"]
+        assert status == 200
+        status, _body = _request(
+            port, "POST", "/v1/pair", body={"code": used}, headers=_origin(port)
+        )
+        assert status == 200
+        status, page, _policy = _pair_page(port, used)
+        assert status == 200 and b"This code was already used." in page
+        assert b"ask for a new code" in page
+        status, page, _policy = _pair_page(port, None)
+        assert status == 200 and b"This pairing code is missing." in page
+        assert b"ask for a new code" in page
+        status, page, _policy = _pair_page(port, "not-a-code")
+        assert status == 200 and b"This pairing code is missing." in page
+
+
 def test_manifest_worker_and_offline_page(monkeypatch: pytest.MonkeyPatch) -> None:
     with _serving(monkeypatch) as server:
         port = server.server_address[1]
