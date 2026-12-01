@@ -377,7 +377,6 @@ def test_renew_and_restart_ask_for_undelivered_mail_only(
     writes the restart sentence against the record the runner already holds.
     """
 
-    from foil.lifecycle import renew_seat
     from foil.runner import load_record, save_record
     from tests.test_slice_e import _alive
 
