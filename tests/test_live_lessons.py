@@ -32,7 +32,20 @@ def _until(predicate, timeout: float = 20) -> None:
 
 def _instruction(repo: Path, seat: str) -> str:
     path = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / f"{seat}.md"
-    return path.read_text(encoding="utf-8")
+    return path.read_bytes().decode("utf-8")
+
+
+def _lesson_line(text: str, lesson_id: str, body: str) -> bool:
+    """The accepted lesson is on the one `lessons-json:` line."""
+
+    import json as _json
+
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        stripped = line.lstrip(" ")
+        if stripped.startswith("lessons-json:"):
+            payload = _json.loads(stripped[len("lessons-json:") :])
+            return [lesson_id, body] in payload["lessons"]
+    return False
 
 
 def _board(repo: Path) -> Path:
@@ -192,7 +205,7 @@ def test_accept_rewrites_a_live_seat_and_the_runner_says_it_once(
         monkeypatch.setenv("FOIL_SEAT_ID", "lead")
         assert main(["memory", "accept", lesson_id]) == 0
         text = _instruction(repo, "implementer-1")
-        assert f" - {lesson_id}: prefer small diffs" in text
+        assert _lesson_line(text, lesson_id, "prefer small diffs")
         assert "Accepted lessons changed. Read them in your instruction file." not in text
         _until(lambda: seen.is_file() and LESSONS in seen.read_text(encoding="utf-8"))
         assert seen.read_text(encoding="utf-8").count(LESSONS) == 1
@@ -430,8 +443,8 @@ def test_a_second_publish_is_not_covered_by_the_first(
     worker.join(timeout=5)
     text = _instruction(repo, "implementer-1")
     stored = load_record(_board(repo), "implementer-1")
-    assert f" - {first}: prefer small diffs" in text
-    assert f" - {second}: name the test" in text
+    assert _lesson_line(text, first, "prefer small diffs")
+    assert _lesson_line(text, second, "name the test")
     # The first accept also publishes, so the two overlapping publishes are
     # the second and third bumps. Both lessons are in the file at that rev.
     assert calls["n"] == 2
@@ -530,7 +543,7 @@ def test_publishing_keeps_the_task_line_written_at_launch(
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", lesson_id]) == 0
     text = _instruction(repo, "implementer-1")
-    assert f" - {lesson_id}: prefer small diffs" in text
+    assert _lesson_line(text, lesson_id, "prefer small diffs")
     assert task_line in text
 
 
@@ -602,8 +615,8 @@ def test_a_renew_write_does_not_cover_a_lesson_published_while_it_renders(
     worker.join(timeout=5)
     published.join(timeout=5)
     text = _instruction(repo, "implementer-1")
-    assert f" - {first}: prefer small diffs" in text
-    assert f" - {second}: name the test" in text
+    assert _lesson_line(text, first, "prefer small diffs")
+    assert _lesson_line(text, second, "name the test")
     assert "The predecessor harness is `fake`" in text
 
 
@@ -638,7 +651,7 @@ def test_replacing_a_two_line_lesson_leaves_no_line_of_the_old_text(
     text = _instruction(repo, "implementer-1")
     assert "keep the first line" not in text
     assert "and drop the second" not in text
-    assert f" - {new}: only the new lesson" in text
+    assert _lesson_line(text, new, "only the new lesson")
 
 
 def test_a_lesson_containing_the_closing_marker_is_replaced_whole(
@@ -662,19 +675,17 @@ def test_a_lesson_containing_the_closing_marker_is_replaced_whole(
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", old]) == 0
     written = _instruction(repo, "implementer-1")
-    assert "before the marker" in written
-    assert "after the marker" in written
-    assert sum(line == "/lessons" for line in written.splitlines()) == 1
+    assert _lesson_line(written, old, "before the marker\n/lessons\nafter the marker")
+    assert sum(line.lstrip(" ").startswith("lessons-json:") for line in written.splitlines()) == 1
     monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
     assert main(["memory", "add", "only the new lesson", "--replaces", old]) == 0
     new = capsys.readouterr().out.strip().splitlines()[-1]
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", new]) == 0
     text = _instruction(repo, "implementer-1")
-    assert "before the marker" not in text
-    assert "after the marker" not in text
-    assert sum(line == "/lessons" for line in text.splitlines()) == 1
-    assert f" - {new}: only the new lesson" in text
+    assert not _lesson_line(text, old, "before the marker\n/lessons\nafter the marker")
+    assert _lesson_line(text, new, "only the new lesson")
+    assert sum(line.lstrip(" ").startswith("lessons-json:") for line in text.splitlines()) == 1
 
 
 def test_a_cr_around_the_closing_marker_round_trips(
@@ -698,23 +709,17 @@ def test_a_cr_around_the_closing_marker_round_trips(
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", old]) == 0
     written = _instruction(repo, "implementer-1")
-    lines = written.splitlines()
-    assert sum(line == "lessons:" for line in lines) == 1
-    assert sum(line == "/lessons" for line in lines) == 1
-    assert "before the marker" in written
-    assert "after the marker" in written
+    assert _lesson_line(written, old, "before the marker\r/lessons\r\nafter the marker")
+    assert sum(line.lstrip(" ").startswith("lessons-json:") for line in written.splitlines()) == 1
     monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
     assert main(["memory", "add", "only the new lesson", "--replaces", old]) == 0
     new = capsys.readouterr().out.strip().splitlines()[-1]
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", new]) == 0
     text = _instruction(repo, "implementer-1")
-    lines = text.splitlines()
-    assert sum(line == "lessons:" for line in lines) == 1
-    assert sum(line == "/lessons" for line in lines) == 1
-    assert "before the marker" not in text
-    assert "after the marker" not in text
-    assert f" - {new}: only the new lesson" in text
+    assert not _lesson_line(text, old, "before the marker\r/lessons\r\nafter the marker")
+    assert _lesson_line(text, new, "only the new lesson")
+    assert sum(line.lstrip(" ").startswith("lessons-json:") for line in text.splitlines()) == 1
 
 
 def test_a_publish_keeps_line_endings_outside_the_block(
@@ -734,12 +739,10 @@ def test_a_publish_keeps_line_endings_outside_the_block(
     )
     path = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
     raw = path.read_bytes()
-    start = raw.index(b"\nlessons:\n")
-    end = raw.index(b"\n/lessons\n", start) + len(b"\n/lessons")
+    start = raw.index(b"\nlessons-json:")
+    end = raw.index(b"\n", start + 1) + 1
     before = raw[:start].replace(b"\n", b"\r\n")
-    # The newline that ends `/lessons` belongs to the block. Everything after it
-    # is outside, and a bare CR there must survive.
-    after = raw[end : end + 1] + raw[end + 1 :].replace(b"\n", b"\r")
+    after = raw[end:].replace(b"\n", b"\r")
     planted = before + raw[start:end] + after
     path.write_bytes(planted)
     monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
@@ -748,11 +751,11 @@ def test_a_publish_keeps_line_endings_outside_the_block(
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", lesson_id]) == 0
     written = path.read_bytes()
-    block_at = written.index(b"\nlessons:\n")
-    close_at = written.index(b"\n/lessons\n", block_at) + len(b"\n/lessons")
-    assert written[:block_at] == before
-    assert written[close_at:] == after
-    assert f" - {lesson_id}: prefer small diffs".encode() in written
+    line_at = written.index(b"\nlessons-json:")
+    line_end = written.index(b"\n", line_at + 1) + 1
+    assert written[:line_at] == before
+    assert written[line_end:] == after
+    assert _lesson_line(written.decode("utf-8"), lesson_id, "prefer small diffs")
 
 
 def test_persona_prose_that_says_lessons_does_not_hide_the_block(
@@ -784,7 +787,146 @@ def test_persona_prose_that_says_lessons_does_not_hide_the_block(
     text = _instruction(repo, "implementer-1")
     assert task_line in text
     assert "lessons:\nStay inside the task." in text
-    assert f" - {lesson_id}: prefer small diffs" in text
+    assert _lesson_line(text, lesson_id, "prefer small diffs")
+
+
+def _live(monkeypatch: pytest.MonkeyPatch, repo: Path) -> Path:
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    return foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
+
+
+def _accept(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], text: str) -> str:
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", text]) == 0
+    lesson_id = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", lesson_id]) == 0
+    return lesson_id
+
+
+def test_a_bare_cr_before_the_lessons_line_does_not_leave_a_second_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A bare CR immediately before the lessons line is still that line's start."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    path = _live(monkeypatch, repo)
+    raw = path.read_bytes()
+    at = raw.index(b"\nlessons-json:")
+    end = raw.index(b"\n", at + 1) + 1
+    path.write_bytes(raw[:at] + b"\r" + raw[at + 1 : end - 1] + b"\r" + raw[end:])
+    lesson_id = _accept(monkeypatch, capsys, "prefer small diffs")
+    written = path.read_bytes()
+    assert written.count(b"lessons-json:") == 1
+    assert written[:at] == raw[:at]
+    line_end = written.index(b"\r", at + 1)
+    assert written[line_end:] == b"\r" + raw[end:]
+    assert _lesson_line(written.decode("utf-8"), lesson_id, "prefer small diffs")
+
+
+def test_crlf_and_bare_cr_elsewhere_survive_a_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CRLF before the line and a bare CR after it stay byte for byte."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    path = _live(monkeypatch, repo)
+    raw = path.read_bytes()
+    at = raw.index(b"\nlessons-json:")
+    end = raw.index(b"\n", at + 1) + 1
+    before = raw[:at].replace(b"\n", b"\r\n")
+    after = raw[end:].replace(b"\n", b"\r")
+    path.write_bytes(before + b"\r\n" + raw[at + 1 : end - 1] + b"\r\n" + after)
+    lesson_id = _accept(monkeypatch, capsys, "prefer small diffs")
+    written = path.read_bytes()
+    line_at = written.index(b"\r\nlessons-json:")
+    line_end = written.index(b"\r\n", line_at + 2) + 2
+    assert written[:line_at] == before
+    assert written[line_end:] == after
+    assert written.count(b"lessons-json:") == 1
+    assert _lesson_line(written.decode("utf-8"), lesson_id, "prefer small diffs")
+
+
+def test_prose_that_says_lessons_is_not_the_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Prose `lessons:` or `/lessons` is not the lessons line, so the task stays."""
+
+    from tests.test_spawn import _set_persona
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    _set_persona(repo, "implementer", "lessons:\nStay inside /lessons the task.\n")
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer", "--task", "Do the small thing."]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    path = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
+    before = path.read_bytes()
+    task = next(
+        line for line in before.splitlines() if line.startswith(b"Your task is `")
+    )
+    lesson_id = _accept(monkeypatch, capsys, "prefer small diffs")
+    written = path.read_bytes()
+    assert task in written.splitlines()
+    assert b"lessons:\nStay inside /lessons the task." in written
+    assert written.count(b"lessons-json:") == 1
+    assert _lesson_line(written.decode("utf-8"), lesson_id, "prefer small diffs")
+
+
+def test_a_file_with_no_lessons_line_keeps_its_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No lessons line means append one. The bytes already there stay."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    path = _live(monkeypatch, repo)
+    planted = b"Your task is `do it`.\r\nlessons:\rStay inside the task.\r\n"
+    path.write_bytes(planted)
+    lesson_id = _accept(monkeypatch, capsys, "prefer small diffs")
+    written = path.read_bytes()
+    assert written.startswith(planted)
+    assert written.count(b"lessons-json:") == 1
+    assert _lesson_line(written.decode("utf-8"), lesson_id, "prefer small diffs")
+
+
+def test_an_accepted_lesson_round_trips_through_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Accept, replace, and read back the same id and text, including a CR and an LF."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    path = _live(monkeypatch, repo)
+    body = "line one\r\nline two\rstill two"
+    old = _accept(monkeypatch, capsys, body)
+    assert _lesson_line(path.read_bytes().decode("utf-8"), old, body)
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "only the new lesson", "--replaces", old]) == 0
+    new = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", new]) == 0
+    text = path.read_bytes().decode("utf-8")
+    assert not _lesson_line(text, old, body)
+    assert _lesson_line(text, new, "only the new lesson")
+    assert text.count("lessons-json:") == 1
 
 
 def test_publish_skips_a_seat_whose_registry_says_killed(

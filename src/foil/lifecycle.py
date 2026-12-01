@@ -542,16 +542,9 @@ def _accepted(root: Path) -> list[tuple[str, str]]:
 
 
 _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
-# The lessons block is delimited, so a lesson whose text spans lines is replaced
-# as a whole. The markers are written with the block; nothing older reads them.
-# Payload lines are indented, so lesson text cannot equal a marker.
-# Lesson text is LF before it is indented. The same normalization is applied
-# to the matched block on read, so a CR cannot put a marker at the start of a line.
-# A `lessons:` line is that block only when indented lines and `/lessons` follow it.
-_LESSONS_BLOCK = re.compile(
-    r"^lessons:\n(?: .*?\n)*/lessons$",
-    re.MULTILINE,
-)
+# One line, not a multiline block. JSON escapes every CR and LF in a lesson,
+# so the line never depends on how the rest of the file breaks lines.
+_LESSONS_SENTINEL = b"lessons-json:"
 # A joined lead has done the setup, and the README carries the rest (F24).
 _JOINED_DROPPED = ("Setup", "Roster", "The viewer", "Teardown and upgrading")
 
@@ -662,7 +655,7 @@ def _instruction(
         f"Persona:\n{_persona_line(template)}",
         skill_text,
         *([_joined_sections(_builtin("skills", "joined.md"))] if joined else []),
-        _lessons_block(root),
+        _lessons_line(root).decode("utf-8"),
         "",
     ]
     if lead and branch:
@@ -776,91 +769,89 @@ def _instruction(
     return "\n".join(lines) + "\n"
 
 
-def _lf(text: str) -> str:
-    """CRLF and a bare CR are LF. Only the lessons block uses this."""
+def _lessons_line(root: Path) -> bytes:
+    """One line. The object is `{"lessons": [[id, text], ...]}` and stays one line."""
 
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def _lessons_block(root: Path) -> str:
-    lessons = _accepted(root)
-    if lessons:
-        learned = "\n".join(f"- {item}: {_lf(text)}" for item, text in lessons)
-        body = f"Accepted lessons:\n{learned}"
-    else:
-        body = "Accepted lessons: none yet"
-    # Indent every payload line. A lesson can contain `/lessons` or `lessons:`
-    # as its own line, and that text must not be the marker the replacer matches.
-    payload = "\n".join(f" {line}" if line else " " for line in body.split("\n"))
-    return f"lessons:\n{payload}\n/lessons"
+    payload = json.dumps(
+        {"lessons": [[item, text] for item, text in _accepted(root)]},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    scan(payload)
+    return _LESSONS_SENTINEL + payload.encode("utf-8")
 
 
-def _lessons_span(text: str) -> tuple[int, int] | None:
-    """The one lessons block: `lessons:`, indented lines, then `/lessons`.
+def _lessons_span(raw: bytes) -> tuple[int, int] | None:
+    """The one `lessons-json:` line, from its first byte through its ending.
 
-    A `lessons:` line whose next line is not indented is prose. The search
-    continues. None means the file has no block.
+    A line starts at the file start or after `\\n` or `\\r`. Spaces before the
+    sentinel still count. The match includes the break that ends the line, and
+    a CRLF break counts as one. None means the file has no such line.
     """
 
-    marker = "lessons:"
     search = 0
     while True:
-        found = text.find(f"\n{marker}\n", search)
-        if search == 0 and text.startswith(f"{marker}\n"):
-            start = 0
-        elif found >= 0:
-            start = found + 1
-        else:
+        found = raw.find(_LESSONS_SENTINEL, search)
+        if found < 0:
             return None
-        end = text.find("\n", start)
-        if end < 0:
-            return None
-        while True:
-            line_end = text.find("\n", end + 1)
-            piece = text[end + 1 :] if line_end < 0 else text[end + 1 : line_end]
-            head = piece.split("\r", 1)[0]
-            if head.startswith(" "):
-                if line_end < 0:
-                    end = len(text)
-                    break
-                end = line_end
-                continue
-            # The closing marker is the line `/lessons`. A CR after it is the
-            # next line, not more of the marker, unless that CR only ends the line.
-            if head == "/lessons":
-                word = end + 1 + len("/lessons")
-                if not _LESSONS_BLOCK.fullmatch(_lf(text[start:word])):
-                    break
-                if text[word:word + 1] == "\r" and text[word + 1 : word + 2] in ("", "\n"):
-                    word += 1
-                return start, word
-            break
-        search = start + len(marker)
+        start = found
+        while start > 0 and raw[start - 1 : start] == b" ":
+            start -= 1
+        if start == 0 or raw[start - 1 : start] in (b"\n", b"\r"):
+            end = found + len(_LESSONS_SENTINEL)
+            while end < len(raw) and raw[end : end + 1] not in (b"\n", b"\r"):
+                end += 1
+            # A CRLF ending is one break. Take both bytes so the replacement
+            # does not leave the LF of the old line in front of the next one.
+            if raw[end : end + 2] == b"\r\n":
+                end += 2
+            elif end < len(raw):
+                end += 1
+            return start, end
+        search = found + 1
 
 
-def _replace_lessons(path: Path, block: str) -> bool:
-    """Replace the accepted-lessons block, or append one when the file has none.
+def _newline_of(raw: bytes) -> bytes:
+    """The file's most common line ending, used only when a line is appended."""
 
-    Bytes outside that span stay as they were read. False means the file
-    cannot be read, so the caller writes the whole file.
+    crlf = raw.count(b"\r\n")
+    bare = raw.count(b"\r") - crlf
+    lf = raw.count(b"\n") - crlf
+    if crlf > lf and crlf >= bare:
+        return b"\r\n"
+    if bare > lf:
+        return b"\r"
+    return b"\n"
+
+
+def _replace_lessons(path: Path, line: bytes) -> bool:
+    """Replace the `lessons-json:` line, or append one when the file has none.
+
+    Every other byte stays as it was read. False means the file cannot be
+    read, so the caller writes the whole file.
     """
 
     try:
-        # Decode the bytes. read_text would turn CRLF and a bare CR into LF
-        # for the whole file, including bytes this replace does not own.
-        text = path.read_bytes().decode("utf-8")
-    except (OSError, UnicodeDecodeError):
+        raw = path.read_bytes()
+    except OSError:
         return False
-    span = _lessons_span(text)
+    span = _lessons_span(raw)
     if span is None:
-        # Keep the existing text. A full render would drop a task line.
-        separator = "" if not text or text.endswith("\n") else "\n"
-        updated = f"{text}{separator}{block}\n"
+        ending = _newline_of(raw)
+        gap = b"" if not raw or raw.endswith((b"\n", b"\r")) else ending
+        updated = raw + gap + line + ending
     else:
         start, end = span
-        updated = text[:start] + block + text[end:]
-    scan(updated)
-    write_bytes(path, updated.encode())
+        # Keep the break this line already used. The new text has none of its own.
+        if raw[end - 2 : end] == b"\r\n":
+            ending = b"\r\n"
+        elif raw[end - 1 : end] in (b"\n", b"\r"):
+            ending = raw[end - 1 : end]
+        else:
+            ending = b""
+        updated = raw[:start] + line + ending + raw[end:]
+    scan(updated.decode("utf-8"))
+    write_bytes(path, updated)
     return True
 
 
@@ -870,9 +861,9 @@ def publish_lessons(root: Path) -> None:
     Live is the tmux window that still carries this fleet and this seat
     (``_state`` returns ``alive``). A dead, killed, or joined seat is left
     as it is: its file is written again at the next spawn, resume, or renew.
-    A file that has the block has only that block replaced. A file that has
-    none gets the block appended, so a task, handoff, or predecessor line
-    written at launch stays. The read of the accepted set, the replace,
+    A file that has the `lessons-json:` line has only that line replaced.
+    A file that has none gets the line appended, so a task, handoff, or
+    predecessor line written at launch stays. The read of the accepted set, the replace,
     and the revision bump share the runner record's lock, so a second
     publish cannot record a revision whose text this write then covers.
     The flag is ``lesson_rev``. It only moves forward.
@@ -893,7 +884,7 @@ def publish_lessons(root: Path) -> None:
         lock = record_path(board, name).with_suffix(".lock")
         lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with exclusive_lock(lock):
-            if not (path.is_file() and _replace_lessons(path, _lessons_block(root))):
+            if not (path.is_file() and _replace_lessons(path, _lessons_line(root))):
                 _render_instruction(
                     root,
                     name,

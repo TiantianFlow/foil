@@ -18,6 +18,15 @@ from foil.tmux import ProbeResult, ProbeState, TmuxController, TmuxTarget
 from tests.test_spawn import _commit, _launch, _repo
 
 
+def _has_lesson(text: str, lesson_id: str, body: str) -> bool:
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        stripped = line.lstrip(" ")
+        if stripped.startswith("lessons-json:"):
+            payload = json.loads(stripped[len("lessons-json:") :])
+            return [lesson_id, body] in payload["lessons"]
+    return False
+
+
 def _alive(monkeypatch: pytest.MonkeyPatch, windows: set[str]) -> None:
     def matches_window(
         self: TmuxController,
@@ -124,7 +133,7 @@ def test_spawn_instruction_lists_commands_templates_and_lessons(
     assert "bootstrap.json" not in text
     assert "ack-message" not in text
     assert "one worktree per fleet" not in text
-    assert f" - {first}: prefer small diffs" in text
+    assert _has_lesson(text, first, "prefer small diffs")
     assert proposed not in text
     assert "Templates:" in text
     assert "- implementer: harness claude, worktree yes" in text
@@ -168,13 +177,13 @@ def test_worker_instruction_and_resume_refreshes_lessons(
     assert "foil board list --open --mine [--json]" in text
     assert "foil memory accept ID" not in text
     assert "foil roster" not in text
-    assert f" - {first}: prefer small diffs" in text
+    assert _has_lesson(text, first, "prefer small diffs")
     second = _lesson(capsys, "re-read the diff")
     assert main(["seat", "resume", "implementer-1"]) == 0
     refreshed = (
         foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
     ).read_text(encoding="utf-8")
-    assert f" - {second}: re-read the diff" in refreshed
+    assert _has_lesson(refreshed, second, "re-read the diff")
     plan = json.loads(Path(calls[-1]["runner_argv"][-1]).read_text(encoding="utf-8"))
     seat = load_registry(repo)["seats"]["implementer-1"]
     assert plan["cwd"] == seat["worktree"]
