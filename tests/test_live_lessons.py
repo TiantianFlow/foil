@@ -192,7 +192,7 @@ def test_accept_rewrites_a_live_seat_and_the_runner_says_it_once(
         monkeypatch.setenv("FOIL_SEAT_ID", "lead")
         assert main(["memory", "accept", lesson_id]) == 0
         text = _instruction(repo, "implementer-1")
-        assert f"- {lesson_id}: prefer small diffs" in text
+        assert f" - {lesson_id}: prefer small diffs" in text
         assert "Accepted lessons changed. Read them in your instruction file." not in text
         _until(lambda: seen.is_file() and LESSONS in seen.read_text(encoding="utf-8"))
         assert seen.read_text(encoding="utf-8").count(LESSONS) == 1
@@ -430,8 +430,8 @@ def test_a_second_publish_is_not_covered_by_the_first(
     worker.join(timeout=5)
     text = _instruction(repo, "implementer-1")
     stored = load_record(_board(repo), "implementer-1")
-    assert f"- {first}: prefer small diffs" in text
-    assert f"- {second}: name the test" in text
+    assert f" - {first}: prefer small diffs" in text
+    assert f" - {second}: name the test" in text
     # The first accept also publishes, so the two overlapping publishes are
     # the second and third bumps. Both lessons are in the file at that rev.
     assert calls["n"] == 2
@@ -530,7 +530,7 @@ def test_publishing_keeps_the_task_line_written_at_launch(
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["memory", "accept", lesson_id]) == 0
     text = _instruction(repo, "implementer-1")
-    assert f"- {lesson_id}: prefer small diffs" in text
+    assert f" - {lesson_id}: prefer small diffs" in text
     assert task_line in text
 
 
@@ -602,8 +602,8 @@ def test_a_renew_write_does_not_cover_a_lesson_published_while_it_renders(
     worker.join(timeout=5)
     published.join(timeout=5)
     text = _instruction(repo, "implementer-1")
-    assert f"- {first}: prefer small diffs" in text
-    assert f"- {second}: name the test" in text
+    assert f" - {first}: prefer small diffs" in text
+    assert f" - {second}: name the test" in text
     assert "The predecessor harness is `fake`" in text
 
 
@@ -638,7 +638,43 @@ def test_replacing_a_two_line_lesson_leaves_no_line_of_the_old_text(
     text = _instruction(repo, "implementer-1")
     assert "keep the first line" not in text
     assert "and drop the second" not in text
-    assert f"- {new}: only the new lesson" in text
+    assert f" - {new}: only the new lesson" in text
+
+
+def test_a_lesson_containing_the_closing_marker_is_replaced_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Lesson text cannot be the closing marker, so a replacement removes every old line."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "before the marker\n/lessons\nafter the marker"]) == 0
+    old = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", old]) == 0
+    written = _instruction(repo, "implementer-1")
+    assert "before the marker" in written
+    assert "after the marker" in written
+    assert sum(line == "/lessons" for line in written.splitlines()) == 1
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "only the new lesson", "--replaces", old]) == 0
+    new = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", new]) == 0
+    text = _instruction(repo, "implementer-1")
+    assert "before the marker" not in text
+    assert "after the marker" not in text
+    assert sum(line == "/lessons" for line in text.splitlines()) == 1
+    assert f" - {new}: only the new lesson" in text
 
 
 def test_publish_skips_a_seat_whose_registry_says_killed(

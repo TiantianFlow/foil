@@ -544,9 +544,10 @@ def _accepted(root: Path) -> list[tuple[str, str]]:
 _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
 # The lessons block is delimited, so a lesson whose text spans lines is replaced
 # as a whole. The markers are written with the block; nothing older reads them.
+# Payload lines are indented, so lesson text cannot equal a marker.
 _LESSONS_BLOCK = re.compile(
-    r"^lessons:\n.*?^/lessons$",
-    re.DOTALL | re.MULTILINE,
+    r"^lessons:\n(?: .*?\n)*/lessons$",
+    re.MULTILINE,
 )
 # A joined lead has done the setup, and the README carries the rest (F24).
 _JOINED_DROPPED = ("Setup", "Roster", "The viewer", "Teardown and upgrading")
@@ -779,7 +780,10 @@ def _lessons_block(root: Path) -> str:
         body = f"Accepted lessons:\n{learned}"
     else:
         body = "Accepted lessons: none yet"
-    return f"lessons:\n{body}\n/lessons"
+    # Indent every payload line. A lesson can contain `/lessons` or `lessons:`
+    # as its own line, and that text must not be the marker the replacer matches.
+    payload = "\n".join(f" {line}" if line else " " for line in body.split("\n"))
+    return f"lessons:\n{payload}\n/lessons"
 
 
 def _replace_lessons(path: Path, block: str) -> bool:
