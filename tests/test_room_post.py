@@ -947,6 +947,25 @@ def test_f33_hand_written_room_file_wakes_nobody(
         assert _given(repo, seat) == []
 
 
+def test_a_mention_with_trailing_punctuation_is_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#179: @reviewer-1. wakes reviewer-1, so the listing includes that room."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _alive(repo)
+    _install_tmux(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["post", "--members", "lead", "@reviewer-1. please look"]) == 0
+    root = _room(repo)[0]
+    room = root.parent.name
+    capsys.readouterr()
+    monkeypatch.setenv("FOIL_SEAT_ID", "reviewer-1")
+    assert main(["board", "list", "--open", "--mine", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["rooms"]
+    assert [row["id"] for row in rows] == [room]
+
+
 def test_open_mine_lists_membership_mentions_and_answers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

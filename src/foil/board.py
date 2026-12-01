@@ -332,7 +332,13 @@ def _room_parent(toplevel: Path, text: str) -> Path:
 _MENTION = re.compile(r"(?<![\w.@-])@([A-Za-z0-9][A-Za-z0-9._-]{0,127})")
 
 
-def _mentions(text: str) -> set[str]:
+def mentions(text: str) -> set[str]:
+    """Seat ids named as ``@name``, with trailing punctuation stripped.
+
+    The listing and a post share this set, so a name a post wakes is a name
+    the listing reports.
+    """
+
     found = set()
     for match in _MENTION.finditer(text):
         found |= {match.group(1), match.group(1).rstrip("._-")}
@@ -505,7 +511,7 @@ def post_room(
         raise FoilError("foil: empty text")
     scan(text)
     given = None if members is None else _member_list(toplevel, members) | {sender}
-    named = _mentions(text)
+    named = mentions(text)
     extra: tuple[str, ...] = ()
     if given is not None:
         extra = ("members: [" + ", ".join(sorted(given)) + "]",)
