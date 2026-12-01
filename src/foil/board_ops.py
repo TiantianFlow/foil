@@ -202,7 +202,7 @@ def open_rooms_payload() -> dict[str, list[dict[str, str | int | bool | list[str
     in the room, in the same order as room state, is not a decline.
     """
 
-    from foil.board import ROOM_CONTRACTS, _ROOM_ID, mentions, room_state
+    from foil.board import _ROOM_ID, ROOM_CONTRACTS, mentions, room_state
 
     root = board_root()
     seat = actor()
