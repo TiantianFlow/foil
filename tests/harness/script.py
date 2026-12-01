@@ -6,6 +6,30 @@ import time
 from pathlib import Path
 
 _PATH = re.compile(r"(/[^\s`'\"]+\.md)")
+# A relative FOIL_HOME is resolved from the launch directory, once.
+_RESOLVED_HOME: dict[str, Path] = {}
+
+
+def store_home() -> Path:
+    """The store this process was launched in.
+
+    A relative ``FOIL_HOME`` is made absolute from the directory at the first
+    lookup and kept, so a later working directory does not move the store.
+    An empty or whitespace-only value is the same refusal as a missing one.
+    """
+
+    raw = os.environ.get("FOIL_HOME")
+    if raw is None or not raw.strip():
+        raise SystemExit("foil-fake: the prompt names no instruction file")
+    override = raw.strip()
+    path = Path(override).expanduser()
+    if path.is_absolute():
+        return path
+    cached = _RESOLVED_HOME.get(override)
+    if cached is None:
+        cached = path.resolve()
+        _RESOLVED_HOME[override] = cached
+    return cached
 
 
 def fleet_root(named: str) -> Path:
@@ -18,15 +42,10 @@ def fleet_root(named: str) -> Path:
         return Path(named[left:index])
     # An ordinary wake no longer names the instruction file. The seat
     # environment still says which fleet this process belongs to.
-    home = os.environ.get("FOIL_HOME", "").strip()
     project = os.environ.get("FOIL_PROJECT", "").strip()
     fleet = os.environ.get("FOIL_FLEET", "").strip()
-    if (
-        home
-        and _safe_segment(project)
-        and _safe_segment(fleet)
-    ):
-        return Path(home) / "projects" / project / "fleets" / fleet
+    if _safe_segment(project) and _safe_segment(fleet):
+        return store_home() / "projects" / project / "fleets" / fleet
     raise SystemExit("foil-fake: the prompt names no instruction file")
 
 
