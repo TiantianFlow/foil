@@ -229,7 +229,8 @@ def test_a_dead_seat_is_not_rewritten_when_a_lesson_is_accepted(
     )
     instruction.write_text("Accepted lessons: none yet\n", encoding="utf-8")
     stale = instruction.read_text(encoding="utf-8")
-    assert _state(load_registry(repo), "implementer-1", load_registry(repo)["seats"]["implementer-1"]) == "dead"
+    seat = load_registry(repo)["seats"]["implementer-1"]
+    assert _state(load_registry(repo), "implementer-1", seat) == "dead"
     monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
     assert main(["memory", "add", "prefer small diffs"]) == 0
     lesson_id = capsys.readouterr().out.strip().splitlines()[-1]
@@ -303,6 +304,234 @@ def test_the_lessons_flag_survives_a_runner_restart(tmp_path: Path) -> None:
     finally:
         os.killpg(runner.pid, signal.SIGTERM)
         runner.wait(timeout=20)
+
+
+def test_learning_a_session_id_keeps_a_lesson_revision_written_during_the_turn(
+    tmp_path: Path,
+) -> None:
+    """The session-id write merges the revision on disk. It does not replace it."""
+
+    import threading
+
+    from foil.runner import Runner, mark_lessons
+
+    board = tmp_path / "fleet" / "board"
+    board.mkdir(parents=True)
+    instruction = tmp_path / "fleet" / "run" / "instructions" / "seat-1.md"
+    instruction.parent.mkdir(parents=True)
+    instruction.write_text("Accepted lessons: none yet\n", encoding="utf-8")
+    plan = {
+        "start": [sys.executable, "-c", "import sys; sys.exit(0)", "{prompt}"],
+        "turn": [sys.executable, "-c", "import sys; sys.exit(0)", "{prompt}"],
+        "session_key": "thread_id",
+        "session_id": "",
+        "cwd": str(tmp_path.resolve()),
+        "env": {"FOIL_SEAT_ID": "seat-1"},
+        "env_forward": [],
+        "instruction": str(instruction.resolve()),
+        "system": False,
+        "board": str(board.resolve()),
+        "seat": "seat-1",
+        "reader": "lead",
+        "worker": True,
+        "turn_timeout": 30,
+        "retry": [0.1],
+        "first": "start",
+        "restarted": False,
+    }
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    runner = Runner(plan_path)
+    entered = threading.Event()
+    release = threading.Event()
+    original = Runner._relay
+
+    def held(self, child) -> None:
+        entered.set()
+        assert release.wait(timeout=5)
+        original(self, child)
+
+    runner._relay = held.__get__(runner, Runner)
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import json; print(json.dumps({'thread_id': 'learned-1'}))"],
+        stdout=subprocess.PIPE,
+    )
+    worker = threading.Thread(target=runner._relay, args=(child,))
+    worker.start()
+    assert entered.wait(timeout=5)
+    mark_lessons(board, "seat-1")
+    assert load_record(board, "seat-1")["lesson_rev"] == 1
+    release.set()
+    worker.join(timeout=5)
+    child.wait(timeout=5)
+    stored = load_record(board, "seat-1")
+    assert stored["session_id"] == "learned-1"
+    assert stored["lesson_rev"] == 1
+
+
+def test_a_second_publish_is_not_covered_by_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two publishers cannot leave the file behind the revision they record."""
+
+    import threading
+
+    from foil.lifecycle import _accepted
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    assert main(["seat", "spawn", "lead"]) == 0
+    registry = load_registry(repo)
+    _seat(repo, "implementer-1", window=registry["seats"]["lead"]["window_id"])
+    planted = (
+        foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
+    )
+    planted.write_text("Accepted lessons: none yet\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "prefer small diffs"]) == 0
+    first = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", first]) == 0
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "name the test"]) == 0
+    second = capsys.readouterr().out.strip().splitlines()[-1]
+    entered = threading.Event()
+    release = threading.Event()
+    original = _accepted
+
+    def held(root: Path):
+        found = original(root)
+        if not entered.is_set():
+            entered.set()
+            assert release.wait(timeout=5)
+            return found
+        return original(root)
+
+    monkeypatch.setattr("foil.lifecycle._accepted", held)
+    calls = {"n": 0}
+    real_raise = __import__("foil.lifecycle", fromlist=["raise_lesson"]).raise_lesson
+
+    def counting(board: Path, seat: str) -> None:
+        calls["n"] += 1
+        real_raise(board, seat)
+
+    monkeypatch.setattr("foil.lifecycle.raise_lesson", counting)
+    worker = threading.Thread(target=publish_lessons, args=(repo,))
+    worker.start()
+    assert entered.wait(timeout=5)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", second]) == 0
+    release.set()
+    worker.join(timeout=5)
+    text = _instruction(repo, "implementer-1")
+    stored = load_record(_board(repo), "implementer-1")
+    assert f"- {first}: prefer small diffs" in text
+    assert f"- {second}: name the test" in text
+    # The first accept also publishes, so the two overlapping publishes are
+    # the second and third bumps. Both lessons are in the file at that rev.
+    assert calls["n"] == 2
+    assert stored["lesson_rev"] == 3
+
+
+def test_a_failed_delivery_append_does_not_acknowledge_the_lesson(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The revision is told only after the turn process has started."""
+
+    board = tmp_path / "fleet" / "board"
+    mail = board / "mail" / "seat-1" / "20260101T000000Z-lead-abcd1234.md"
+    mail.parent.mkdir(parents=True)
+    mail.write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\ntime: 2026-01-01T00:00:00Z\n---\n"
+        "go\n",
+        encoding="utf-8",
+    )
+    instruction = tmp_path / "fleet" / "run" / "instructions" / "seat-1.md"
+    instruction.parent.mkdir(parents=True)
+    instruction.write_text("Accepted lessons:\n- abcd1234: prefer small diffs\n", encoding="utf-8")
+    seen = tmp_path / "seen.txt"
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import pathlib, sys\n"
+        f"path = pathlib.Path({str(seen)!r})\n"
+        "path.write_text(sys.argv[-1])\n",
+        encoding="utf-8",
+    )
+    plan = {
+        "start": [sys.executable, str(probe), "{prompt}"],
+        "turn": [sys.executable, str(probe), "{prompt}"],
+        "session_key": "",
+        "session_id": "s-1",
+        "cwd": str(tmp_path),
+        "env": {"FOIL_SEAT_ID": "seat-1"},
+        "env_forward": [],
+        "instruction": str(instruction),
+        "system": True,
+        "board": str(board),
+        "seat": "seat-1",
+        "reader": "lead",
+        "worker": False,
+        "turn_timeout": 30,
+        "retry": [30],
+        "first": "turn",
+        "restarted": False,
+    }
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    from foil.runner import empty_record, save_record
+
+    record = empty_record()
+    record["started"] = True
+    record["session_id"] = "s-1"
+    record["lesson_rev"] = 2
+    save_record(board, "seat-1", record)
+
+    def fail_append(*_args, **_kwargs) -> None:
+        raise OSError("delivery log interrupted")
+
+    monkeypatch.setattr("foil.runner.append", fail_append)
+    from foil.runner import Runner
+
+    runner = Runner(plan_path)
+    with pytest.raises(OSError):
+        runner.loop()
+    stored = load_record(board, "seat-1")
+    assert not seen.is_file()
+    assert stored["lesson_told"] == 0
+    assert stored["lesson_rev"] == 2
+
+
+def test_publishing_keeps_the_task_line_written_at_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A lesson before the first turn rewrites the lessons, not the task line."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer", "--task", "Do the small thing."]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    before = _instruction(repo, "implementer-1")
+    assert "Your task is `" in before
+    task_line = next(line for line in before.splitlines() if line.startswith("Your task is `"))
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "prefer small diffs"]) == 0
+    lesson_id = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", lesson_id]) == 0
+    text = _instruction(repo, "implementer-1")
+    assert f"- {lesson_id}: prefer small diffs" in text
+    assert task_line in text
 
 
 def test_publish_skips_a_seat_whose_registry_says_killed(
