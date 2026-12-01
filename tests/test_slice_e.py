@@ -239,8 +239,8 @@ def test_resume_continues_a_session_only_after_a_turn_ended(
         foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "reader.md"
     ).read_text(encoding="utf-8")
     assert "You were restarted." in reader_text
-    assert "List your mail with `foil mail list`" in reader_text
-    assert "read each file with `foil mail read`" in reader_text
+    assert "Read only undelivered mail with `foil mail list --new`" in reader_text
+    assert "`foil mail read` on each path it lists" in reader_text
     lead_worktree = load_registry(repo)["seats"]["lead"]["worktree"]
     assert Path(reader["cwd"]) == Path(lead_worktree).resolve()
     assert len(calls) == 6

@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Added
+
+- `foil mail list --new` lists only mail the seat has not been delivered and is not in flight. After a renew or a restart, the instruction file tells the seat to read that list plus what its handoff names, not every mail it ever received. A path the delivery record dropped because it grew too large stays out of `--new`. (#180)
+
 ## [0.7.1] - 2026-11-30
 
 `foil --version` prints 0.7.1.

@@ -309,6 +309,120 @@ leaked
     assert json.loads(capsys.readouterr().out) == []
 
 
+def _mail_named(repo: Path, seat: str, sender: str, stamp: str, body: str) -> Path:
+    """A mail file whose name carries its time and sender, as `foil send` writes it."""
+
+    mail_dir = foil_root(repo) / "fleets" / "main" / "board" / "mail" / seat
+    mail_dir.mkdir(parents=True, exist_ok=True)
+    when = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}Z"
+    path = mail_dir / f"{stamp}-{sender}-0123abcd.md"
+    path.write_text(
+        f"---\ncontract: mail/v1\nfrom: {sender}\nto: {seat}\ntime: {when}\n---\n\n{body}\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_mail_list_new_keeps_only_undelivered_mail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--new` lists mail the runner has neither delivered nor in flight.
+
+    A path the record dropped because it grew too large stays out: the filter
+    treats a path older than the oldest one the record still holds as delivered.
+    """
+
+    from foil.runner import empty_record, save_record
+
+    repo = _repo(tmp_path, monkeypatch)
+    old = _mail_named(repo, "worker-1", "lead", "20260930T120000Z", "already read")
+    pruned = _mail_named(repo, "worker-1", "lead", "20260930T110000Z", "dropped from the record")
+    fresh = _mail_named(repo, "worker-1", "lead", "20260930T130000Z", "not yet")
+    flying = _mail_named(repo, "worker-1", "lead", "20260930T140000Z", "in this turn")
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    record = empty_record()
+    record["delivered"] = [old.relative_to(board).as_posix()]
+    record["inflight"] = [flying.relative_to(board).as_posix()]
+    save_record(board, "worker-1", record)
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "worker-1")
+    mail_list(as_json=True)
+    everything = json.loads(capsys.readouterr().out)
+    assert {item["path"] for item in everything} == {
+        str(old.resolve()),
+        str(pruned.resolve()),
+        str(fresh.resolve()),
+        str(flying.resolve()),
+    }
+
+    mail_list(as_json=True, new=True)
+    listed = json.loads(capsys.readouterr().out)
+    assert [item["path"] for item in listed] == [str(fresh.resolve())]
+
+    with pytest.raises(FoilError, match="--new and --sent"):
+        mail_list(new=True, sent=True)
+
+
+def test_renew_and_restart_ask_for_undelivered_mail_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """After a renew or a restart, the instruction names `foil mail list --new`.
+
+    A renew writes the handoff sentence and keeps the delivered set. A restart
+    writes the restart sentence against the record the runner already holds.
+    """
+
+    from foil.lifecycle import renew_seat
+    from foil.runner import load_record, save_record
+    from tests.test_slice_e import _alive
+
+    repo = _repo(tmp_path, monkeypatch)
+    from tests.test_spawn import _launch
+
+    _launch(monkeypatch)
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "reviewer", "--name", "worker"]) == 0
+    _alive(monkeypatch, set())
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    old = _mail_named(repo, "worker", "lead", "20260930T120000Z", "from the last session")
+    record = load_record(board, "worker")
+    record["delivered"] = [old.relative_to(board).as_posix()]
+    save_record(board, "worker", record)
+    (board / "handoffs").mkdir(parents=True, exist_ok=True)
+    (board / "handoffs" / "worker.md").write_text("half done\n", encoding="utf-8")
+
+    assert main(["seat", "renew", "worker"]) == 0
+    capsys.readouterr()
+    renewed = (
+        foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "worker.md"
+    ).read_text(encoding="utf-8")
+    handoff = (board / "handoffs" / "worker.md").resolve()
+    assert f"Read your handoff `{handoff}` first." in renewed
+    assert "read only undelivered mail with `foil mail list --new`" in renewed
+    assert "plus what that handoff names." in renewed
+    assert "foil mail list`." not in renewed
+    kept = load_record(board, "worker")
+    assert old.relative_to(board).as_posix() in kept["delivered"]
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "worker")
+    mail_list(as_json=True, new=True)
+    assert json.loads(capsys.readouterr().out) == []
+    fresh = _mail_named(repo, "worker", "lead", "20260930T150000Z", "after the renew")
+    mail_list(as_json=True, new=True)
+    assert [item["path"] for item in json.loads(capsys.readouterr().out)] == [str(fresh.resolve())]
+    monkeypatch.delenv("FOIL_SEAT_ID")
+
+    _alive(monkeypatch, set())
+    assert main(["seat", "resume", "worker"]) == 0
+    restarted = (
+        foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "worker.md"
+    ).read_text(encoding="utf-8")
+    assert "You were restarted." in restarted
+    assert "Read only undelivered mail with `foil mail list --new`" in restarted
+    assert "`foil mail read` on each path it lists, plus what your handoff names." in restarted
+    assert load_record(board, "worker")["delivered"] == kept["delivered"]
+
+
 # board read tests
 
 

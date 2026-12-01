@@ -32,7 +32,7 @@ FLAGS = {
     ("send",): set(_SHARED),
     ("post",): {"--re", "--decline", "--members", "--close", *_SHARED},
     ("mail", "read"): {"--json", *_SHARED},
-    ("mail", "list"): {"--json", "--sent", *_SHARED},
+    ("mail", "list"): {"--json", "--sent", "--new", *_SHARED},
     ("mail", "wait"): {"--timeout", "--wake", "--all-fleets", "--json", *_SHARED},
     ("board", "read"): {"--json", *_SHARED},
     ("board", "list"): {"--json", *_SHARED},

@@ -487,7 +487,7 @@ foil seat peek NAME [--lines N]
 foil send TO TEXT
 foil post [TEXT] [--re PATH] [--decline] [--members NAMES] [--close]
 foil mail read PATH [--json]
-foil mail list [--json]
+foil mail list [--json] [--new]
 foil board read PATH [--json]
 foil board list PATTERN [--json]
 foil memory add TEXT [--replaces ID]
@@ -503,7 +503,7 @@ foil seat peek NAME [--lines N]
 foil send TO TEXT
 foil post --re PATH [TEXT] [--decline]
 foil mail read PATH [--json]
-foil mail list [--json]
+foil mail list [--json] [--new]
 foil board read PATH [--json]
 foil board list PATTERN [--json]
 foil memory add TEXT [--replaces ID]
@@ -711,12 +711,13 @@ def _instruction(
     elif restarted:
         lines.append(
             "You were restarted. Check before you repeat a merge, push, post or send. "
-            "List your mail with `foil mail list` and read each file with `foil mail read`."
+            "Read only undelivered mail with `foil mail list --new`, then "
+            "`foil mail read` on each path it lists, plus what your handoff names."
         )
     elif handoff is not None:
         lines.append(
-            f"Read your handoff `{handoff.resolve()}` first, then list your mail with "
-            "`foil mail list`."
+            f"Read your handoff `{handoff.resolve()}` first. Then read only undelivered "
+            "mail with `foil mail list --new`, plus what that handoff names."
         )
         if predecessor is not None:
             lines.append(_predecessor_line(*predecessor))
