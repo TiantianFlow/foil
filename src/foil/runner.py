@@ -766,22 +766,58 @@ class Runner:
             )
         self._remind_turns()
 
+    def _reminder_marker(self) -> str:
+        session = self.record["session_id"] or self.plan["session_id"]
+        return f"turn-reminder {self.seat} {session}"
+
+    def _reminder_already_written(self) -> bool:
+        """True when this session's reminder mail is already in the lead's mailbox.
+
+        The marker is in the mail file, so it survives a journal or record save
+        that fails after the write. A session id that is not safe to match is
+        not treated as already sent.
+        """
+
+        marker = self._reminder_marker()
+        if not SAFE_ID.fullmatch(self.record["session_id"] or self.plan["session_id"]):
+            return False
+        mailbox = self.board / "mail" / "lead"
+        try:
+            names = list(mailbox.iterdir())
+        except OSError:
+            return False
+        for path in names:
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                if marker in path.read_text(encoding="utf-8"):
+                    return True
+            except (OSError, UnicodeError):
+                continue
+        return False
+
     def _remind_turns(self) -> None:
         """Mail the lead once when this session passes the turn count (F43).
 
         Foil does not renew the seat. The lead gets the handoff and renews it.
+        The mail names this session. A later turn sends again only when that
+        mail is not already in the lead's mailbox.
         """
 
-        if self.record["turns"] < TURN_LIMIT or self.record["turns_reminded"]:
+        if self.record["turns"] < TURN_LIMIT:
             return
-        # Record the reminder only after the file exists. A failed write leaves
-        # turns_reminded false, so a later turn of this session tries again.
+        if self.record["turns_reminded"] or self._reminder_already_written():
+            self.record["turns_reminded"] = True
+            self.save()
+            return
+        # A failed write leaves no marker, so a later turn of this session tries again.
         written = self.mail(
             "lead",
             f"{self.seat} is on turn {self.record['turns']} of this session. "
-            f"Get its handoff and run foil seat renew {self.seat}.",
+            f"Get its handoff and run foil seat renew {self.seat}. "
+            f"{self._reminder_marker()}",
         )
-        if not written:
+        if not written and not self._reminder_already_written():
             return
         self.record["turns_reminded"] = True
         self.save()

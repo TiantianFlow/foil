@@ -738,6 +738,83 @@ def test_a_failed_reminder_write_is_sent_on_a_later_turn(
     assert "foil seat renew seat-1" in notes[0]
 
 
+def test_a_journal_failure_after_the_reminder_does_not_send_a_second(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lead gets one reminder when the mail is written and the journal append fails."""
+
+    from foil.journal import sent as real_sent
+    from foil.runner import TURN_LIMIT, save_record
+
+    plan = _plan(tmp_path, worker=True, first="turn")
+    board = Path(plan["board"])
+    (board / "results").mkdir()
+    (board / "mail" / "seat-1" / "20260101T000000Z-lead-aaaa1111.md").write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+        "time: 2026-01-01T00:00:00Z\n---\n\ngo\n",
+        encoding="utf-8",
+    )
+    record = load_record(board, "seat-1")
+    record["turns"] = TURN_LIMIT - 1
+    record["session_id"] = "s-1"
+    save_record(board, "seat-1", record)
+    (tmp_path / "probe.py").write_text(
+        "import pathlib, sys\n"
+        f"pathlib.Path({str(board / 'results' / 't.md')!r}).write_text('done\\n')\n"
+        "sys.exit(0)\n",
+        encoding="utf-8",
+    )
+
+    def refuse_journal(fleet: Path, board_path: Path, sender: str, to: str, path: Path) -> None:
+        if "of this session" in path.read_text(encoding="utf-8"):
+            raise FoilError("foil: journal append failed")
+        real_sent(fleet, board_path, sender, to, path)
+
+    monkeypatch.setattr("foil.runner.sent", refuse_journal)
+    real_remind = Runner._remind_turns
+
+    def remind_then_stop(self: Runner) -> None:
+        real_remind(self)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(Runner, "_remind_turns", remind_then_stop)
+    runner = Runner(_write(tmp_path, plan))
+    with pytest.raises(SystemExit):
+        runner.loop()
+    mailbox = board / "mail" / "lead"
+    first = [
+        path.read_text(encoding="utf-8")
+        for path in mailbox.glob("*.md")
+        if "of this session" in path.read_text(encoding="utf-8")
+    ]
+    assert len(first) == 1
+    assert "turn-reminder seat-1 s-1" in first[0]
+    # The journal failure is the window under test. Drop the flag the runner
+    # set after seeing its own mail, so the next turn has only the file.
+    stored = load_record(board, "seat-1")
+    stored["turns_reminded"] = False
+    save_record(board, "seat-1", stored)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(Runner, "_remind_turns", remind_then_stop)
+    (board / "mail" / "seat-1" / "20260101T000100Z-lead-bbbb2222.md").write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+        "time: 2026-01-01T00:01:00Z\n---\n\nagain\n",
+        encoding="utf-8",
+    )
+    runner = Runner(_write(tmp_path, plan))
+    with pytest.raises(SystemExit):
+        runner.loop()
+    notes = [
+        path.read_text(encoding="utf-8")
+        for path in mailbox.glob("*.md")
+        if "of this session" in path.read_text(encoding="utf-8")
+    ]
+    assert len(notes) == 1
+    assert load_record(board, "seat-1")["turns"] == TURN_LIMIT + 1
+    assert load_record(board, "seat-1")["turns_reminded"] is True
+
+
 def test_an_exit_1_that_pauses_at_the_threshold_reminds_the_lead(tmp_path: Path) -> None:
     """A nonzero exit that pauses still mails the count reminder (F43)."""
 

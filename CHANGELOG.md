@@ -7,7 +7,7 @@ Notable changes to Foil, newest first.
 ### Added
 
 - `foil mail list --new` lists only mail the seat has not been delivered and is not in flight. After a renew or a restart, including a restart that continues the session, the instruction file tells the seat to read that list plus what its handoff names, not every mail it ever received. When the delivery record drops a path, it records that path's send time, and mail at or before the latest time it dropped stays out of `--new` and out of the next wake. Mail sharing the send second of the last pruned path can stay hidden. (#180)
-- A seat's wake prompt says `turn N of this session`, and `foil seat list` adds a `turns` column for the same count. The count starts again on renew. At 25 turns Foil mails the lead once for that seat and asks for a handoff and a renew, including after a failed turn, a timeout, or a pause. The reminder is recorded only after that mail is written, so a failed write is tried again on a later turn. It does not renew the seat. The lead skill renews at each milestone and at that count, and renews itself the same way. (#178)
+- A seat's wake prompt says `turn N of this session`, and `foil seat list` adds a `turns` column for the same count. The count starts again on renew. At 25 turns Foil mails the lead once for that seat and asks for a handoff and a renew, including after a failed turn, a timeout, or a pause. The mail names the seat and the session id. A later turn sends no second reminder while that file remains in the lead's mailbox, and a write that fails before the file exists is tried again on a later turn. It does not renew the seat. The lead skill renews at each milestone and at that count, and renews itself the same way. (#178)
 
 ### Fixed
 
