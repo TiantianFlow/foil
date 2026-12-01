@@ -12,7 +12,7 @@ Notable changes to Foil, newest first.
 ### Fixed
 
 - `foil board list --open --mine` lists the open rooms where the caller is a member or named as `@name`: the id, the purpose line, the members, the last post time, the file count, and whether the caller has answered. A closed room is absent. A post that wakes a seat is already in its prompt, and the listing runs after a renew or a restart. (#179)
-- A lesson accepted or rejected while a seat runs is written into that live seat's instruction file as one `lessons-json-<token>:` line, and the next wake says the lessons changed. The token is stored on the seat and is not a secret. A dead seat is left until it is spawned, resumed, or renewed. The line is not repeated on a later wake. (#181)
+- A lesson accepted or rejected while a seat runs is written into that live seat's instruction file as one `lessons-json-<token>:` line, and the next wake says the lessons changed. The token is stored on the seat and is not a secret. A renew keeps that token and the pending lesson count when a publish lands between the renew's read and its save. A dead seat is left until it is spawned, resumed, or renewed. The line is not repeated on a later wake. (#181)
 
 ## [0.7.1] - 2026-11-30
 

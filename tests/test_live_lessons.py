@@ -565,6 +565,67 @@ def test_publishing_keeps_the_task_line_written_at_launch(
     assert task_line in text
 
 
+def test_a_publish_between_a_renew_read_and_its_save_keeps_the_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A publish after renew has read the record is not erased by the save."""
+
+    from foil.lifecycle import renew_seat
+    from foil.runner import load_record as read_record
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    board = _board(repo)
+    record_file = board.parent / "run" / "turns" / "implementer-1.json"
+    record_file.unlink()
+    path = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
+    raw = path.read_bytes()
+    start = raw.index(b"\nlessons-json-")
+    end = start + 1
+    while end < len(raw) and raw[end : end + 1] not in (b"\n", b"\r"):
+        end += 1
+    if raw[end : end + 2] == b"\r\n":
+        end += 2
+    elif end < len(raw):
+        end += 1
+    path.write_bytes(raw[:start] + raw[end:])
+    handoff = board / "handoffs"
+    handoff.mkdir(parents=True, exist_ok=True)
+    (handoff / "implementer-1.md").write_text("continue\n", encoding="utf-8")
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "prefer small diffs"]) == 0
+    lesson_id = capsys.readouterr().out.strip().splitlines()[-1]
+    real = read_record
+
+    def publish_after_the_empty_read(board_path, seat):
+        loaded = real(board_path, seat)
+        if seat == "implementer-1" and not loaded["lesson_token"]:
+            monkeypatch.setattr("foil.lifecycle.load_record", real)
+            monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+            assert main(["memory", "accept", lesson_id]) == 0
+        return real(board_path, seat)
+
+    monkeypatch.setattr("foil.lifecycle.load_record", publish_after_the_empty_read)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    renew_seat(repo, "implementer-1")
+    stored = real(board, "implementer-1")
+    written = path.read_bytes()
+    assert stored["lesson_token"]
+    assert stored["lesson_rev"] >= 1
+    assert written.count(b"lessons-json-" + stored["lesson_token"].encode("ascii")) == 1
+    assert _lesson_line(
+        written.decode("utf-8"), lesson_id, "prefer small diffs", stored["lesson_token"]
+    )
+
+
 def test_a_renew_write_does_not_cover_a_lesson_published_while_it_renders(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
