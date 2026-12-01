@@ -469,14 +469,15 @@ def opening_prompt(
 
     A start inlines the role. A restart that continues a session does too.
     An ordinary wake is only the new items, and does not ask for a re-read.
-    A session that has already started a turn names that count.
+    A session that has already started a turn names that count. A first start does not.
     A pending lesson adds its line on any of those prompts.
     """
 
     if kind == "start" or restarted:
         prompt = first_prompt(plan)
         said = restarted and not (opening == "start" and kind == "start")
-        if items or said or pointers or lessons or turns:
+        # A first start names no turn count. A pending lesson still adds its line.
+        if items or said or pointers or lessons:
             prompt += "\n" + wake_prompt(
                 plan, items, restarted=said, pointers=pointers, turns=turns, lessons=lessons
             )
