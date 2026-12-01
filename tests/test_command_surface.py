@@ -146,7 +146,9 @@ SECTION_6 = CommandSpec(
                     flags=_flags(FlagSpec("--json")),
                     positionals=(PositionalSpec("PATH"),),
                 ),
-                "list": CommandSpec(flags=_flags(FlagSpec("--json"), FlagSpec("--sent"))),
+                "list": CommandSpec(
+                    flags=_flags(FlagSpec("--json"), FlagSpec("--sent"), FlagSpec("--new"))
+                ),
                 "wait": CommandSpec(
                     flags=_flags(
                         FlagSpec("--timeout", metavar="SECONDS", default=1800),
