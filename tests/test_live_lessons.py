@@ -534,6 +534,113 @@ def test_publishing_keeps_the_task_line_written_at_launch(
     assert task_line in text
 
 
+def test_a_renew_write_does_not_cover_a_lesson_published_while_it_renders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A renew writer paused at its write cannot cover a lesson published then."""
+
+    import threading
+
+    from foil.lifecycle import _write_instruction
+    from foil.store import write_bytes
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: bool(window),
+    )
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "prefer small diffs"]) == 0
+    first = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", first]) == 0
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "name the test"]) == 0
+    second = capsys.readouterr().out.strip().splitlines()[-1]
+    entered = threading.Event()
+    release = threading.Event()
+
+    def held(path: Path, payload: bytes) -> None:
+        if path.name == "implementer-1.md" and not entered.is_set():
+            entered.set()
+            assert release.wait(timeout=5)
+        write_bytes(path, payload)
+
+    monkeypatch.setattr("foil.lifecycle.write_bytes", held)
+    template = __import__(
+        "foil.presets", fromlist=["load_template"]
+    ).load_template(repo, "implementer")
+    path = (
+        foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
+    )
+    worker = threading.Thread(
+        target=_write_instruction,
+        args=(repo, "implementer-1", template),
+        kwargs={
+            "restarted": False,
+            "handoff": path,
+            "predecessor": ("fake", "old"),
+        },
+    )
+    worker.start()
+    assert entered.wait(timeout=5)
+    published = threading.Thread(
+        target=lambda: main(["memory", "accept", second]) == 0 or (_ for _ in ()).throw(
+            AssertionError("accept failed")
+        )
+    )
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    published.start()
+    # The writer holds the record lock across this write, so accept waits.
+    time.sleep(0.3)
+    release.set()
+    worker.join(timeout=5)
+    published.join(timeout=5)
+    text = _instruction(repo, "implementer-1")
+    assert f"- {first}: prefer small diffs" in text
+    assert f"- {second}: name the test" in text
+    assert "The predecessor harness is `fake`" in text
+
+
+def test_replacing_a_two_line_lesson_leaves_no_line_of_the_old_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The delimited block is replaced whole, including a lesson that spans lines."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "keep the first line\nand drop the second"]) == 0
+    old = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", old]) == 0
+    written = _instruction(repo, "implementer-1")
+    assert "keep the first line" in written
+    assert "and drop the second" in written
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "only the new lesson", "--replaces", old]) == 0
+    new = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", new]) == 0
+    text = _instruction(repo, "implementer-1")
+    assert "keep the first line" not in text
+    assert "and drop the second" not in text
+    assert f"- {new}: only the new lesson" in text
+
+
 def test_publish_skips_a_seat_whose_registry_says_killed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
