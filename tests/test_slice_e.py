@@ -403,11 +403,11 @@ def test_list_and_peek_report_owned_facts_only(
     lead_row = load_registry(repo)["seats"]["lead"]
     assert (
         f"lead\tlead\tidle\t{lead_row['worktree']}\t{lead_row['harness']}\t"
-        f"{lead_row['session_id']}\t" in listed
+        f"{lead_row['session_id']}\t0\t" in listed
     )
     assert (
         f"implementer-1\timplementer\tdead\t{worker['worktree']}\t{worker['harness']}\t"
-        f"{worker['session_id']}\t" in listed
+        f"{worker['session_id']}\t0\t" in listed
     )
     assert "busy" not in listed and "window" not in listed
     assert main(["seat", "list", "--json"]) == 0
@@ -422,6 +422,7 @@ def test_list_and_peek_report_owned_facts_only(
         "state",
         "template",
         "turn_started",
+        "turns",
         "worktree",
     }
     assert [set(row) for row in rows] == [fields, fields]
