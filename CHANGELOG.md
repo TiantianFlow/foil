@@ -6,7 +6,7 @@ Notable changes to Foil, newest first.
 
 ### Added
 
-- `foil mail list --new` lists only mail the seat has not been delivered and is not in flight. After a renew or a restart, including a restart that continues the session, the instruction file tells the seat to read that list plus what its handoff names, not every mail it ever received. When the delivery record drops a path, it records that path's send time, and mail at or before the latest time it dropped stays out of `--new`. (#180)
+- `foil mail list --new` lists only mail the seat has not been delivered and is not in flight. After a renew or a restart, including a restart that continues the session, the instruction file tells the seat to read that list plus what its handoff names, not every mail it ever received. When the delivery record drops a path, it records that path's send time, and mail at or before the latest time it dropped stays out of `--new` and out of the next wake. Mail sharing the send second of the last pruned path can stay hidden. (#180)
 
 ## [0.7.1] - 2026-11-30
 

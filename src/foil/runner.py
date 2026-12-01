@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from foil.board import items_for, write_mail_at
+from foil.board import items_for, send_stamp, write_mail_at
 from foil.board_ops import body_for_inline, front_fields
 from foil.delivery import append, fleet_paused, list_pointers, pending_pointers
 from foil.delivery import skipped as log_skipped
@@ -232,20 +232,33 @@ def _merged_sessions(*records: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _send_stamp(relative: str) -> str:
-    """The send time at the start of a board path's file name, or nothing."""
+    """The send time `board.send_stamp` parses, so prune and the wake share it."""
 
-    name = Path(relative).name
-    stamp = name.split("-", 1)[0]
-    # YYYYMMDDTHHMMSSZ, the time `foil send` writes at the start of the name.
-    if (
-        len(stamp) == 16
-        and stamp[8] == "T"
-        and stamp[15] == "Z"
-        and stamp[:8].isdigit()
-        and stamp[9:15].isdigit()
-    ):
-        return stamp
-    return ""
+    return send_stamp(relative)
+
+
+def already_delivered(record: dict[str, Any]) -> set[str]:
+    """Paths the next wake and ``mail list --new`` both treat as delivered.
+
+    The delivered and in-flight paths, plus every board path whose send time is
+    at or before ``delivered_through``. The watermark is one stamp, so the set
+    stands in for the paths prune dropped without storing each one.
+    """
+
+    known = {item for item in record.get("delivered") or [] if isinstance(item, str)}
+    known |= {item for item in record.get("inflight") or [] if isinstance(item, str)}
+    covered = str(record.get("delivered_through") or "")
+    if covered:
+        known.add(f"delivered-through:{covered}")
+    return known
+
+
+def covered_by_watermark(relative: str, record: dict[str, Any]) -> bool:
+    """True when prune has dropped a path sent at or after this path's send time."""
+
+    covered = str(record.get("delivered_through") or "")
+    stamp = _send_stamp(relative)
+    return bool(covered and stamp and stamp <= covered)
 
 
 def prune_delivered(board: Path, record: dict[str, Any]) -> None:
@@ -537,8 +550,7 @@ class Runner:
                     save_record(self.board, self.seat, self.record)
 
     def _new(self) -> list[dict[str, str]]:
-        skip = set(self.record["delivered"]) | set(self.record["inflight"])
-        return items_for(self.board, self.seat, skip)
+        return items_for(self.board, self.seat, already_delivered(self.record))
 
     def _renew(self) -> None:
         """A renew request: take its items as delivered, then start over on the new plan (F44)."""

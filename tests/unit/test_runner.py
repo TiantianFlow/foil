@@ -565,6 +565,43 @@ def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
     assert "Re-read" not in ordinary
 
 
+def test_the_next_wake_skips_a_path_the_watermark_covers(tmp_path: Path) -> None:
+    """A record pruned until no delivered path remains does not wake that mail.
+
+    The next wake and `foil mail list --new` share one rule: a path whose send
+    time is at or before `delivered_through` was delivered.
+    """
+
+    from foil.runner import empty_record, save_record
+
+    plan = _plan(tmp_path)
+    board = Path(plan["board"])
+    mail = board / "mail" / "seat-1" / "20260930T120000Z-lead-0123abcd.md"
+    mail.write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+        "time: 2026-09-30T12:00:00Z\n---\n\nalready delivered\n",
+        encoding="utf-8",
+    )
+    record = empty_record()
+    record["delivered"] = ["mail/seat-1/20260930T120000Z-lead-0123abcd.md"]
+    record["sessions"] = [
+        {
+            "id": f"session-{number:05d}",
+            "harness": "claude",
+            "model": "m" * 190,
+            "started": "2026-09-30T12:00:00Z",
+        }
+        for number in range(3700)
+    ]
+    save_record(board, "seat-1", record)
+    stored = load_record(board, "seat-1")
+    assert stored["delivered"] == []
+    assert stored["delivered_through"] == "20260930T120000Z"
+
+    found = Runner(_write(tmp_path, plan))._new()
+    assert [item["relative"] for item in found] == []
+
+
 def test_a_system_seat_gets_a_short_first_prompt_and_no_reread_line(tmp_path: Path) -> None:
     plan = _plan(tmp_path, system=True)
     assert first_prompt(plan) == "Your role instructions are in your system instructions. Begin.\n"

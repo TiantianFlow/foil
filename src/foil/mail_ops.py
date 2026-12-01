@@ -10,7 +10,7 @@ from foil.board import mail_from
 from foil.board_ops import board_root, inside, read_text, split_front_matter
 from foil.delivery import age_seconds, derived, latest_line
 from foil.errors import FoilError
-from foil.runner import _send_stamp, load_record
+from foil.runner import covered_by_watermark, load_record
 from foil.store import actor
 
 
@@ -79,19 +79,15 @@ def mail_rows(*, new: bool = False) -> list[dict[str, str]]:
                 when, sender = named
                 mails.append({"from": sender, "to": seat, "time": when, "path": str(resolved)})
     if new:
-        # Same skip the runner uses for a wake: delivered and in flight.
-        # prune_delivered records the latest send time it dropped. Mail at or
-        # before that time was delivered, even when no delivered path remains
-        # and even when a later token in the same second sorts first.
+        # The same rule the runner uses for the next wake.
         record = load_record(board_root(), seat)
         known = {item for item in record["delivered"] if isinstance(item, str)}
         known |= {item for item in record["inflight"] if isinstance(item, str)}
-        covered = record["delivered_through"]
         board = board_root().resolve()
         kept = []
         for mail in mails:
             relative = Path(mail["path"]).resolve().relative_to(board).as_posix()
-            if relative in known or (covered and _send_stamp(relative) <= covered):
+            if relative in known or covered_by_watermark(relative, record):
                 continue
             kept.append(mail)
         mails = kept
