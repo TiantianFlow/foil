@@ -4,6 +4,12 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-01
+
+`foil --version` prints 0.7.2.
+
+This release stops re-reading an unchanged instruction file on every wake (#177), reminds the lead at 25 turns of one session (#178), lists the open rooms a seat belongs to (#179), points seats to `foil mail list --new` after a renew or restart (#180), and writes accepted lessons into running seats (#181).
+
 ### Added
 
 - `foil mail list --new` lists only mail the seat has not been delivered and is not in flight. After a renew or a restart, including a restart that continues the session, the instruction file tells the seat to read that list plus what its handoff names, not every mail it ever received. When the delivery record drops a path, it records that path's send time, and mail at or before the latest time it dropped stays out of `--new` and out of the next wake. Mail sharing the send second of the last pruned path can stay hidden. (#180)
@@ -11,6 +17,7 @@ Notable changes to Foil, newest first.
 
 ### Fixed
 
+- A wake for a preset without a system slot no longer asks the seat to re-read an instruction file that has not changed. The file's last line says to re-read it after a compaction, or when unsure. The first prompt still includes the file when it is under 64 KiB. A restart that continues a session includes that same file, and a restart still includes the restarted paragraph. The test stand-in locates its fixture fleet from the seat environment when that wake no longer names the instruction file. A relative `FOIL_HOME` is resolved once from the launch directory and kept, and an empty home is refused for a seat and for a master. A prompt that names the instruction file still wins. (#177)
 - `foil board list --open --mine` lists the open rooms where the caller is a member or named as `@name`: the id, the purpose line, the members, the last post time, the file count, and whether the caller has answered. A closed room is absent. A post that wakes a seat is already in its prompt, and the listing runs after a renew or a restart. (#179)
 - A lesson accepted or rejected while a seat runs is written into that live seat's instruction file as one `lessons-json-<token>:` line, and the next wake says the lessons changed. The token is stored on the seat and is not a secret. A renew keeps that token and the pending lesson count when a publish lands between the renew's read and its save. A dead seat is left until it is spawned, resumed, or renewed. The line is not repeated on a later wake. (#181)
 
@@ -70,7 +77,6 @@ This release records signed fleet lifecycle events (#184), lead-driven seat take
 ### Fixed
 
 - The Bridge listens while it is still recording boards, mail, and run state. A mail change does not walk the rest of the store. A watcher thread that does not start still fails within 5 seconds. (#186)
-- A wake for a preset without a system slot no longer asks the seat to re-read an instruction file that has not changed. The file's last line says to re-read it after a compaction, or when unsure. The first prompt still includes the file when it is under 64 KiB. A restart that continues a session includes that same file, and a restart still includes the restarted paragraph. The test stand-in locates its fixture fleet from the seat environment when that wake no longer names the instruction file. A relative `FOIL_HOME` is resolved once from the launch directory and kept, and an empty home is refused for a seat and for a master. A prompt that names the instruction file still wins. (#177)
 - The pairing page can reach its own `/v1/pair` request. A blocked request is not the same message as a refused code. An expired code, a used code, or a missing code shows how to ask the desk for a new one. A code lasts 15 minutes unless `foil bridge --for SECONDS` sets another lifetime, and the desk shows that expiry in local time beside the QR. (#188, #187)
 - The two-turn live probe writes a row for a preset that fails and continues with the next preset. One preset's failure no longer skips the later presets. (#108)
 - The live-runs record keeps the note that fake is the packaged double and this probe does not run it, so a later write does not drop it. (#108)
@@ -611,6 +617,7 @@ with mail and status kept in files on disk.
   CLI's own session, then a fresh start), plus `doctor`, `dispatch`,
   `set-state`, and `catalog-list`/`catalog-map` for local persona files.
 
+[0.7.2]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.2
 [0.7.1]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.1
 [0.7.0]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.0
 [0.6.3]: https://github.com/TiantianFlow/foil/releases/tag/v0.6.3
