@@ -546,7 +546,8 @@ _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
 # as a whole. The markers are written with the block; nothing older reads them.
 # Payload lines are indented, so lesson text cannot equal a marker.
 # Lesson text is LF before it is indented. The same normalization is applied
-# to the block on read, so a CR cannot put a marker at the start of a line.
+# to the matched block on read, so a CR cannot put a marker at the start of a line.
+# A `lessons:` line is that block only when indented lines and `/lessons` follow it.
 _LESSONS_BLOCK = re.compile(
     r"^lessons:\n(?: .*?\n)*/lessons$",
     re.MULTILINE,
@@ -794,46 +795,70 @@ def _lessons_block(root: Path) -> str:
     return f"lessons:\n{payload}\n/lessons"
 
 
-def _replace_lessons(path: Path, block: str) -> bool:
-    """Replace the accepted-lessons block. The rest of the file stays.
+def _lessons_span(text: str) -> tuple[int, int] | None:
+    """The one lessons block: `lessons:`, indented lines, then `/lessons`.
 
-    False means the file has no block, so the caller writes the whole file.
+    A `lessons:` line whose next line is not indented is prose. The search
+    continues. None means the file has no block.
+    """
+
+    marker = "lessons:"
+    search = 0
+    while True:
+        found = text.find(f"\n{marker}\n", search)
+        if search == 0 and text.startswith(f"{marker}\n"):
+            start = 0
+        elif found >= 0:
+            start = found + 1
+        else:
+            return None
+        end = text.find("\n", start)
+        if end < 0:
+            return None
+        while True:
+            line_end = text.find("\n", end + 1)
+            piece = text[end + 1 :] if line_end < 0 else text[end + 1 : line_end]
+            head = piece.split("\r", 1)[0]
+            if head.startswith(" "):
+                if line_end < 0:
+                    end = len(text)
+                    break
+                end = line_end
+                continue
+            # The closing marker is the line `/lessons`. A CR after it is the
+            # next line, not more of the marker, unless that CR only ends the line.
+            if head == "/lessons":
+                word = end + 1 + len("/lessons")
+                if not _LESSONS_BLOCK.fullmatch(_lf(text[start:word])):
+                    break
+                if text[word:word + 1] == "\r" and text[word + 1 : word + 2] in ("", "\n"):
+                    word += 1
+                return start, word
+            break
+        search = start + len(marker)
+
+
+def _replace_lessons(path: Path, block: str) -> bool:
+    """Replace the accepted-lessons block, or append one when the file has none.
+
+    Bytes outside that span stay as they were read. False means the file
+    cannot be read, so the caller writes the whole file.
     """
 
     try:
-        text = path.read_text(encoding="utf-8")
+        # Decode the bytes. read_text would turn CRLF and a bare CR into LF
+        # for the whole file, including bytes this replace does not own.
+        text = path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    # Normalize the block only. The rest of the file keeps its line endings.
-    # A CR inside a payload line is a line break once the block is LF, so the
-    # span is every indented line after `lessons:`, including a line a CR opens.
-    marker = "lessons:"
-    start = text.find(f"\n{marker}\n")
-    start = 0 if text.startswith(f"{marker}\n") else (start + 1 if start >= 0 else -1)
-    if start < 0:
-        return False
-    end = text.find("\n", start)
-    if end < 0:
-        return False
-    while True:
-        line_end = text.find("\n", end + 1)
-        piece = text[end + 1 :] if line_end < 0 else text[end + 1 : line_end]
-        head = piece.split("\r", 1)[0]
-        if head.startswith(" "):
-            if line_end < 0:
-                end = len(text)
-                break
-            end = line_end
-            continue
-        # The closing marker belongs to the block. A payload line cannot be
-        # this line, because those lines are indented.
-        if head == "/lessons":
-            end = len(text) if line_end < 0 else line_end
-        break
-    region = _lf(text[start:end])
-    if not _LESSONS_BLOCK.fullmatch(region):
-        return False
-    updated = text[:start] + block + text[end:]
+    span = _lessons_span(text)
+    if span is None:
+        # Keep the existing text. A full render would drop a task line.
+        separator = "" if not text or text.endswith("\n") else "\n"
+        updated = f"{text}{separator}{block}\n"
+    else:
+        start, end = span
+        updated = text[:start] + block + text[end:]
     scan(updated)
     write_bytes(path, updated.encode())
     return True
@@ -845,8 +870,9 @@ def publish_lessons(root: Path) -> None:
     Live is the tmux window that still carries this fleet and this seat
     (``_state`` returns ``alive``). A dead, killed, or joined seat is left
     as it is: its file is written again at the next spawn, resume, or renew.
-    The block is the only part replaced, so a task, handoff, or predecessor
-    line written at launch stays. The read of the accepted set, the replace,
+    A file that has the block has only that block replaced. A file that has
+    none gets the block appended, so a task, handoff, or predecessor line
+    written at launch stays. The read of the accepted set, the replace,
     and the revision bump share the runner record's lock, so a second
     publish cannot record a revision whose text this write then covers.
     The flag is ``lesson_rev``. It only moves forward.
