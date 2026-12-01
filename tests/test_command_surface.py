@@ -166,8 +166,12 @@ SECTION_6 = CommandSpec(
                     positionals=(PositionalSpec("PATH"),),
                 ),
                 "list": CommandSpec(
-                    flags=_flags(FlagSpec("--json")),
-                    positionals=(PositionalSpec("PATTERN"),),
+                    flags=_flags(
+                        FlagSpec("--json"),
+                        FlagSpec("--open"),
+                        FlagSpec("--mine"),
+                    ),
+                    positionals=(PositionalSpec("PATTERN", "?"),),
                 ),
             }
         ),

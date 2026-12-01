@@ -26,8 +26,8 @@ from foil.tmux import TmuxController, TmuxTarget
 from tests.test_slice_b import _repo
 
 _LATE = (
-    "List `board/room` and read the open rooms this seat is a member of or that name it "
-    "as @name, where it has not answered."
+    "A post that wakes you is in your prompt. "
+    "Run `foil board list --open --mine` after a renew or a restart."
 )
 _VIEW = (
     "only to add a view the thread does not contain or to object to a close proposal"
@@ -945,6 +945,65 @@ def test_f33_hand_written_room_file_wakes_nobody(
     assert _typed(calls) == []
     for seat in ("lead", "implementer-1", "reviewer-1"):
         assert _given(repo, seat) == []
+
+
+def test_open_mine_lists_membership_mentions_and_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#179: closed rooms stay out; a member, an @name, and answered are reported."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    root, _calls = _post(repo, monkeypatch, "the question this room settles")
+    room = root.parent.name
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["post", "--re", str(root), "--members", "lead,implementer-1", "kept"]) == 0
+    assert main(["post", "--re", str(root), "@reviewer-1 a fact"]) == 0
+    monkeypatch.setenv("FOIL_SEAT_ID", "implementer-1")
+    assert main(["post", "--re", str(root), "--decline"]) == 0
+    before = set(_room(repo))
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["post", "a room that will close"]) == 0
+    closed = next(path for path in _room(repo) if path not in before)
+    assert main(["post", "--re", str(closed), "--close", "done"]) == 0
+    outsider = "0123456789abcdef"
+    directory = root.parent.parent / outsider
+    directory.mkdir()
+    (directory / f"{outsider}.md").write_text(
+        "---\ncontract: room/v2\nfrom: lead\ntime: 2026-01-01T00:00:00Z\n"
+        "members: [lead]\nwakes: []\n---\n\nanother seat's room\n",
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "implementer-1")
+    assert main(["board", "list", "--open", "--mine", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["rooms"]
+    assert [row["id"] for row in rows] == [room]
+    row = rows[0]
+    assert row["members"] == ["implementer-1", "lead"]
+    assert row["answered"] is False
+    assert row["files"] == 4
+    assert row["purpose"]
+    assert closed.parent.name not in row["id"]
+    assert outsider not in row["id"]
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "reviewer-1")
+    assert main(["board", "list", "--open", "--mine"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith(f"{room}\t")
+    assert lines[0].endswith("\tno")
+    assert "implementer-1, lead" in lines[0]
+    assert closed.parent.name not in lines[0]
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["board", "list", "--open", "--mine", "--json"]) == 0
+    lead_rows = json.loads(capsys.readouterr().out)["rooms"]
+    assert [item["id"] for item in lead_rows] == [outsider, room]
+    by_id = {item["id"]: item for item in lead_rows}
+    assert by_id[room]["answered"] is True
+    assert by_id[outsider]["members"] == ["lead"]
+    assert by_id[outsider]["answered"] is True
 
 
 def test_f24_instruction_offers_unanswered_room_threads(

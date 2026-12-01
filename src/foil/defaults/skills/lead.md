@@ -64,7 +64,7 @@ If a later finding shows an earlier stage was wrong, the next task goes back to 
 4. Wait for that seat's mail or result file. Nothing starts a turn for you. Hear from the fleet as Hearing from the fleet says, and end your turn instead of polling. Every check you make is one more call that resends your whole context.
 <!-- end -->
 5. `foil send` one seat when the point is for that seat alone: a question or a correction.
-6. `foil post` when more than one other seat needs the same point. Open a room for it, as Room says. List `board/room` and read the open rooms this seat is a member of or that name it as @name, where it has not answered. Reply with `foil post --re` only to add a view the thread does not contain or to object to a close proposal. Otherwise `foil post --re` with `--decline`. Do not open a new `foil post` to continue the thread. Do not continue a thread by mailing another seat.
+6. `foil post` when more than one other seat needs the same point. Open a room for it, as Room says. A post that wakes you is in your prompt. Run `foil board list --open --mine` after a renew or a restart. Reply with `foil post --re` only to add a view the thread does not contain or to object to a close proposal. Otherwise `foil post --re` with `--decline`. Do not open a new `foil post` to continue the thread. Do not continue a thread by mailing another seat.
 7. Integrate, review, tick the checklist, and keep `board/status.md` current.
 8. A note under `board/notes/` is scratch that wakes nobody. Decisions, briefs, and results go in the task, result, and status files.
 
@@ -248,6 +248,8 @@ foil mail list --json
 foil board read tasks/t1.md
 foil board read status.md
 foil board list "tasks/*.md"
+foil board list --open --mine
+foil board list --open --mine --json
 ```
 
 Board paths are relative to the board folder. Foil parses front matter only to print a file and does not act on contract fields.

@@ -169,8 +169,10 @@ def _build_parser() -> argparse.ArgumentParser:
     _shared(board_read_p)
 
     board_list_p = board_sub.add_parser("list", help="List board files")
-    board_list_p.add_argument("PATTERN", metavar="PATTERN")
+    board_list_p.add_argument("PATTERN", metavar="PATTERN", nargs="?")
     board_list_p.add_argument("--json", action="store_true")
+    board_list_p.add_argument("--open", action="store_true")
+    board_list_p.add_argument("--mine", action="store_true")
     _shared(board_list_p)
 
     memory = sub.add_parser("memory", help="Project lessons")
@@ -581,14 +583,27 @@ def _run(args: argparse.Namespace, call: _Call) -> int:
                 project, fleet, caller, args.PATH, inside=inside, pinned=pinned, as_json=args.json
             )
         else:
+            if args.open != args.mine:
+                from foil.errors import FoilError
+
+                raise FoilError("foil: --open and --mine are one listing")
+            if args.open and args.PATTERN is not None:
+                from foil.errors import FoilError
+
+                raise FoilError("foil: --open --mine takes no pattern")
+            if not args.open and args.PATTERN is None:
+                from foil.errors import FoilError
+
+                raise FoilError("foil: pattern required")
             api.board_list(
                 project,
                 fleet,
                 caller,
-                args.PATTERN,
+                args.PATTERN or "",
                 inside=inside,
                 pinned=pinned,
                 as_json=args.json,
+                open_mine=args.open,
             )
         return 0
     if args.command == "memory":

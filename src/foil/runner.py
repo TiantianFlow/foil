@@ -322,7 +322,7 @@ def wake_prompt(
         if len(items) > len(listed):
             lines.append(
                 f"...and {len(items) - len(listed)} more: run foil mail list, "
-                "and foil board list 'room/*/*.md' for posts."
+                "and foil board list --open --mine for posts."
             )
     else:
         lines.append(f"Nothing new for {plan['seat']}.")

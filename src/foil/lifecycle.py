@@ -490,6 +490,7 @@ foil mail read PATH [--json]
 foil mail list [--json] [--new]
 foil board read PATH [--json]
 foil board list PATTERN [--json]
+foil board list --open --mine [--json]
 foil memory add TEXT [--replaces ID]
 foil memory list [--all] [--json]
 foil memory accept ID
@@ -506,6 +507,7 @@ foil mail read PATH [--json]
 foil mail list [--json] [--new]
 foil board read PATH [--json]
 foil board list PATTERN [--json]
+foil board list --open --mine [--json]
 foil memory add TEXT [--replaces ID]
 foil memory list [--all] [--json]"""
 
@@ -632,8 +634,8 @@ def _instruction(
         )
         + "A path under `board/mail/` is `foil mail read`. "
         "A path under `board/room/` is `foil board read`.",
-        "List `board/room` and read the open rooms this seat is a member of or that name it "
-        "as @name, where it has not answered.",
+        "A post that wakes you is in your prompt. "
+        "Run `foil board list --open --mine` after a renew or a restart.",
         "There is no ack command.",
         "Notes: write files under `board/notes/`. They wake no one.",
         "Contracts (parsed only to print; Foil does not act on them):",

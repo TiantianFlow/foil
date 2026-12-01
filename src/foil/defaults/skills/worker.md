@@ -16,7 +16,7 @@ Lookup, lowest to highest, is packaged, then global, then project, then fleet.
 3. Write the result at `board/results/<id>.md`.
 4. `foil send lead` that the result is ready. The result file is the report. The mail is the pointer. Each turn ends with mail, a post, or a result, so Foil does not report a silent turn.
 5. A question or a result for the lead alone is `foil send lead`.
-6. `foil post` when other seats need the point, not the lead alone. Reply with `foil post --re` in a room you are in. You do not open a room. A worker asks the lead to open a room or to bring in a seat. Name a seat as `@name` when you need its answer. List `board/room` and read the open rooms this seat is a member of or that name it as @name, where it has not answered. Reply with `foil post --re` only to add a view the thread does not contain or to object to a close proposal. Otherwise `foil post --re` with `--decline`. Do not open a new `foil post` to continue the thread. Do not continue a thread by mailing another seat.
+6. `foil post` when other seats need the point, not the lead alone. Reply with `foil post --re` in a room you are in. You do not open a room. A worker asks the lead to open a room or to bring in a seat. Name a seat as `@name` when you need its answer. A post that wakes you is in your prompt. Run `foil board list --open --mine` after a renew or a restart. Reply with `foil post --re` only to add a view the thread does not contain or to object to a close proposal. Otherwise `foil post --re` with `--decline`. Do not open a new `foil post` to continue the thread. Do not continue a thread by mailing another seat.
 7. A note under `board/notes/` is scratch that wakes nobody. Do not put the result or a decision there. When the task leaves a choice and you make it, record the choice and the reason with `foil decide "the choice" --why "why this one"`. Do not put a secret, a mail body, or a pane in that line.
 8. Nobody reads your pane. A question goes to the lead with `foil send lead`. Do not use your harness's own prompt that asks the person at the keyboard to pick an option or type an answer, and do not end a turn with a question that is only in the pane.
 9. Run the tests your task names. When a result file already holds this round's full suite run, read it instead of running the suite again. A run that repeats an identical one says why.
@@ -58,6 +58,8 @@ foil mail list
 foil mail list --json
 foil board read PATH
 foil board list PATTERN
+foil board list --open --mine
+foil board list --open --mine --json
 foil seat list
 foil seat list --json
 foil seat peek lead
