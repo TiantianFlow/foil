@@ -545,6 +545,8 @@ _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
 # The lessons block is delimited, so a lesson whose text spans lines is replaced
 # as a whole. The markers are written with the block; nothing older reads them.
 # Payload lines are indented, so lesson text cannot equal a marker.
+# Lesson text is LF before it is indented. The same normalization is applied
+# to the block on read, so a CR cannot put a marker at the start of a line.
 _LESSONS_BLOCK = re.compile(
     r"^lessons:\n(?: .*?\n)*/lessons$",
     re.MULTILINE,
@@ -773,10 +775,16 @@ def _instruction(
     return "\n".join(lines) + "\n"
 
 
+def _lf(text: str) -> str:
+    """CRLF and a bare CR are LF. Only the lessons block uses this."""
+
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _lessons_block(root: Path) -> str:
     lessons = _accepted(root)
     if lessons:
-        learned = "\n".join(f"- {item}: {text}" for item, text in lessons)
+        learned = "\n".join(f"- {item}: {_lf(text)}" for item, text in lessons)
         body = f"Accepted lessons:\n{learned}"
     else:
         body = "Accepted lessons: none yet"
@@ -796,10 +804,36 @@ def _replace_lessons(path: Path, block: str) -> bool:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    match = _LESSONS_BLOCK.search(text)
-    if match is None:
+    # Normalize the block only. The rest of the file keeps its line endings.
+    # A CR inside a payload line is a line break once the block is LF, so the
+    # span is every indented line after `lessons:`, including a line a CR opens.
+    marker = "lessons:"
+    start = text.find(f"\n{marker}\n")
+    start = 0 if text.startswith(f"{marker}\n") else (start + 1 if start >= 0 else -1)
+    if start < 0:
         return False
-    updated = text[: match.start()] + block + text[match.end() :]
+    end = text.find("\n", start)
+    if end < 0:
+        return False
+    while True:
+        line_end = text.find("\n", end + 1)
+        piece = text[end + 1 :] if line_end < 0 else text[end + 1 : line_end]
+        head = piece.split("\r", 1)[0]
+        if head.startswith(" "):
+            if line_end < 0:
+                end = len(text)
+                break
+            end = line_end
+            continue
+        # The closing marker belongs to the block. A payload line cannot be
+        # this line, because those lines are indented.
+        if head == "/lessons":
+            end = len(text) if line_end < 0 else line_end
+        break
+    region = _lf(text[start:end])
+    if not _LESSONS_BLOCK.fullmatch(region):
+        return False
+    updated = text[:start] + block + text[end:]
     scan(updated)
     write_bytes(path, updated.encode())
     return True
