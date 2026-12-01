@@ -21,8 +21,8 @@ from tests.test_spawn import _commit, _launch, _repo
 def _has_lesson(text: str, lesson_id: str, body: str) -> bool:
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         stripped = line.lstrip(" ")
-        if stripped.startswith("lessons-json:"):
-            payload = json.loads(stripped[len("lessons-json:") :])
+        if stripped.startswith("lessons-json-"):
+            payload = json.loads(stripped.split(":", 1)[1])
             return [lesson_id, body] in payload["lessons"]
     return False
 
