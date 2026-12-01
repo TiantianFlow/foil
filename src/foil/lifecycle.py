@@ -58,7 +58,14 @@ from foil.project import (
     rewrite_stored_paths,
     store_root,
 )
-from foil.runner import empty_record, load_record, record_path, remember_session, save_record
+from foil.runner import (
+    empty_record,
+    load_record,
+    mark_lessons,
+    record_path,
+    remember_session,
+    save_record,
+)
 from foil.store import (
     SAFE_ID,
     SCHEMA_VERSION,
@@ -760,6 +767,37 @@ def _instruction(
             ]
         )
     return "\n".join(lines) + "\n"
+
+
+def publish_lessons(root: Path) -> None:
+    """Rewrite each live seat's instruction file and flag its next wake.
+
+    Live is the tmux window that still carries this fleet and this seat
+    (``_state`` returns ``alive``). A dead, killed, or joined seat is left
+    as it is: its file is written again at the next spawn, resume, or renew.
+    The flag is ``lesson_rev`` on the runner record, the file the runner
+    reloads between turns. It only moves forward, so a save or a restart
+    cannot drop it before the wake that copies it into ``lesson_told``.
+    """
+
+    registry = load_registry(root)
+    for name, record in registry["seats"].items():
+        if _state(registry, name, record) != "alive":
+            continue
+        template = load_template(root, record["template"])
+        persona_text(template)
+        preset = load_preset(root, record["harness"])
+        _write_instruction(
+            root,
+            name,
+            template,
+            restarted=False,
+            first_launch=False,
+            joined=record.get("state") == "joined",
+            branch=record.get("branch", "") if name == "lead" else "",
+            system=preset.get("instructions") is not None,
+        )
+        mark_lessons(_board(root), name)
 
 
 def _write_instruction(
