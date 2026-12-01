@@ -727,8 +727,7 @@ def _instruction(
         )
     else:
         lines.append("Run `foil mail list` and read your mail before you act.")
-    # First launch only. A native resume also leaves restarted false, and
-    # F24 does not repeat this sentence on crash recovery.
+    # First launch only. A restart sets restarted, so it does not repeat this.
     if first_launch and (lead or _has_archive(root, seat)):
         lines.append("Older mail in your mailbox may be from an earlier goal.")
     if lead:
@@ -930,7 +929,7 @@ def _open(
         root,
         seat,
         template,
-        restarted=restarted and first == "start",
+        restarted=restarted,
         first_launch=first_launch,
         task=task,
         handoff=handoff,
@@ -1497,6 +1496,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
         model=str(chosen["model"]),
     )
     fresh["delivered"] = sorted({*turns["delivered"], *turns["inflight"], *present})
+    fresh["delivered_through"] = turns["delivered_through"]
     fresh["session_id"] = str(reserved["session_id"])
     # Before plan/.renew/relaunch, so a crash cannot resume the new harness on the old session.
     save_record(_board(root), name, fresh)
