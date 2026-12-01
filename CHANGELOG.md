@@ -4,6 +4,12 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-30
+
+`foil --version` prints 0.7.1.
+
+This release records signed fleet lifecycle events (#184), lead-driven seat takeover (#185), the cross-harness handoff (#173), master log and status trimming (#176, #182), and the Bridge pairing and startup fixes (#186, #187, #188).
+
 ### Added
 
 - The lead skill names the journal as the decision history. `status.md` keeps the mandate, the open questions, the checklist, and only the decisions still in force, each with its undo. A decision that no longer constrains open work is dropped from that file. (#182)
@@ -594,6 +600,7 @@ with mail and status kept in files on disk.
   CLI's own session, then a fresh start), plus `doctor`, `dispatch`,
   `set-state`, and `catalog-list`/`catalog-map` for local persona files.
 
+[0.7.1]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.1
 [0.7.0]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.0
 [0.6.3]: https://github.com/TiantianFlow/foil/releases/tag/v0.6.3
 [0.6.2]: https://github.com/TiantianFlow/foil/releases/tag/v0.6.2
