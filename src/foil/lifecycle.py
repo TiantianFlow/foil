@@ -544,7 +544,9 @@ def _accepted(root: Path) -> list[tuple[str, str]]:
 _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
 # One line, not a multiline block. JSON escapes every CR and LF in a lesson,
 # so the line never depends on how the rest of the file breaks lines.
-_LESSONS_SENTINEL = b"lessons-json:"
+# The token is the seat's, so prose that says `lessons-json:` is not the line.
+_LESSONS_PREFIX = b"lessons-json-"
+_TOKEN = re.compile(r"^[0-9a-f]{16}$")
 # A joined lead has done the setup, and the README carries the rest (F24).
 _JOINED_DROPPED = ("Setup", "Roster", "The viewer", "Teardown and upgrading")
 
@@ -601,6 +603,7 @@ def _instruction(
     handoff: Path | None = None,
     branch: str = "",
     predecessor: tuple[str, str] | None = None,
+    token: str = "",
 ) -> str:
     board = (fleet_dir(root) / "board").resolve()
     lead = template["name"] == "lead"
@@ -655,7 +658,7 @@ def _instruction(
         f"Persona:\n{_persona_line(template)}",
         skill_text,
         *([_joined_sections(_builtin("skills", "joined.md"))] if joined else []),
-        _lessons_line(root).decode("utf-8"),
+        _lessons_line(root, token).decode("utf-8"),
         "",
     ]
     if lead and branch:
@@ -769,7 +772,23 @@ def _instruction(
     return "\n".join(lines) + "\n"
 
 
-def _lessons_line(root: Path) -> bytes:
+def _lesson_token(board: Path, seat: str) -> str:
+    """The seat's token. Generated once, under the record lock, and kept.
+
+    The caller holds that lock. A save outside it can be covered by the
+    runner's own save of the record it loaded before the token existed.
+    """
+
+    record = load_record(board, seat)
+    token = record.get("lesson_token", "")
+    if isinstance(token, str) and _TOKEN.fullmatch(token):
+        return token
+    record["lesson_token"] = uuid.uuid4().hex[:16]
+    save_record(board, seat, record)
+    return record["lesson_token"]
+
+
+def _lessons_line(root: Path, token: str) -> bytes:
     """One line. The object is `{"lessons": [[id, text], ...]}` and stays one line."""
 
     payload = json.dumps(
@@ -778,27 +797,29 @@ def _lessons_line(root: Path) -> bytes:
         separators=(",", ":"),
     )
     scan(payload)
-    return _LESSONS_SENTINEL + payload.encode("utf-8")
+    return _LESSONS_PREFIX + token.encode("ascii") + b":" + payload.encode("utf-8")
 
 
-def _lessons_span(raw: bytes) -> tuple[int, int] | None:
-    """The one `lessons-json:` line, from its first byte through its ending.
+def _lessons_span(raw: bytes, token: str) -> tuple[int, int] | None:
+    """The one line for this seat's token, from its first byte through its ending.
 
     A line starts at the file start or after `\\n` or `\\r`. Spaces before the
-    sentinel still count. The match includes the break that ends the line, and
-    a CRLF break counts as one. None means the file has no such line.
+    sentinel still count. A plain `lessons-json:` line, or a line with another
+    token, is prose. The match includes the break that ends the line, and a
+    CRLF break counts as one. None means the file has no line for this token.
     """
 
+    needle = _LESSONS_PREFIX + token.encode("ascii") + b":"
     search = 0
     while True:
-        found = raw.find(_LESSONS_SENTINEL, search)
+        found = raw.find(needle, search)
         if found < 0:
             return None
         start = found
         while start > 0 and raw[start - 1 : start] == b" ":
             start -= 1
         if start == 0 or raw[start - 1 : start] in (b"\n", b"\r"):
-            end = found + len(_LESSONS_SENTINEL)
+            end = found + len(needle)
             while end < len(raw) and raw[end : end + 1] not in (b"\n", b"\r"):
                 end += 1
             # A CRLF ending is one break. Take both bytes so the replacement
@@ -824,8 +845,8 @@ def _newline_of(raw: bytes) -> bytes:
     return b"\n"
 
 
-def _replace_lessons(path: Path, line: bytes) -> bool:
-    """Replace the `lessons-json:` line, or append one when the file has none.
+def _replace_lessons(path: Path, line: bytes, token: str) -> bool:
+    """Replace this seat's lessons line, or append one when the file has none.
 
     Every other byte stays as it was read. False means the file cannot be
     read, so the caller writes the whole file.
@@ -835,7 +856,7 @@ def _replace_lessons(path: Path, line: bytes) -> bool:
         raw = path.read_bytes()
     except OSError:
         return False
-    span = _lessons_span(raw)
+    span = _lessons_span(raw, token)
     if span is None:
         ending = _newline_of(raw)
         gap = b"" if not raw or raw.endswith((b"\n", b"\r")) else ending
@@ -861,9 +882,10 @@ def publish_lessons(root: Path) -> None:
     Live is the tmux window that still carries this fleet and this seat
     (``_state`` returns ``alive``). A dead, killed, or joined seat is left
     as it is: its file is written again at the next spawn, resume, or renew.
-    A file that has the `lessons-json:` line has only that line replaced.
-    A file that has none gets the line appended, so a task, handoff, or
-    predecessor line written at launch stays. The read of the accepted set, the replace,
+    A file that has this seat's `lessons-json-<token>:` line has only that
+    line replaced. A file that has none gets the line appended, so a task,
+    handoff, predecessor, or another token's line written at launch stays.
+    The read of the accepted set, the replace,
     and the revision bump share the runner record's lock, so a second
     publish cannot record a revision whose text this write then covers.
     The flag is ``lesson_rev``. It only moves forward.
@@ -884,7 +906,13 @@ def publish_lessons(root: Path) -> None:
         lock = record_path(board, name).with_suffix(".lock")
         lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with exclusive_lock(lock):
-            if not (path.is_file() and _replace_lessons(path, _lessons_line(root))):
+            token = _lesson_token(board, name)
+            # An empty token means this seat was never written through the
+            # locked writer. Replacing would invent a `lessons-json-:` line.
+            replaced = bool(token) and path.is_file() and _replace_lessons(
+                path, _lessons_line(root, token), token
+            )
+            if not replaced:
                 _render_instruction(
                     root,
                     name,
@@ -895,6 +923,7 @@ def publish_lessons(root: Path) -> None:
                     joined=record.get("state") == "joined",
                     branch=record.get("branch", "") if name == "lead" else "",
                     system=preset.get("instructions") is not None,
+                    token=token,
                 )
             raise_lesson(board, name)
 
@@ -933,6 +962,7 @@ def _write_instruction(
             branch=branch,
             system=system,
             predecessor=predecessor,
+            token=_lesson_token(board, seat),
         )
 
 
@@ -950,6 +980,7 @@ def _render_instruction(
     branch: str = "",
     system: bool = False,
     predecessor: tuple[str, str] | None = None,
+    token: str = "",
 ) -> Path:
     body = _instruction(
         root,
@@ -962,6 +993,7 @@ def _render_instruction(
         handoff=handoff,
         branch=branch,
         predecessor=predecessor,
+        token=token,
     ).rstrip("\n")
     if system and not joined:
         reread = f"These instructions are also kept in `{path}`."
@@ -1113,6 +1145,15 @@ def _open(
         system=preset.get("instructions") is not None,
         predecessor=predecessor,
     )
+    # The instruction write stores the token. This record was built before that,
+    # so keep the token or the next save invents a second one.
+    board = _board(root)
+    lock = record_path(board, seat).with_suffix(".lock")
+    with exclusive_lock(lock):
+        stored = load_record(board, seat)
+        if stored["lesson_token"]:
+            record["lesson_token"] = stored["lesson_token"]
+        save_record(board, seat, record)
     plan_path, cwd = _write_plan(
         root,
         registry,
@@ -1126,7 +1167,6 @@ def _open(
         restarted=restarted,
         instruction=instruction,
     )
-    save_record(_board(root), seat, record)
     return _launch(root, registry, seat, plan_path, cwd)
 
 
@@ -1663,6 +1703,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     turns = load_record(_board(root), name)
     fresh = empty_record()
     fresh["sessions"] = list(turns["sessions"])
+    fresh["lesson_token"] = turns["lesson_token"]
     # Keep the predecessor row. remember_session leaves an empty id unset.
     remember_session(fresh, session_id=old_session, harness=old_harness, model=old_model)
     remember_session(

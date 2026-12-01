@@ -142,6 +142,7 @@ def empty_record() -> dict[str, Any]:
         "turns_reminded": False,
         "lesson_rev": 0,
         "lesson_told": 0,
+        "lesson_token": "",
     }
 
 
@@ -170,6 +171,8 @@ def load_record(board: Path, seat: str) -> dict[str, Any]:
             value = _sessions(value)
         elif key in ("lesson_rev", "lesson_told"):
             value = value if type(value) is int and value >= 0 else 0
+        elif key == "lesson_token":
+            value = value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{16}", value) else ""
         elif key == "turn_started":
             value = value if isinstance(value, int | float) else None
         elif key == "last_exit":
@@ -490,6 +493,9 @@ class Runner:
             # A lesson accepted during this turn raised the count. Keep it.
             self.record["lesson_rev"] = max(self.record["lesson_rev"], stored["lesson_rev"])
             self.record["lesson_told"] = max(self.record["lesson_told"], stored["lesson_told"])
+            # A publish may have stored the token after this record was loaded.
+            if stored["lesson_token"]:
+                self.record["lesson_token"] = stored["lesson_token"]
             save_record(self.board, self.seat, self.record)
 
     def _pair(self) -> tuple[str, str]:
@@ -633,8 +639,10 @@ class Runner:
             present = []
         delivered = set(self.record["delivered"]) | set(self.record["inflight"])
         delivered |= {item for item in present if isinstance(item, str)}
+        stored = load_record(self.board, self.seat)
         fresh = empty_record()
-        fresh["sessions"] = _merged_sessions(self.record, load_record(self.board, self.seat))
+        fresh["sessions"] = _merged_sessions(self.record, stored)
+        fresh["lesson_token"] = stored["lesson_token"] or self.record["lesson_token"]
         fresh["delivered"] = sorted(delivered)
         fresh["delivered_through"] = str(self.record.get("delivered_through") or "")
         # A renew starts the count again. empty_record leaves turns at 0.
