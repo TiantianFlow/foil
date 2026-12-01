@@ -24,7 +24,7 @@ from foil.delivery import skipped as log_skipped
 from foil.errors import FoilError
 from foil.events import runner_flush
 from foil.journal import note, sent
-from foil.store import MAX_BYTES, SAFE_ID, SCHEMA_VERSION, read_json, write_json
+from foil.store import MAX_BYTES, SAFE_ID, SCHEMA_VERSION, exclusive_lock, read_json, write_json
 
 MAX_PLAN_BYTES = 256 * 1024
 POLL = 1.0
@@ -140,6 +140,8 @@ def empty_record() -> dict[str, Any]:
         # Turns since the last launch or renew, and whether the lead was mailed.
         "turns": 0,
         "turns_reminded": False,
+        "lesson_rev": 0,
+        "lesson_told": 0,
     }
 
 
@@ -166,6 +168,8 @@ def load_record(board: Path, seat: str) -> dict[str, Any]:
             value = value if isinstance(value, str) else ""
         elif key == "sessions":
             value = _sessions(value)
+        elif key in ("lesson_rev", "lesson_told"):
+            value = value if type(value) is int and value >= 0 else 0
         elif key == "turn_started":
             value = value if isinstance(value, int | float) else None
         elif key == "last_exit":
@@ -315,6 +319,24 @@ def save_record(board: Path, seat: str, record: dict[str, Any]) -> None:
     write_json(path, record)
 
 
+def mark_lessons(board: Path, seat: str) -> None:
+    """Count one lesson change under the record lock.
+
+    ``lesson_rev`` only moves forward. The runner's later save keeps the
+    higher count, so it cannot write the flag away before the wake.
+    """
+
+    path = record_path(board, seat)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with exclusive_lock(path.with_suffix(".lock")):
+        record = load_record(board, seat)
+        record["lesson_rev"] = int(record["lesson_rev"]) + 1
+        save_record(board, seat, record)
+
+
+LESSONS = "Accepted lessons changed. Read them in your instruction file."
+
+
 def wake_prompt(
     plan: dict[str, Any],
     items: list[dict[str, str]],
@@ -322,10 +344,13 @@ def wake_prompt(
     restarted: bool,
     pointers: list[dict[str, str]] | None = None,
     turns: int = 0,
+    lessons: bool = False,
 ) -> str:
     lines = [RESTARTED] if restarted else []
     if turns:
         lines.append(f"turn {turns} of this session")
+    if lessons:
+        lines.append(LESSONS)
     listed = items[:LISTED]
     if items:
         lines.append(f"New for {plan['seat']} ({len(items)}):")
@@ -384,23 +409,27 @@ def opening_prompt(
     opening: str,
     pointers: list[dict[str, str]] | None = None,
     turns: int = 0,
+    lessons: bool = False,
 ) -> str:
     """The prompt for one turn.
 
     A start inlines the role. A restart that continues a session does too.
     An ordinary wake is only the new items, and does not ask for a re-read.
     A session that has already started a turn names that count.
+    A pending lesson adds its line on any of those prompts.
     """
 
     if kind == "start" or restarted:
         prompt = first_prompt(plan)
         said = restarted and not (opening == "start" and kind == "start")
-        if items or said or pointers:
+        if items or said or pointers or lessons or turns:
             prompt += "\n" + wake_prompt(
-                plan, items, restarted=said, pointers=pointers, turns=turns
+                plan, items, restarted=said, pointers=pointers, turns=turns, lessons=lessons
             )
         return prompt
-    return wake_prompt(plan, items, restarted=False, pointers=pointers, turns=turns)
+    return wake_prompt(
+        plan, items, restarted=False, pointers=pointers, turns=turns, lessons=lessons
+    )
 
 
 def _wrote(board: Path, seat: str, since: float) -> bool:
@@ -439,7 +468,12 @@ class Runner:
         self._lock = threading.Lock()
 
     def save(self) -> None:
-        with self._lock:
+        path = record_path(self.board, self.seat)
+        with self._lock, exclusive_lock(path.with_suffix(".lock")):
+            stored = load_record(self.board, self.seat)
+            # A lesson accepted during this turn raised the count. Keep it.
+            self.record["lesson_rev"] = max(self.record["lesson_rev"], stored["lesson_rev"])
+            self.record["lesson_told"] = max(self.record["lesson_told"], stored["lesson_told"])
             save_record(self.board, self.seat, self.record)
 
     def _pair(self) -> tuple[str, str]:
@@ -636,7 +670,10 @@ class Runner:
                 time.sleep(POLL)
                 continue
             items = self._new()
-            if first is None and not self.record["inflight"] and not items:
+            stored = load_record(self.board, self.seat)
+            self.record["lesson_rev"] = max(self.record["lesson_rev"], stored["lesson_rev"])
+            pending_lessons = self.record["lesson_rev"] > self.record["lesson_told"]
+            if first is None and not self.record["inflight"] and not items and not pending_lessons:
                 self._lifecycle("between")
                 time.sleep(POLL)
                 continue
@@ -651,6 +688,7 @@ class Runner:
                 kind = "start"
             pointers = pending_pointers(self.board.parent) if self.seat == "lead" else []
             self.record["turns"] += 1
+            lessons = self.record["lesson_rev"] > self.record["lesson_told"]
             prompt = opening_prompt(
                 self.plan,
                 batch,
@@ -659,7 +697,10 @@ class Runner:
                 opening=first or "",
                 pointers=pointers,
                 turns=self.record["turns"],
+                lessons=lessons,
             )
+            if lessons:
+                self.record["lesson_told"] = self.record["lesson_rev"]
             if pointers:
                 list_pointers(self.board.parent, [item["path"] for item in pointers])
             self.record["inflight"] = [item["relative"] for item in batch]

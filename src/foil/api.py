@@ -49,6 +49,7 @@ from foil.lifecycle import (
     seat_list_rows,
     show_peek,
     show_seat_list,
+    publish_lessons,
     spawn_seat,
 )
 from foil.mail_ops import (
@@ -607,6 +608,7 @@ def memory_accept(
     root = _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
         accept_lesson(root, lesson_id)
+        publish_lessons(root)
     return {"ok": True}
 
 
@@ -623,6 +625,7 @@ def memory_reject(
     root = _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
         reject_lesson(root, lesson_id)
+        publish_lessons(root)
     return {"ok": True}
 
 
