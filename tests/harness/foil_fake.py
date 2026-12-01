@@ -37,7 +37,7 @@ def main() -> int:
         raise SystemExit("foil-fake: invalid session id")
 
     named = prompt if "/run/instructions/" in prompt else " ".join(arguments)
-    root = Path(os.environ["FOIL_HOME"]) / "master" if master else script.fleet_root(named)
+    root = script.store_home() / "master" if master else script.fleet_root(named)
     actor = "master" if master else seat
     fake = root / "run" / "fake"
     directory = fake / f"{actor}.turns"
