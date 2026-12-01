@@ -1500,6 +1500,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     fresh["delivered"] = sorted({*turns["delivered"], *turns["inflight"], *present})
     fresh["delivered_through"] = turns["delivered_through"]
     fresh["session_id"] = str(reserved["session_id"])
+    # empty_record starts the turn count again. A renew is a new session.
     # Before plan/.renew/relaunch, so a crash cannot resume the new harness on the old session.
     save_record(_board(root), name, fresh)
     newly = sorted((set(present) | set(turns["inflight"])) - set(turns["delivered"]))
@@ -1685,6 +1686,7 @@ def seat_rows(
                 "session_id": turns["session_id"] or record.get("session_id", ""),
                 "turn_started": turns["turn_started"] if state == "alive" else None,
                 "last_exit": turns["last_exit"],
+                "turns": turns["turns"],
                 "worktree": record["worktree"],
                 "harness": record.get("harness", ""),
                 "model": record.get("model", ""),
@@ -1721,6 +1723,7 @@ def seat_list_rows(
         "session_id",
         "turn_started",
         "last_exit",
+        "turns",
         "description",
     )
     rows = []
@@ -1751,7 +1754,8 @@ def show_seat_list(rows: list[dict], *, as_json: bool, archived: bool = False) -
         lead = f"{row['fleet']}\t" if "fleet" in row else ""
         print(
             f"{lead}{row['name']}\t{row['template']}\t{row['state']}\t"
-            f"{row['worktree']}\t{launched}\t{row['session_id'] or '-'}\t{row['description']}"
+            f"{row['worktree']}\t{launched}\t{row['session_id'] or '-'}\t"
+            f"{row['turns']}\t{row['description']}"
         )
 
 
