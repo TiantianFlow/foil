@@ -717,6 +717,76 @@ def test_a_cr_around_the_closing_marker_round_trips(
     assert f" - {new}: only the new lesson" in text
 
 
+def test_a_publish_keeps_line_endings_outside_the_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CRLF and a bare CR outside the lessons block survive a publish byte for byte."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    path = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
+    raw = path.read_bytes()
+    start = raw.index(b"\nlessons:\n")
+    end = raw.index(b"\n/lessons\n", start) + len(b"\n/lessons")
+    before = raw[:start].replace(b"\n", b"\r\n")
+    # The newline that ends `/lessons` belongs to the block. Everything after it
+    # is outside, and a bare CR there must survive.
+    after = raw[end : end + 1] + raw[end + 1 :].replace(b"\n", b"\r")
+    planted = before + raw[start:end] + after
+    path.write_bytes(planted)
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "prefer small diffs"]) == 0
+    lesson_id = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", lesson_id]) == 0
+    written = path.read_bytes()
+    block_at = written.index(b"\nlessons:\n")
+    close_at = written.index(b"\n/lessons\n", block_at) + len(b"\n/lessons")
+    assert written[:block_at] == before
+    assert written[close_at:] == after
+    assert f" - {lesson_id}: prefer small diffs".encode() in written
+
+
+def test_persona_prose_that_says_lessons_does_not_hide_the_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An inline persona line `lessons:` is prose, so publish keeps the task pointer."""
+
+    from tests.test_spawn import _set_persona
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    _set_persona(repo, "implementer", "lessons:\nStay inside the task.\n")
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer", "--task", "Do the small thing."]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    before = _instruction(repo, "implementer-1")
+    task_line = next(line for line in before.splitlines() if line.startswith("Your task is `"))
+    assert "lessons:\nStay inside the task." in before
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "prefer small diffs"]) == 0
+    lesson_id = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", lesson_id]) == 0
+    text = _instruction(repo, "implementer-1")
+    assert task_line in text
+    assert "lessons:\nStay inside the task." in text
+    assert f" - {lesson_id}: prefer small diffs" in text
+
+
 def test_publish_skips_a_seat_whose_registry_says_killed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
