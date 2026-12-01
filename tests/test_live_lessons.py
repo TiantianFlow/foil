@@ -677,6 +677,46 @@ def test_a_lesson_containing_the_closing_marker_is_replaced_whole(
     assert f" - {new}: only the new lesson" in text
 
 
+def test_a_cr_around_the_closing_marker_round_trips(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CRLF and a bare CR cannot put the closing marker at the start of a line."""
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer"]) == 0
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window",
+        lambda self, fleet, name, session, window: name == "implementer-1" and bool(window),
+    )
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "before the marker\r/lessons\r\nafter the marker"]) == 0
+    old = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", old]) == 0
+    written = _instruction(repo, "implementer-1")
+    lines = written.splitlines()
+    assert sum(line == "lessons:" for line in lines) == 1
+    assert sum(line == "/lessons" for line in lines) == 1
+    assert "before the marker" in written
+    assert "after the marker" in written
+    monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
+    assert main(["memory", "add", "only the new lesson", "--replaces", old]) == 0
+    new = capsys.readouterr().out.strip().splitlines()[-1]
+    monkeypatch.setenv("FOIL_SEAT_ID", "lead")
+    assert main(["memory", "accept", new]) == 0
+    text = _instruction(repo, "implementer-1")
+    lines = text.splitlines()
+    assert sum(line == "lessons:" for line in lines) == 1
+    assert sum(line == "/lessons" for line in lines) == 1
+    assert "before the marker" not in text
+    assert "after the marker" not in text
+    assert f" - {new}: only the new lesson" in text
+
+
 def test_publish_skips_a_seat_whose_registry_says_killed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
