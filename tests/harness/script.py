@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 
 _PATH = re.compile(r"(/[^\s`'\"]+\.md)")
+# Captured when this module loads, before a turn changes directory.
+_LAUNCH = Path.cwd().resolve()
 # A relative FOIL_HOME is resolved from the launch directory, once.
 _RESOLVED_HOME: dict[str, Path] = {}
 
@@ -13,9 +15,9 @@ _RESOLVED_HOME: dict[str, Path] = {}
 def store_home() -> Path:
     """The store this process was launched in.
 
-    A relative ``FOIL_HOME`` is made absolute from the directory at the first
-    lookup and kept, so a later working directory does not move the store.
-    An empty or whitespace-only value is the same refusal as a missing one.
+    A relative ``FOIL_HOME`` is made absolute from the directory at import and
+    kept, so a later working directory does not move the store. An empty or
+    whitespace-only value is the same refusal as a missing one.
     """
 
     raw = os.environ.get("FOIL_HOME")
@@ -27,7 +29,7 @@ def store_home() -> Path:
         return path
     cached = _RESOLVED_HOME.get(override)
     if cached is None:
-        cached = path.resolve()
+        cached = (_LAUNCH / path).resolve()
         _RESOLVED_HOME[override] = cached
     return cached
 
