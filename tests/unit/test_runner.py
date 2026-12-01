@@ -661,6 +661,122 @@ def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
         runner.wait()
 
 
+def test_a_failed_reminder_write_is_sent_on_a_later_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reminder is not recorded until the mail file exists (F43)."""
+
+    from foil.runner import TURN_LIMIT, save_record
+
+    plan = _plan(tmp_path, worker=True, first="turn")
+    board = Path(plan["board"])
+    (board / "results").mkdir()
+    (board / "mail" / "seat-1" / "20260101T000000Z-lead-aaaa1111.md").write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+        "time: 2026-01-01T00:00:00Z\n---\n\ngo\n",
+        encoding="utf-8",
+    )
+    record = load_record(board, "seat-1")
+    record["turns"] = TURN_LIMIT - 1
+    save_record(board, "seat-1", record)
+    (tmp_path / "probe.py").write_text(
+        "import pathlib, sys\n"
+        f"pathlib.Path({str(board / 'results' / 't.md')!r}).write_text('done\\n')\n"
+        "sys.exit(0)\n",
+        encoding="utf-8",
+    )
+
+    real = write_mail_at
+
+    def refuse(board_path: Path, to: str, text: str, sender: str) -> Path:
+        if "of this session" in text:
+            raise FoilError("foil: reminder write failed")
+        return real(board_path, to, text, sender)
+
+    monkeypatch.setattr("foil.runner.write_mail_at", refuse)
+    real_remind = Runner._remind_turns
+
+    def remind_then_stop(self: Runner) -> None:
+        real_remind(self)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(Runner, "_remind_turns", remind_then_stop)
+    runner = Runner(_write(tmp_path, plan))
+    with pytest.raises(SystemExit):
+        runner.loop()
+    stored = load_record(board, "seat-1")
+    assert stored["turns"] == TURN_LIMIT
+    assert stored["last_exit"] == 0
+    assert stored["turns_reminded"] is False
+    mailbox = board / "mail" / "lead"
+    assert not mailbox.exists() or not any(
+        "of this session" in path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")
+    )
+
+    monkeypatch.undo()
+    monkeypatch.setattr("foil.runner.write_mail_at", real)
+    monkeypatch.setattr(Runner, "_remind_turns", remind_then_stop)
+    (board / "mail" / "seat-1" / "20260101T000100Z-lead-bbbb2222.md").write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+        "time: 2026-01-01T00:01:00Z\n---\n\nagain\n",
+        encoding="utf-8",
+    )
+    runner = Runner(_write(tmp_path, plan))
+    with pytest.raises(SystemExit):
+        runner.loop()
+    stored = load_record(board, "seat-1")
+    notes = [
+        path.read_text(encoding="utf-8")
+        for path in mailbox.glob("*.md")
+        if "of this session" in path.read_text(encoding="utf-8")
+    ]
+    assert stored["turns"] == TURN_LIMIT + 1
+    assert stored["turns_reminded"] is True
+    assert len(notes) == 1
+    # The failed write on turn 25 left the reminder unrecorded, so this turn sends it.
+    assert f"seat-1 is on turn {TURN_LIMIT + 1} of this session" in notes[0]
+    assert "foil seat renew seat-1" in notes[0]
+
+
+def test_an_exit_1_that_pauses_at_the_threshold_reminds_the_lead(tmp_path: Path) -> None:
+    """A nonzero exit that pauses still mails the count reminder (F43)."""
+
+    from foil.runner import TURN_LIMIT, save_record
+
+    plan = _plan(tmp_path, start=[str(tmp_path / "missing"), "{prompt}"], retry=[])
+    board = Path(plan["board"])
+    record = load_record(board, "seat-1")
+    record["turns"] = TURN_LIMIT - 1
+    save_record(board, "seat-1", record)
+    runner = _run(tmp_path, plan)
+    try:
+        mailbox = board / "mail" / "lead"
+
+        def reminded() -> bool:
+            if not mailbox.is_dir():
+                return False
+            return any(
+                "of this session" in path.read_text(encoding="utf-8")
+                for path in mailbox.glob("*.md")
+            )
+
+        _until(reminded)
+        _until(lambda: load_record(board, "seat-1")["paused"] is True)
+        notes = [path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")]
+        reminders = [text for text in notes if "of this session" in text]
+        assert len(reminders) == 1
+        assert "seat-1 is on turn 25 of this session" in reminders[0]
+        assert "foil seat renew seat-1" in reminders[0]
+        assert any("paused after" in text for text in notes)
+        stored = load_record(board, "seat-1")
+        assert stored["turns"] == TURN_LIMIT
+        assert stored["turns_reminded"] is True
+        assert stored["last_exit"] == 127
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+
+
 def test_a_system_seat_gets_a_short_first_prompt_and_no_reread_line(tmp_path: Path) -> None:
     plan = _plan(tmp_path, system=True)
     assert first_prompt(plan) == "Your role instructions are in your system instructions. Begin.\n"

@@ -462,14 +462,18 @@ class Runner:
         harness, model = self._pair()
         remember_session(self.record, session_id=session, harness=harness, model=model)
 
-    def mail(self, to: str, text: str) -> None:
-        """Best-effort notice. A journal or mail failure leaves the turn loop running."""
+    def mail(self, to: str, text: str) -> bool:
+        """Best-effort notice. A journal or mail failure leaves the turn loop running.
+
+        Returns whether the mail file was written.
+        """
 
         try:
             path = write_mail_at(self.board, to, text, "foil")
             sent(self.board.parent, self.board, "foil", to, path)
         except (FoilError, OSError):
-            return
+            return False
+        return True
 
     def stop(self, *_args: Any) -> None:
         """The window is closing: end the turn's process group, then exit."""
@@ -721,11 +725,13 @@ class Runner:
                 )
                 self.record["paused"] = True
                 self.save()
+                self._remind_turns()
                 paused = note(self.board.parent, "pause", seat=self.seat, exit=code)
                 self._lifecycle("pause", seat=self.seat, code=code, when=paused["time"])
                 continue
             wait = waits[self.record["failures"] - 1]
             self.save()
+            self._remind_turns()
             note(self.board.parent, "retry", seat=self.seat, exit=code, wait=wait)
             append(
                 self.board.parent,
@@ -768,13 +774,17 @@ class Runner:
 
         if self.record["turns"] < TURN_LIMIT or self.record["turns_reminded"]:
             return
-        self.record["turns_reminded"] = True
-        self.save()
-        self.mail(
+        # Record the reminder only after the file exists. A failed write leaves
+        # turns_reminded false, so a later turn of this session tries again.
+        written = self.mail(
             "lead",
             f"{self.seat} is on turn {self.record['turns']} of this session. "
             f"Get its handoff and run foil seat renew {self.seat}.",
         )
+        if not written:
+            return
+        self.record["turns_reminded"] = True
+        self.save()
 
 
 def execute_turn(
