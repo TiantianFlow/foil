@@ -48,7 +48,7 @@ def mail_read(path_text: str, *, as_json: bool = False) -> None:
     show_mail_read(mail_read_payload(path_text), as_json=as_json)
 
 
-def mail_rows() -> list[dict[str, str]]:
+def mail_rows(*, new: bool = False) -> list[dict[str, str]]:
     # Outside the fleet this is the joined lead's mailbox, or the human's.
     seat = actor()
     mail_dir = board_root() / "mail"
@@ -78,6 +78,23 @@ def mail_rows() -> list[dict[str, str]]:
                 # Not from front matter: a hand-written file could choose it (F30).
                 when, sender = named
                 mails.append({"from": sender, "to": seat, "time": when, "path": str(resolved)})
+    if new:
+        # Same skip the runner uses for a wake: delivered and in flight.
+        # prune_delivered drops the oldest paths once the record is too big, so a
+        # path missing from it is still old when its name sorts before every path
+        # the record kept. The name starts with the time `foil send` wrote.
+        record = load_record(board_root(), seat)
+        known = {item for item in record["delivered"] if isinstance(item, str)}
+        known |= {item for item in record["inflight"] if isinstance(item, str)}
+        oldest = min((Path(item).name for item in known), default="")
+        board = board_root().resolve()
+        kept = []
+        for mail in mails:
+            relative = Path(mail["path"]).resolve().relative_to(board).as_posix()
+            if relative in known or (oldest and Path(relative).name < oldest):
+                continue
+            kept.append(mail)
+        mails = kept
     mails.sort(key=lambda m: (m["time"], m["path"]), reverse=True)
     return mails
 
@@ -225,8 +242,10 @@ def show_sent(rows: list[dict[str, str]], *, as_json: bool) -> None:
         print(f"{row['time']} {row['to']} {row['state']} {row['path']}")
 
 
-def mail_list(*, as_json: bool = False, sent: bool = False) -> None:
+def mail_list(*, as_json: bool = False, sent: bool = False, new: bool = False) -> None:
+    if sent and new:
+        raise FoilError("foil: --new and --sent are mutually exclusive")
     if sent:
         show_sent(sent_rows(), as_json=as_json)
         return
-    show_mail_list(mail_rows(), as_json=as_json)
+    show_mail_list(mail_rows(new=new), as_json=as_json)

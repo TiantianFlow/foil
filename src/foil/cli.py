@@ -150,6 +150,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mail_list_p = mail_sub.add_parser("list", help="List mail for current seat")
     mail_list_p.add_argument("--json", action="store_true")
     mail_list_p.add_argument("--sent", action="store_true")
+    mail_list_p.add_argument("--new", action="store_true")
     _shared(mail_list_p)
 
     mail_wait_p = mail_sub.add_parser("wait", help="Wait for new mail")
@@ -571,6 +572,7 @@ def _run(args: argparse.Namespace, call: _Call) -> int:
                 pinned=pinned,
                 as_json=args.json,
                 sent=args.sent,
+                new=args.new,
             )
         return 0
     if args.command == "board":

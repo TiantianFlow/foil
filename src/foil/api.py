@@ -496,15 +496,18 @@ def mail_list(
     inside: bool = False, pinned: bool = True,
     as_json: bool = False,
     sent: bool = False,
+    new: bool = False,
 ) -> list:
     _authorize("mail-list", caller=caller, inside=inside)
     _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
+        if sent and new:
+            raise FoilError("foil: --new and --sent are mutually exclusive")
         if sent:
             rows = sent_rows()
             show_sent(rows, as_json=as_json)
         else:
-            rows = mail_rows()
+            rows = mail_rows(new=new)
             show_mail_list(rows, as_json=as_json)
     return rows
 
