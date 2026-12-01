@@ -815,6 +815,76 @@ def test_a_journal_failure_after_the_reminder_does_not_send_a_second(
     assert load_record(board, "seat-1")["turns_reminded"] is True
 
 
+def test_a_reminder_for_s_10_does_not_suppress_the_next_session_s_1(tmp_path: Path) -> None:
+    """A whole-line marker, so session s-10 does not count as session s-1 (F43)."""
+
+    from foil.runner import TURN_LIMIT, empty_record, save_record
+
+    plan = _plan(tmp_path, worker=True, first="turn", session_id="s-10")
+    board = Path(plan["board"])
+    (board / "results").mkdir()
+    (board / "mail" / "seat-1" / "20260101T000000Z-lead-aaaa1111.md").write_text(
+        "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+        "time: 2026-01-01T00:00:00Z\n---\n\ngo\n",
+        encoding="utf-8",
+    )
+    record = empty_record()
+    record["turns"] = TURN_LIMIT - 1
+    record["session_id"] = "s-10"
+    save_record(board, "seat-1", record)
+    (tmp_path / "probe.py").write_text(
+        "import pathlib, sys\n"
+        f"pathlib.Path({str(board / 'results' / 't.md')!r}).write_text('done\\n')\n"
+        "sys.exit(0)\n",
+        encoding="utf-8",
+    )
+    real_remind = Runner._remind_turns
+
+    def remind_then_stop(self: Runner) -> None:
+        real_remind(self)
+        raise SystemExit(0)
+
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(Runner, "_remind_turns", remind_then_stop)
+    try:
+        runner = Runner(_write(tmp_path, plan))
+        with pytest.raises(SystemExit):
+            runner.loop()
+        mailbox = board / "mail" / "lead"
+        first = [
+            path.read_text(encoding="utf-8")
+            for path in mailbox.glob("*.md")
+            if "turn-reminder seat-1 s-10" in path.read_text(encoding="utf-8").splitlines()
+        ]
+        assert len(first) == 1
+
+        # Renew replaces the record and starts the next session at s-1.
+        renewed = empty_record()
+        renewed["session_id"] = "s-1"
+        renewed["turns"] = TURN_LIMIT - 1
+        save_record(board, "seat-1", renewed)
+        plan["session_id"] = "s-1"
+        (board / "mail" / "seat-1" / "20260101T000100Z-lead-bbbb2222.md").write_text(
+            "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+            "time: 2026-01-01T00:01:00Z\n---\n\nagain\n",
+            encoding="utf-8",
+        )
+        runner = Runner(_write(tmp_path, plan))
+        with pytest.raises(SystemExit):
+            runner.loop()
+        notes = [
+            path.read_text(encoding="utf-8")
+            for path in mailbox.glob("*.md")
+            if "of this session" in path.read_text(encoding="utf-8")
+        ]
+        assert len(notes) == 2
+        assert any("turn-reminder seat-1 s-1" in text.splitlines() for text in notes)
+        assert load_record(board, "seat-1")["session_id"] == "s-1"
+        assert load_record(board, "seat-1")["turns_reminded"] is True
+    finally:
+        monkey.undo()
+
+
 def test_an_exit_1_that_pauses_at_the_threshold_reminds_the_lead(tmp_path: Path) -> None:
     """A nonzero exit that pauses still mails the count reminder (F43)."""
 

@@ -790,7 +790,9 @@ class Runner:
             try:
                 if path.is_symlink() or not path.is_file():
                     continue
-                if marker in path.read_text(encoding="utf-8"):
+                # A whole line, so session s-10 does not count as session s-1.
+                lines = path.read_text(encoding="utf-8").splitlines()
+                if marker in lines:
                     return True
             except (OSError, UnicodeError):
                 continue
@@ -814,7 +816,7 @@ class Runner:
         written = self.mail(
             "lead",
             f"{self.seat} is on turn {self.record['turns']} of this session. "
-            f"Get its handoff and run foil seat renew {self.seat}. "
+            f"Get its handoff and run foil seat renew {self.seat}.\n"
             f"{self._reminder_marker()}",
         )
         if not written and not self._reminder_already_written():
