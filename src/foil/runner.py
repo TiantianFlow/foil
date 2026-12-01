@@ -315,11 +315,56 @@ def prune_delivered(board: Path, record: dict[str, Any]) -> None:
         record["delivered"] = record["delivered"][drop:]
 
 
-def save_record(board: Path, seat: str, record: dict[str, Any]) -> None:
-    prune_delivered(board, record)
+# A writer that builds a fresh record owns these. Everything else on disk
+# (the lessons token and counts, a pause, a running turn) is kept.
+RENEW_FIELDS = frozenset(
+    {
+        "session_id",
+        "delivered",
+        "inflight",
+        "started",
+        "sessions",
+        "delivered_through",
+        "turns",
+        "turns_reminded",
+    }
+)
+
+
+def save_record(
+    board: Path,
+    seat: str,
+    record: dict[str, Any],
+    *,
+    merge: frozenset[str] | None = None,
+) -> None:
+    """Write a runner record under the seat's lock.
+
+    ``merge`` names the fields this caller owns. The rest are read again
+    under the lock and kept, so a publish between this caller's earlier
+    read and this write is not erased. None writes the record as given;
+    the caller then already holds the lock and has merged what it must.
+    """
+
     path = record_path(board, seat)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    write_json(path, record)
+    if merge is None:
+        prune_delivered(board, record)
+        write_json(path, record)
+        return
+    with exclusive_lock(path.with_suffix(".lock")):
+        stored = load_record(board, seat)
+        for key, value in stored.items():
+            if key not in merge:
+                record[key] = value
+        if "lesson_rev" in merge:
+            record["lesson_rev"] = max(int(record["lesson_rev"]), int(stored["lesson_rev"]))
+        if "lesson_told" in merge:
+            record["lesson_told"] = max(int(record["lesson_told"]), int(stored["lesson_told"]))
+        if "lesson_token" in merge and stored["lesson_token"]:
+            record["lesson_token"] = stored["lesson_token"]
+        prune_delivered(board, record)
+        write_json(path, record)
 
 
 def mark_lessons(board: Path, seat: str) -> None:
@@ -487,16 +532,9 @@ class Runner:
         record. The disk lock is the one ``mark_lessons`` takes.
         """
 
-        path = record_path(self.board, self.seat)
-        with exclusive_lock(path.with_suffix(".lock")):
-            stored = load_record(self.board, self.seat)
-            # A lesson accepted during this turn raised the count. Keep it.
-            self.record["lesson_rev"] = max(self.record["lesson_rev"], stored["lesson_rev"])
-            self.record["lesson_told"] = max(self.record["lesson_told"], stored["lesson_told"])
-            # A publish may have stored the token after this record was loaded.
-            if stored["lesson_token"]:
-                self.record["lesson_token"] = stored["lesson_token"]
-            save_record(self.board, self.seat, self.record)
+        # The runner owns the turn. save_record keeps the newer lesson count
+        # and a token a publish stored after this record was loaded.
+        save_record(self.board, self.seat, self.record, merge=frozenset(empty_record()))
 
     def _pair(self) -> tuple[str, str]:
         """Harness and model for a session this runner creates."""
@@ -639,14 +677,16 @@ class Runner:
             present = []
         delivered = set(self.record["delivered"]) | set(self.record["inflight"])
         delivered |= {item for item in present if isinstance(item, str)}
-        stored = load_record(self.board, self.seat)
         fresh = empty_record()
-        fresh["sessions"] = _merged_sessions(self.record, stored)
-        fresh["lesson_token"] = stored["lesson_token"] or self.record["lesson_token"]
+        fresh["sessions"] = _merged_sessions(self.record, load_record(self.board, self.seat))
         fresh["delivered"] = sorted(delivered)
         fresh["delivered_through"] = str(self.record.get("delivered_through") or "")
+        fresh["session_id"] = ""
+        fresh["started"] = False
+        fresh["inflight"] = []
         # A renew starts the count again. empty_record leaves turns at 0.
-        save_record(self.board, self.seat, fresh)
+        # Keep the token and the lesson counts a publish wrote.
+        save_record(self.board, self.seat, fresh, merge=RENEW_FIELDS)
         added = [
             path
             for path in fresh["delivered"]

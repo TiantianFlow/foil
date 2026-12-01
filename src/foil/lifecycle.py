@@ -59,6 +59,7 @@ from foil.project import (
     store_root,
 )
 from foil.runner import (
+    RENEW_FIELDS,
     empty_record,
     load_record,
     raise_lesson,
@@ -1145,15 +1146,14 @@ def _open(
         system=preset.get("instructions") is not None,
         predecessor=predecessor,
     )
-    # The instruction write stores the token. This record was built before that,
-    # so keep the token or the next save invents a second one.
-    board = _board(root)
-    lock = record_path(board, seat).with_suffix(".lock")
-    with exclusive_lock(lock):
-        stored = load_record(board, seat)
-        if stored["lesson_token"]:
-            record["lesson_token"] = stored["lesson_token"]
-        save_record(board, seat, record)
+    # The instruction write stores the token. This record was built before that.
+    # The merge keeps it, and anything a publish wrote since the read.
+    save_record(
+        _board(root),
+        seat,
+        record,
+        merge=frozenset(empty_record()) - {"lesson_token", "lesson_rev", "lesson_told"},
+    )
     plan_path, cwd = _write_plan(
         root,
         registry,
@@ -1717,7 +1717,9 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     fresh["session_id"] = str(reserved["session_id"])
     # empty_record starts the turn count again. A renew is a new session.
     # Before plan/.renew/relaunch, so a crash cannot resume the new harness on the old session.
-    save_record(_board(root), name, fresh)
+    # The read above is stale by now. The locked merge keeps a token and a
+    # lesson count a publish stored in between, and resets the turn fields.
+    save_record(_board(root), name, fresh, merge=RENEW_FIELDS)
     newly = sorted((set(present) | set(turns["inflight"])) - set(turns["delivered"]))
     log_skipped(fleet_dir(root), name, newly)
     if state == "dead":
