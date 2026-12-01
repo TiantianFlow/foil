@@ -202,7 +202,7 @@ def open_rooms_payload() -> dict[str, list[dict[str, str | int | bool | list[str
     in the room, in the same order as room state, is not a decline.
     """
 
-    from foil.board import ROOM_CONTRACTS, _MENTION, _ROOM_ID, room_state
+    from foil.board import ROOM_CONTRACTS, _ROOM_ID, mentions, room_state
 
     root = board_root()
     seat = actor()
@@ -233,7 +233,7 @@ def open_rooms_payload() -> dict[str, list[dict[str, str | int | bool | list[str
             fields, body = split_front_matter(text)
             if fields and fields.get("contract") in ROOM_CONTRACTS and when:
                 latest = when
-            if seat in _MENTION.findall(text):
+            if seat in mentions(text):
                 named = True
             own = f"-{seat}-" in name or (
                 name == f"{directory.name}.md" and fields and fields.get("from") == seat
