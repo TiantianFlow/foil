@@ -89,6 +89,26 @@ def mail_from(board: Path, mailbox: str, name: str) -> tuple[str, str] | None:
     return named
 
 
+def send_stamp(relative: str) -> str:
+    """The send time at the start of a board path's file name, or nothing.
+
+    ``foil send`` writes ``YYYYMMDDTHHMMSSZ``. ``mail list --new`` and the next
+    wake both compare this, so a path prune dropped stays delivered for both.
+    """
+
+    name = Path(relative).name
+    stamp = name.split("-", 1)[0]
+    if (
+        len(stamp) == 16
+        and stamp[8] == "T"
+        and stamp[15] == "Z"
+        and stamp[:8].isdigit()
+        and stamp[9:15].isdigit()
+    ):
+        return stamp
+    return ""
+
+
 def items_for(board: Path, name: str, skip: set[str]) -> list[dict[str, str]]:
     """Mail in ``name``'s mailbox and ``room/v2`` files whose ``wakes`` names it, minus ``skip``.
 
@@ -115,9 +135,16 @@ def items_for(board: Path, name: str, skip: set[str]) -> list[dict[str, str]]:
                 if path.name == f"{directory.name}.md" or _ROOM_CHILD.match(path.name)
             ]
     items = []
+    covered = ""
+    for item in skip:
+        if item.startswith("delivered-through:"):
+            covered = item.removeprefix("delivered-through:")
     for path, mail in candidates:
         relative = path.relative_to(board).as_posix()
         if relative in skip or path.is_symlink() or not path.is_file():
+            continue
+        # Mail at or before the watermark was delivered. A room file has no send stamp.
+        if covered and mail and (stamp := send_stamp(relative)) and stamp <= covered:
             continue
         if mail and mail_from(board, name, path.name) is None:
             continue
