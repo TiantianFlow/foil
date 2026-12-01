@@ -7,7 +7,7 @@ from pathlib import Path
 
 from foil.errors import FoilError
 from foil.project import discover_project, is_initialized, refuse_legacy_layout
-from foil.store import fleet_dir
+from foil.store import actor, fleet_dir
 
 
 def board_root() -> Path:
@@ -173,13 +173,117 @@ def board_list_payload(pattern: str) -> dict[str, list[str]]:
     return {"files": files}
 
 
-def show_board_list(payload: dict[str, list[str]], *, as_json: bool) -> None:
+def _room_posts(directory: Path) -> list[tuple[str, str, str]]:
+    """(time, name, text) for the room's own files, in room_state order."""
+
+    from foil.board import _ROOM_CHILD
+
+    posts = []
+    for path in directory.glob("*.md"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.name != f"{directory.name}.md" and not _ROOM_CHILD.match(path.name):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        fields, _body = split_front_matter(text)
+        when = str(fields.get("time", "")) if fields else ""
+        posts.append((when, path.name != f"{directory.name}.md", path.name, text, fields))
+    posts.sort(key=lambda post: post[:3])
+    return [(when, name, text) for when, _later, name, text, _fields in posts]
+
+
+def open_rooms_payload() -> dict[str, list[dict[str, str | int | bool | list[str]]]]:
+    """Open rooms where the caller is a member or named as @name.
+
+    Closed rooms stay out. ``answered`` is whether the caller's latest file
+    in the room, in the same order as room state, is not a decline.
+    """
+
+    from foil.board import ROOM_CONTRACTS, _MENTION, _ROOM_ID, room_state
+
+    root = board_root()
+    seat = actor()
+    room = root / "room"
+    rows: list[dict[str, str | int | bool | list[str]]] = []
+    if room.is_symlink() or not room.is_dir():
+        return {"rooms": rows}
+    for directory in sorted(room.iterdir(), key=lambda path: path.name):
+        if directory.is_symlink() or not directory.is_dir() or not _ROOM_ID.match(directory.name):
+            continue
+        try:
+            if not directory.resolve().is_relative_to(root):
+                continue
+        except (OSError, ValueError):
+            continue
+        posts = _room_posts(directory)
+        if not posts:
+            continue
+        state = room_state(directory.name, [(name, text) for _when, name, text in posts])
+        if state["closed"]:
+            continue
+        members = [str(name) for name in state["members"]]
+        named = False
+        latest = ""
+        answered = False
+        seen_own = False
+        for when, name, text in posts:
+            fields, body = split_front_matter(text)
+            if fields and fields.get("contract") in ROOM_CONTRACTS and when:
+                latest = when
+            if seat in _MENTION.findall(text):
+                named = True
+            own = f"-{seat}-" in name or (
+                name == f"{directory.name}.md" and fields and fields.get("from") == seat
+            )
+            if own:
+                seen_own = True
+                answered = body.strip() != "decline"
+        if seat not in members and not named:
+            continue
+        if not seen_own:
+            answered = False
+        rows.append(
+            {
+                "id": directory.name,
+                "purpose": str(state["purpose"]),
+                "members": members,
+                "time": latest,
+                "files": len(posts),
+                "answered": answered,
+            }
+        )
+    return {"rooms": rows}
+
+
+def show_board_list(
+    payload: dict[str, list[str]] | dict[str, list[dict[str, str | int | bool | list[str]]]],
+    *,
+    as_json: bool,
+    rooms: bool = False,
+) -> None:
     if as_json:
         print(json.dumps(payload))
+        return
+    if rooms:
+        for row in payload["rooms"]:
+            members = ", ".join(row["members"])
+            answered = "yes" if row["answered"] else "no"
+            print(
+                f"{row['id']}\t{row['purpose']}\t{members}\t{row['time']}\t"
+                f"{row['files']}\t{answered}"
+            )
         return
     for name in payload["files"]:
         print(name)
 
 
-def board_list(pattern: str, *, as_json: bool = False) -> None:
+def board_list(
+    pattern: str, *, as_json: bool = False, open_mine: bool = False
+) -> None:
+    if open_mine:
+        show_board_list(open_rooms_payload(), as_json=as_json, rooms=True)
+        return
     show_board_list(board_list_payload(pattern), as_json=as_json)

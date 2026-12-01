@@ -8,6 +8,10 @@ Notable changes to Foil, newest first.
 
 - `foil mail list --new` lists only mail the seat has not been delivered and is not in flight. After a renew or a restart, including a restart that continues the session, the instruction file tells the seat to read that list plus what its handoff names, not every mail it ever received. When the delivery record drops a path, it records that path's send time, and mail at or before the latest time it dropped stays out of `--new` and out of the next wake. Mail sharing the send second of the last pruned path can stay hidden. (#180)
 
+### Fixed
+
+- `foil board list --open --mine` lists the open rooms where the caller is a member or named as `@name`: the id, the purpose line, the members, the last post time, the file count, and whether the caller has answered. A closed room is absent. A post that wakes a seat is already in its prompt, and the listing runs after a renew or a restart. (#179)
+
 ## [0.7.1] - 2026-11-30
 
 `foil --version` prints 0.7.1.

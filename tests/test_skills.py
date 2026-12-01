@@ -35,7 +35,7 @@ FLAGS = {
     ("mail", "list"): {"--json", "--sent", "--new", *_SHARED},
     ("mail", "wait"): {"--timeout", "--wake", "--all-fleets", "--json", *_SHARED},
     ("board", "read"): {"--json", *_SHARED},
-    ("board", "list"): {"--json", *_SHARED},
+    ("board", "list"): {"--json", "--open", "--mine", *_SHARED},
     ("memory", "add"): {"--replaces", *_SHARED},
     ("memory", "accept"): set(_SHARED),
     ("memory", "reject"): set(_SHARED),

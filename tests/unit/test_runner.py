@@ -230,7 +230,7 @@ def test_the_wake_prompt_lists_at_most_50_items_and_inlines_at_most_16_kib(
         )
     prompt = wake_prompt(plan, items, restarted=False)
     assert prompt.count(" lead /") == LISTED
-    assert "...and 10 more: run foil mail list" in prompt
+    assert "...and 10 more: run foil mail list, and foil board list --open --mine for posts." in prompt
     assert prompt.count("--- ") == INLINE_TOTAL // 501
     assert len(prompt.encode()) < 64 * 1024
 

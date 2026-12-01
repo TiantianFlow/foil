@@ -110,6 +110,7 @@ def test_spawn_instruction_lists_commands_templates_and_lessons(
     assert "foil mail list [--json]" in text
     assert "foil board read PATH [--json]" in text
     assert "foil board list PATTERN [--json]" in text
+    assert "foil board list --open --mine [--json]" in text
     assert "foil memory accept ID" in text
     assert "foil roster list [--json]" in text
     assert "foil roster show ROLE [--json]" in text
@@ -164,6 +165,7 @@ def test_worker_instruction_and_resume_refreshes_lessons(
     assert "foil mail list [--json]" in text
     assert "foil board read PATH [--json]" in text
     assert "foil board list PATTERN [--json]" in text
+    assert "foil board list --open --mine [--json]" in text
     assert "foil memory accept ID" not in text
     assert "foil roster" not in text
     assert f"- {first}: prefer small diffs" in text

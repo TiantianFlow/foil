@@ -558,12 +558,19 @@ def board_list(
     *,
     inside: bool = False, pinned: bool = True,
     as_json: bool = False,
+    open_mine: bool = False,
 ) -> dict:
     _authorize("board-list", caller=caller, inside=inside)
     _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
-        payload = board_list_payload(pattern)
-        show_board_list(payload, as_json=as_json)
+        if open_mine:
+            from foil.board_ops import open_rooms_payload
+
+            payload = open_rooms_payload()
+            show_board_list(payload, as_json=as_json, rooms=True)
+        else:
+            payload = board_list_payload(pattern)
+            show_board_list(payload, as_json=as_json)
     return payload
 
 
