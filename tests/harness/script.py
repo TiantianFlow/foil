@@ -16,7 +16,22 @@ def fleet_root(named: str) -> Path:
         while left > 0 and named[left - 1] not in " \n\t`\"'":
             left -= 1
         return Path(named[left:index])
+    # An ordinary wake no longer names the instruction file. The seat
+    # environment still says which fleet this process belongs to.
+    home = os.environ.get("FOIL_HOME", "").strip()
+    project = os.environ.get("FOIL_PROJECT", "").strip()
+    fleet = os.environ.get("FOIL_FLEET", "").strip()
+    if (
+        home
+        and _safe_segment(project)
+        and _safe_segment(fleet)
+    ):
+        return Path(home) / "projects" / project / "fleets" / fleet
     raise SystemExit("foil-fake: the prompt names no instruction file")
+
+
+def _safe_segment(value: str) -> bool:
+    return bool(value) and value not in (".", "..") and "/" not in value and "\\" not in value
 
 
 def log(path: Path, message: str) -> None:
