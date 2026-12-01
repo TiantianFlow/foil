@@ -44,12 +44,12 @@ from foil.lifecycle import (
     init_project,
     kill_seats,
     peek_text,
+    publish_lessons,
     renew_seat,
     resume_seats,
     seat_list_rows,
     show_peek,
     show_seat_list,
-    publish_lessons,
     spawn_seat,
 )
 from foil.mail_ops import (

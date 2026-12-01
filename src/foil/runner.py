@@ -329,9 +329,15 @@ def mark_lessons(board: Path, seat: str) -> None:
     path = record_path(board, seat)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with exclusive_lock(path.with_suffix(".lock")):
-        record = load_record(board, seat)
-        record["lesson_rev"] = int(record["lesson_rev"]) + 1
-        save_record(board, seat, record)
+        raise_lesson(board, seat)
+
+
+def raise_lesson(board: Path, seat: str) -> None:
+    """Bump ``lesson_rev``. The caller already holds the record lock."""
+
+    record = load_record(board, seat)
+    record["lesson_rev"] = int(record["lesson_rev"]) + 1
+    save_record(board, seat, record)
 
 
 LESSONS = "Accepted lessons changed. Read them in your instruction file."
@@ -468,8 +474,18 @@ class Runner:
         self._lock = threading.Lock()
 
     def save(self) -> None:
+        with self._lock:
+            self._save_record()
+
+    def _save_record(self) -> None:
+        """Write the in-memory record without losing a newer lesson count.
+
+        The caller holds ``self._lock`` when another thread can change the
+        record. The disk lock is the one ``mark_lessons`` takes.
+        """
+
         path = record_path(self.board, self.seat)
-        with self._lock, exclusive_lock(path.with_suffix(".lock")):
+        with exclusive_lock(path.with_suffix(".lock")):
             stored = load_record(self.board, self.seat)
             # A lesson accepted during this turn raised the count. Keep it.
             self.record["lesson_rev"] = max(self.record["lesson_rev"], stored["lesson_rev"])
@@ -530,7 +546,7 @@ class Runner:
                     return
                 time.sleep(0.1)
 
-    def turn(self, kind: str, prompt: str) -> int:
+    def turn(self, kind: str, prompt: str, on_child=None) -> int:
         """Run one turn. A signal is 128 plus its number, and -1 is a turn ended by turn_timeout."""
 
         session = self.record["session_id"] or self.plan["session_id"]
@@ -550,7 +566,7 @@ class Runner:
             timeout=self.plan["turn_timeout"],
             learn=learn,
             relay=self._relay,
-            on_child=self._child,
+            on_child=on_child or self._child,
             end_group=self._end_group,
         )
         note(self.board.parent, "turn_end", seat=self.seat, exit=code)
@@ -600,7 +616,7 @@ class Runner:
                     remember_session(
                         self.record, session_id=value, harness=harness, model=model
                     )
-                    save_record(self.board, self.seat, self.record)
+                    self._save_record()
 
     def _new(self) -> list[dict[str, str]]:
         return items_for(self.board, self.seat, already_delivered(self.record))
@@ -699,21 +715,32 @@ class Runner:
                 turns=self.record["turns"],
                 lessons=lessons,
             )
-            if lessons:
-                self.record["lesson_told"] = self.record["lesson_rev"]
             if pointers:
                 list_pointers(self.board.parent, [item["path"] for item in pointers])
             self.record["inflight"] = [item["relative"] for item in batch]
             self._remember_current()
             started = time.time()
             self.record["turn_started"] = started
+            # The revision stays untold until the turn process exists. A
+            # delivery-log failure before that still wakes the next start.
             self.save()
             append(
                 self.board.parent,
                 self.seat,
                 [(item["relative"], "inflight") for item in batch],
             )
-            code = self.turn(kind, prompt)
+            pending = self.record["lesson_rev"] if lessons else None
+
+            def launched(child: subprocess.Popen | None, told: int | None = pending) -> None:
+                self._child(child)
+                # The process exists. A crash after this still counts as told,
+                # because the prompt already carried the line. A failure
+                # before Popen leaves the revision pending.
+                if child is not None and told is not None:
+                    self.record["lesson_told"] = told
+                    self.save()
+
+            code = self.turn(kind, prompt, on_child=launched)
             self._lifecycle("turn", started=started)
             self.record["turn_started"] = None
             self.record["last_exit"] = code

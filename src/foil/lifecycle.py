@@ -61,7 +61,7 @@ from foil.project import (
 from foil.runner import (
     empty_record,
     load_record,
-    mark_lessons,
+    raise_lesson,
     record_path,
     remember_session,
     save_record,
@@ -542,6 +542,12 @@ def _accepted(root: Path) -> list[tuple[str, str]]:
 
 
 _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
+# The accepted-lessons block is one heading line plus its "- id: text" lines.
+# A later publish replaces this block and leaves the launch sentences alone.
+_LESSONS_BLOCK = re.compile(
+    r"^Accepted lessons:.*(?:\n- .*)*",
+    re.MULTILINE,
+)
 # A joined lead has done the setup, and the README carries the rest (F24).
 _JOINED_DROPPED = ("Setup", "Roster", "The viewer", "Teardown and upgrading")
 
@@ -657,6 +663,8 @@ def _instruction(
         skill_text,
         *([_joined_sections(_builtin("skills", "joined.md"))] if joined else []),
         f"Accepted lessons: {learned}",
+        # Own item: a later publish replaces the lessons without this paragraph.
+        "",
     ]
     if lead and branch:
         lines.append(
@@ -769,35 +777,75 @@ def _instruction(
     return "\n".join(lines) + "\n"
 
 
+def _lessons_block(root: Path) -> str:
+    lessons = _accepted(root)
+    learned = "none yet"
+    if lessons:
+        learned = "\n".join(f"- {item}: {text}" for item, text in lessons)
+    return f"Accepted lessons: {learned}"
+
+
+def _replace_lessons(path: Path, block: str) -> bool:
+    """Replace the accepted-lessons block. The rest of the file stays.
+
+    False means the file has no block, so the caller writes the whole file.
+    """
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    match = _LESSONS_BLOCK.search(text)
+    if match is None:
+        return False
+    updated = text[: match.start()] + block + text[match.end() :]
+    scan(updated)
+    write_bytes(path, updated.encode())
+    return True
+
+
 def publish_lessons(root: Path) -> None:
-    """Rewrite each live seat's instruction file and flag its next wake.
+    """Replace each live seat's accepted-lessons block and flag its next wake.
 
     Live is the tmux window that still carries this fleet and this seat
     (``_state`` returns ``alive``). A dead, killed, or joined seat is left
     as it is: its file is written again at the next spawn, resume, or renew.
-    The flag is ``lesson_rev`` on the runner record, the file the runner
-    reloads between turns. It only moves forward, so a save or a restart
-    cannot drop it before the wake that copies it into ``lesson_told``.
+    The block is the only part replaced, so a task, handoff, or predecessor
+    line written at launch stays. The read of the accepted set, the replace,
+    and the revision bump share the runner record's lock, so a second
+    publish cannot record a revision whose text this write then covers.
+    The flag is ``lesson_rev``. It only moves forward.
     """
 
     registry = load_registry(root)
+    board = _board(root)
     for name, record in registry["seats"].items():
         if _state(registry, name, record) != "alive":
             continue
+        # Read before the lock. A second publisher can pass during this read.
+        # The locked section reads the accepted set again and writes that.
+        _accepted(root)
+        path = (fleet_dir(root) / "run" / "instructions" / f"{name}.md").resolve()
         template = load_template(root, record["template"])
         persona_text(template)
         preset = load_preset(root, record["harness"])
-        _write_instruction(
-            root,
-            name,
-            template,
-            restarted=False,
-            first_launch=False,
-            joined=record.get("state") == "joined",
-            branch=record.get("branch", "") if name == "lead" else "",
-            system=preset.get("instructions") is not None,
-        )
-        mark_lessons(_board(root), name)
+        lock = record_path(board, name).with_suffix(".lock")
+        lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with exclusive_lock(lock):
+            if path.is_file() and _replace_lessons(path, _lessons_block(root)):
+                pass
+            else:
+                _write_instruction(
+                    root,
+                    name,
+                    template,
+                    restarted=False,
+                    first_launch=False,
+                    joined=record.get("state") == "joined",
+                    branch=record.get("branch", "") if name == "lead" else "",
+                    system=preset.get("instructions") is not None,
+                )
+            raise_lesson(board, name)
 
 
 def _write_instruction(
