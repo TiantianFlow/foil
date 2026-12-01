@@ -38,6 +38,9 @@ FIRST_INLINE = 64 * 1024
 SYSTEM_INLINE = 100 * 1024
 LEFTOVER_GRACE = 2.0
 RESTARTED = "You were restarted. Check before you repeat a merge, push, post or send."
+# One session resends its whole history each turn. 25 is where that cost is
+# worth a handoff, short of the 200-turn sessions the issue estimates.
+TURN_LIMIT = 25
 _ENVIRONMENT_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _FIELDS = {
     "start",
@@ -134,6 +137,9 @@ def empty_record() -> dict[str, Any]:
         "sessions": [],
         # The latest send time prune has covered. Mail at or before it is delivered.
         "delivered_through": "",
+        # Turns since the last launch or renew, and whether the lead was mailed.
+        "turns": 0,
+        "turns_reminded": False,
     }
 
 
@@ -164,6 +170,8 @@ def load_record(board: Path, seat: str) -> dict[str, Any]:
             value = value if isinstance(value, int | float) else None
         elif key == "last_exit":
             value = value if type(value) is int else None
+        elif key == "turns":
+            value = value if type(value) is int and value >= 0 else 0
         elif type(value) is not type(default):
             value = default
         record[key] = value
@@ -313,8 +321,11 @@ def wake_prompt(
     *,
     restarted: bool,
     pointers: list[dict[str, str]] | None = None,
+    turns: int = 0,
 ) -> str:
     lines = [RESTARTED] if restarted else []
+    if turns:
+        lines.append(f"turn {turns} of this session")
     listed = items[:LISTED]
     if items:
         lines.append(f"New for {plan['seat']} ({len(items)}):")
@@ -372,20 +383,24 @@ def opening_prompt(
     restarted: bool,
     opening: str,
     pointers: list[dict[str, str]] | None = None,
+    turns: int = 0,
 ) -> str:
     """The prompt for one turn.
 
     A start inlines the role. A restart that continues a session does too.
     An ordinary wake is only the new items, and does not ask for a re-read.
+    A session that has already started a turn names that count.
     """
 
     if kind == "start" or restarted:
         prompt = first_prompt(plan)
         said = restarted and not (opening == "start" and kind == "start")
         if items or said or pointers:
-            prompt += "\n" + wake_prompt(plan, items, restarted=said, pointers=pointers)
+            prompt += "\n" + wake_prompt(
+                plan, items, restarted=said, pointers=pointers, turns=turns
+            )
         return prompt
-    return wake_prompt(plan, items, restarted=False, pointers=pointers)
+    return wake_prompt(plan, items, restarted=False, pointers=pointers, turns=turns)
 
 
 def _wrote(board: Path, seat: str, since: float) -> bool:
@@ -568,6 +583,7 @@ class Runner:
         fresh["sessions"] = _merged_sessions(self.record, load_record(self.board, self.seat))
         fresh["delivered"] = sorted(delivered)
         fresh["delivered_through"] = str(self.record.get("delivered_through") or "")
+        # A renew starts the count again. empty_record leaves turns at 0.
         save_record(self.board, self.seat, fresh)
         added = [
             path
@@ -630,6 +646,7 @@ class Runner:
             ):
                 kind = "start"
             pointers = pending_pointers(self.board.parent) if self.seat == "lead" else []
+            self.record["turns"] += 1
             prompt = opening_prompt(
                 self.plan,
                 batch,
@@ -637,6 +654,7 @@ class Runner:
                 restarted=restarted,
                 opening=first or "",
                 pointers=pointers,
+                turns=self.record["turns"],
             )
             if pointers:
                 list_pointers(self.board.parent, [item["path"] for item in pointers])
@@ -740,6 +758,23 @@ class Runner:
                 f"{self.seat} ended a turn without mail, a post, or a result. "
                 f"See foil seat peek {self.seat} --lines 200.",
             )
+        self._remind_turns()
+
+    def _remind_turns(self) -> None:
+        """Mail the lead once when this session passes the turn count (F43).
+
+        Foil does not renew the seat. The lead gets the handoff and renews it.
+        """
+
+        if self.record["turns"] < TURN_LIMIT or self.record["turns_reminded"]:
+            return
+        self.record["turns_reminded"] = True
+        self.save()
+        self.mail(
+            "lead",
+            f"{self.seat} is on turn {self.record['turns']} of this session. "
+            f"Get its handoff and run foil seat renew {self.seat}.",
+        )
 
 
 def execute_turn(

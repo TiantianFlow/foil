@@ -1042,7 +1042,9 @@ def test_skills_keep_seat_context_small() -> None:
     for text in (lead, worker, section_8):
         assert output in text
     for sentence in (
-        "Hand off at milestones too, not only near a full context",
+        "Hand off at milestones too, and when `foil seat list` shows 25 turns",
+        "Foil only reminds you. It does not renew the seat.",
+        "when your own wake says turn 25 of this session",
         "Do not mail a checkpoint into a seat that keeps running.",
         "A re-check after a fix checks the fix and every acceptance item that failed before",
         "A full test suite runs once per round, by the seat that owns acceptance",

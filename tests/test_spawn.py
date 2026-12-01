@@ -1089,6 +1089,50 @@ def test_an_in_fleet_model_edits_the_fleet_list_and_names_its_harness(
     assert overrides.read_bytes() == before
 
 
+def test_seat_list_shows_the_turn_count_and_renew_resets_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The turns column is the session count, and a renew starts it at 0."""
+
+    from foil.runner import load_record, save_record
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer", "--name", "worker"]) == 0
+    capsys.readouterr()
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    record = load_record(board, "worker")
+    record["turns"] = 7
+    record["turns_reminded"] = True
+    save_record(board, "worker", record)
+
+    assert main(["seat", "list"]) == 0
+    listed = capsys.readouterr().out
+    worker = next(line for line in listed.splitlines() if line.startswith("worker\t"))
+    fields = worker.split("\t")
+    assert fields[6] == "7"
+    assert main(["seat", "list", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    found = next(row for row in rows if row["name"] == "worker")
+    assert found["turns"] == 7
+
+    (board / "handoffs").mkdir(parents=True, exist_ok=True)
+    (board / "handoffs" / "worker.md").write_text("half done\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window", lambda *args, **kwargs: False
+    )
+    assert main(["seat", "renew", "worker"]) == 0
+    capsys.readouterr()
+    reset = load_record(board, "worker")
+    assert reset["turns"] == 0 and reset["turns_reminded"] is False
+    assert main(["seat", "list", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    found = next(row for row in rows if row["name"] == "worker")
+    assert found["turns"] == 0
+
+
 def test_spawn_refuses_a_model_only_row_on_a_longer_pair_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

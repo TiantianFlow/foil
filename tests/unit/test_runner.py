@@ -559,9 +559,10 @@ def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
     """A restart on an existing session still delivers the role. An ordinary wake does not."""
 
     plan = _plan(tmp_path, first="turn", restarted=True)
-    prompt = opening_prompt(plan, [], kind="turn", restarted=True, opening="turn")
+    prompt = opening_prompt(plan, [], kind="turn", restarted=True, opening="turn", turns=2)
     assert prompt.startswith("Do the task.\n")
     assert RESTARTED in prompt
+    assert "turn 2 of this session" in prompt
     assert "Re-read" not in prompt
     ordinary = opening_prompt(plan, [], kind="turn", restarted=False, opening="turn")
     assert ordinary == "Nothing new for seat-1.\n"
@@ -604,6 +605,60 @@ def test_the_next_wake_skips_a_path_the_watermark_covers(tmp_path: Path) -> None
 
     found = Runner(_write(tmp_path, plan))._new()
     assert [item["relative"] for item in found] == []
+
+
+def test_the_wake_prompt_names_the_turn_of_this_session(tmp_path: Path) -> None:
+    """The count is one added line. A prompt with no count stays as it was."""
+
+    plan = _plan(tmp_path)
+    prompt = wake_prompt(plan, [], restarted=False, turns=3)
+    assert prompt.splitlines()[0] == "turn 3 of this session"
+    assert "Nothing new for seat-1." in prompt
+    assert wake_prompt(plan, [], restarted=False) == "Nothing new for seat-1.\n"
+
+
+def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
+    """Past the threshold the lead gets one mail, and the next turn adds none."""
+
+    from foil.runner import TURN_LIMIT, empty_record, save_record
+
+    plan = _plan(tmp_path, worker=True)
+    board = Path(plan["board"])
+    (board / "results").mkdir()
+    record = empty_record()
+    record["turns"] = TURN_LIMIT - 1
+    save_record(board, "seat-1", record)
+    (tmp_path / "probe.py").write_text(
+        "import pathlib, sys\n"
+        f"pathlib.Path({str(board / 'results' / 't.md')!r}).write_text('done\\n')\n"
+        "sys.exit(0)\n",
+        encoding="utf-8",
+    )
+    runner = _run(tmp_path, plan)
+    try:
+        mailbox = board / "mail" / "lead"
+
+        def mailed() -> bool:
+            return mailbox.is_dir() and any(mailbox.glob("*.md"))
+
+        _until(mailed)
+        notes = [path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")]
+        assert len(notes) == 1
+        assert "seat-1 is on turn 25 of this session" in notes[0]
+        assert "foil seat renew seat-1" in notes[0]
+        stored = load_record(board, "seat-1")
+        assert stored["turns"] == TURN_LIMIT and stored["turns_reminded"] is True
+        # A later turn of the same session does not mail again.
+        (board / "mail" / "seat-1" / "20260101T000000Z-lead-abcd1234.md").write_text(
+            "---\ncontract: mail/v1\nfrom: lead\nto: seat-1\n"
+            "time: 2026-01-01T00:00:00Z\n---\n\nagain\n",
+            encoding="utf-8",
+        )
+        _until(lambda: load_record(board, "seat-1")["turns"] == TURN_LIMIT + 1)
+        assert len(list(mailbox.glob("*.md"))) == 1
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
 
 
 def test_a_system_seat_gets_a_short_first_prompt_and_no_reread_line(tmp_path: Path) -> None:
