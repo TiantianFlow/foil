@@ -309,13 +309,15 @@ leaked
     assert json.loads(capsys.readouterr().out) == []
 
 
-def _mail_named(repo: Path, seat: str, sender: str, stamp: str, body: str) -> Path:
+def _mail_named(
+    repo: Path, seat: str, sender: str, stamp: str, body: str, token: str = "0123abcd"
+) -> Path:
     """A mail file whose name carries its time and sender, as `foil send` writes it."""
 
     mail_dir = foil_root(repo) / "fleets" / "main" / "board" / "mail" / seat
     mail_dir.mkdir(parents=True, exist_ok=True)
     when = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}Z"
-    path = mail_dir / f"{stamp}-{sender}-0123abcd.md"
+    path = mail_dir / f"{stamp}-{sender}-{token}.md"
     path.write_text(
         f"---\ncontract: mail/v1\nfrom: {sender}\nto: {seat}\ntime: {when}\n---\n\n{body}\n",
         encoding="utf-8",
@@ -328,8 +330,8 @@ def test_mail_list_new_keeps_only_undelivered_mail(
 ) -> None:
     """`--new` lists mail the runner has neither delivered nor in flight.
 
-    A path the record dropped because it grew too large stays out: the filter
-    treats a path older than the oldest one the record still holds as delivered.
+    A path the record dropped because it grew too large stays out: prune records
+    the latest send time it dropped, and mail at or before that time is delivered.
     """
 
     from foil.runner import empty_record, save_record
@@ -343,6 +345,9 @@ def test_mail_list_new_keeps_only_undelivered_mail(
     record = empty_record()
     record["delivered"] = [old.relative_to(board).as_posix()]
     record["inflight"] = [flying.relative_to(board).as_posix()]
+    # The older path was delivered and then pruned. The watermark is the latest
+    # send time prune dropped, which is what `save_record` would have written.
+    record["delivered_through"] = "20260930T110000Z"
     save_record(board, "worker-1", record)
 
     monkeypatch.setenv("FOIL_SEAT_ID", "worker-1")
@@ -421,6 +426,107 @@ def test_renew_and_restart_ask_for_undelivered_mail_only(
     assert "Read only undelivered mail with `foil mail list --new`" in restarted
     assert "`foil mail read` on each path it lists, plus what your handoff names." in restarted
     assert load_record(board, "worker")["delivered"] == kept["delivered"]
+
+
+def test_mail_list_new_hides_mail_when_prune_empties_the_delivered_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A record pruned until no delivered path remains still hides that mail.
+
+    `save_record` drops the oldest delivered paths once the record is too big.
+    Sessions are not delivered paths, so a long session history can push every
+    delivered path out while the mail file stays. `--new` must not list it.
+    """
+
+    from foil.runner import empty_record, load_record, save_record
+
+    repo = _repo(tmp_path, monkeypatch)
+    old = _mail_named(repo, "worker-1", "lead", "20260930T120000Z", "already delivered")
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    record = empty_record()
+    record["delivered"] = [old.relative_to(board).as_posix()]
+    record["sessions"] = [
+        {
+            "id": f"session-{number:05d}",
+            "harness": "claude",
+            "model": "m" * 190,
+            "started": "2026-09-30T12:00:00Z",
+        }
+        for number in range(3700)
+    ]
+    save_record(board, "worker-1", record)
+    stored = load_record(board, "worker-1")
+    assert stored["delivered"] == []
+    assert old.is_file()
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "worker-1")
+    mail_list(as_json=True, new=True)
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_mail_list_new_keeps_an_undelivered_send_from_the_same_second(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two sends in one second differ by sender and token, not by delivery order.
+
+    A never-delivered name that sorts before a delivered name is still new.
+    """
+
+    from foil.runner import empty_record, save_record
+
+    repo = _repo(tmp_path, monkeypatch)
+    delivered = _mail_named(
+        repo, "worker-1", "lead", "20260930T120000Z", "delivered", token="ffffffff"
+    )
+    fresh = _mail_named(
+        repo, "worker-1", "lead", "20260930T120000Z", "never delivered", token="00000000"
+    )
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    record = empty_record()
+    record["delivered"] = [delivered.relative_to(board).as_posix()]
+    save_record(board, "worker-1", record)
+
+    monkeypatch.setenv("FOIL_SEAT_ID", "worker-1")
+    mail_list(as_json=True, new=True)
+    listed = json.loads(capsys.readouterr().out)
+    assert [item["path"] for item in listed] == [str(fresh.resolve())]
+
+
+def test_a_continued_session_restart_asks_for_undelivered_mail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A restart that continues the session (`first == "turn"`) gets the sentence.
+
+    The restart sentence is for every restart, not only one that starts fresh.
+    """
+
+    from foil.runner import load_record, save_record
+    from tests.test_slice_e import _alive, _plan_of
+    from tests.test_spawn import _add_role, _launch
+
+    repo = _repo(tmp_path, monkeypatch)
+    _launch(monkeypatch)
+    _add_role(repo, "native", "codex")
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "native", "--name", "worker"]) == 0
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    record = load_record(board, "worker")
+    record["started"] = True
+    record["session_id"] = "thread-continued"
+    record["last_exit"] = 0
+    save_record(board, "worker", record)
+
+    _alive(monkeypatch, set())
+    assert main(["seat", "resume", "worker"]) == 0
+    capsys.readouterr()
+    plan = _plan_of(repo, "worker")
+    assert plan["first"] == "turn"
+    text = (
+        foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "worker.md"
+    ).read_text(encoding="utf-8")
+    assert "You were restarted." in text
+    assert "Read only undelivered mail with `foil mail list --new`" in text
+    assert "Run `foil mail list` and read your mail before you act." not in text
 
 
 # board read tests

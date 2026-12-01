@@ -589,7 +589,8 @@ def test_native_resume_does_not_repeat_the_old_mail_warning(
     capsys.readouterr()
     text = instruction.read_text(encoding="utf-8")
     assert "may be from an earlier goal" not in text
-    assert "You were restarted" not in text
+    # A continued session is still a restart, so it gets the restart sentence.
+    assert "You were restarted" in text
 
 
 def test_resume_does_not_unkill_a_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

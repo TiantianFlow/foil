@@ -132,6 +132,8 @@ def empty_record() -> dict[str, Any]:
         "paused": False,
         "pgid": 0,
         "sessions": [],
+        # The latest send time prune has covered. Mail at or before it is delivered.
+        "delivered_through": "",
     }
 
 
@@ -154,6 +156,8 @@ def load_record(board: Path, seat: str) -> dict[str, Any]:
         if key in ("delivered", "inflight"):
             value = value if isinstance(value, list) else []
             value = [item for item in value if isinstance(item, str)]
+        elif key == "delivered_through":
+            value = value if isinstance(value, str) else ""
         elif key == "sessions":
             value = _sessions(value)
         elif key == "turn_started":
@@ -227,18 +231,47 @@ def _merged_sessions(*records: dict[str, Any]) -> list[dict[str, str]]:
     return merged
 
 
-def prune_delivered(board: Path, record: dict[str, Any]) -> None:
-    """Drop gone delivered paths, then the oldest if the record would exceed its size limit."""
+def _send_stamp(relative: str) -> str:
+    """The send time at the start of a board path's file name, or nothing."""
 
+    name = Path(relative).name
+    stamp = name.split("-", 1)[0]
+    # YYYYMMDDTHHMMSSZ, the time `foil send` writes at the start of the name.
+    if (
+        len(stamp) == 16
+        and stamp[8] == "T"
+        and stamp[15] == "Z"
+        and stamp[:8].isdigit()
+        and stamp[9:15].isdigit()
+    ):
+        return stamp
+    return ""
+
+
+def prune_delivered(board: Path, record: dict[str, Any]) -> None:
+    """Drop gone delivered paths, then the oldest if the record would exceed its size limit.
+
+    A path this drops is covered by ``delivered_through``, the latest send time
+    among the paths it dropped. Mail at or before that time counts as delivered.
+    """
+
+    gone: list[str] = []
     kept: list[str] = []
     for relative in record["delivered"]:
         path = board / relative
         try:
-            if not path.is_symlink() and path.is_file():
-                kept.append(relative)
+            present = not path.is_symlink() and path.is_file()
         except OSError:
-            continue
+            present = False
+        if present:
+            kept.append(relative)
+        else:
+            gone.append(relative)
     record["delivered"] = sorted(kept)
+    covered = str(record.get("delivered_through") or "")
+    for relative in gone:
+        covered = max(covered, _send_stamp(relative))
+    record["delivered_through"] = covered
     # Leave headroom for inflight and the other fields (N7's 1 MiB record cap).
     limit = MAX_BYTES - 64 * 1024
     while record["delivered"]:
@@ -248,6 +281,9 @@ def prune_delivered(board: Path, record: dict[str, Any]) -> None:
         if len(encoded) <= limit:
             return
         drop = max(1, len(record["delivered"]) // 8)
+        for relative in record["delivered"][:drop]:
+            covered = max(covered, _send_stamp(relative))
+        record["delivered_through"] = covered
         record["delivered"] = record["delivered"][drop:]
 
 
@@ -519,6 +555,7 @@ class Runner:
         fresh = empty_record()
         fresh["sessions"] = _merged_sessions(self.record, load_record(self.board, self.seat))
         fresh["delivered"] = sorted(delivered)
+        fresh["delivered_through"] = str(self.record.get("delivered_through") or "")
         save_record(self.board, self.seat, fresh)
         added = [
             path
