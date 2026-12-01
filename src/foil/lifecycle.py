@@ -542,11 +542,11 @@ def _accepted(root: Path) -> list[tuple[str, str]]:
 
 
 _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
-# The accepted-lessons block is one heading line plus its "- id: text" lines.
-# A later publish replaces this block and leaves the launch sentences alone.
+# The lessons block is delimited, so a lesson whose text spans lines is replaced
+# as a whole. The markers are written with the block; nothing older reads them.
 _LESSONS_BLOCK = re.compile(
-    r"^Accepted lessons:.*(?:\n- .*)*",
-    re.MULTILINE,
+    r"^lessons:\n.*?^/lessons$",
+    re.DOTALL | re.MULTILINE,
 )
 # A joined lead has done the setup, and the README carries the rest (F24).
 _JOINED_DROPPED = ("Setup", "Roster", "The viewer", "Teardown and upgrading")
@@ -606,10 +606,6 @@ def _instruction(
     predecessor: tuple[str, str] | None = None,
 ) -> str:
     board = (fleet_dir(root) / "board").resolve()
-    lessons = _accepted(root)
-    learned = "none yet"
-    if lessons:
-        learned = "\n".join(f"- {item}: {text}" for item, text in lessons)
     lead = template["name"] == "lead"
     skill_text = _builtin("skills", "lead.md" if lead else "worker.md").strip()
     if lead:
@@ -662,8 +658,7 @@ def _instruction(
         f"Persona:\n{_persona_line(template)}",
         skill_text,
         *([_joined_sections(_builtin("skills", "joined.md"))] if joined else []),
-        f"Accepted lessons: {learned}",
-        # Own item: a later publish replaces the lessons without this paragraph.
+        _lessons_block(root),
         "",
     ]
     if lead and branch:
@@ -779,10 +774,12 @@ def _instruction(
 
 def _lessons_block(root: Path) -> str:
     lessons = _accepted(root)
-    learned = "none yet"
     if lessons:
         learned = "\n".join(f"- {item}: {text}" for item, text in lessons)
-    return f"Accepted lessons: {learned}"
+        body = f"Accepted lessons:\n{learned}"
+    else:
+        body = "Accepted lessons: none yet"
+    return f"lessons:\n{body}\n/lessons"
 
 
 def _replace_lessons(path: Path, block: str) -> bool:
@@ -832,13 +829,12 @@ def publish_lessons(root: Path) -> None:
         lock = record_path(board, name).with_suffix(".lock")
         lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with exclusive_lock(lock):
-            if path.is_file() and _replace_lessons(path, _lessons_block(root)):
-                pass
-            else:
-                _write_instruction(
+            if not (path.is_file() and _replace_lessons(path, _lessons_block(root))):
+                _render_instruction(
                     root,
                     name,
                     template,
+                    path,
                     restarted=False,
                     first_launch=False,
                     joined=record.get("state") == "joined",
@@ -863,6 +859,43 @@ def _write_instruction(
     predecessor: tuple[str, str] | None = None,
 ) -> Path:
     path = (fleet_dir(root) / "run" / "instructions" / f"{seat}.md").resolve()
+    board = _board(root)
+    lock = record_path(board, seat).with_suffix(".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # The same lock publish_lessons holds. The accepted set is read again
+    # inside it, so a renew or a spawn cannot cover a lesson just published.
+    with exclusive_lock(lock):
+        return _render_instruction(
+            root,
+            seat,
+            template,
+            path,
+            restarted=restarted,
+            first_launch=first_launch,
+            task=task,
+            joined=joined,
+            handoff=handoff,
+            branch=branch,
+            system=system,
+            predecessor=predecessor,
+        )
+
+
+def _render_instruction(
+    root: Path,
+    seat: str,
+    template: dict,
+    path: Path,
+    *,
+    restarted: bool,
+    first_launch: bool = False,
+    task: Path | None = None,
+    joined: bool = False,
+    handoff: Path | None = None,
+    branch: str = "",
+    system: bool = False,
+    predecessor: tuple[str, str] | None = None,
+) -> Path:
     body = _instruction(
         root,
         seat,
