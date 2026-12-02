@@ -609,3 +609,52 @@ def test_name_only_targets_require_exact_name_resolution(
     )
     assert present.state is ProbeState.ALIVE
     assert present.observed is not None and present.observed.window_id == "@0"
+
+
+def test_a_tab_shaped_identity_line_is_rejected_and_a_pipe_line_parses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # tmux 3.7b turns a literal tab in -F output into '_' under LC_ALL=C,
+    # and keeps the tab under LC_ALL=C.UTF-8. A tab-separated line is not
+    # an identity. '|' survives both locales.
+    executable = tmp_path / "tmux"
+    script = """#!/usr/bin/env python3
+import os
+import sys
+
+args = sys.argv[1:]
+mode = os.environ["FAKE_TMUX_MODE"]
+if args[0] == "has-session":
+    sys.exit(1)
+if args[0] == "new-session":
+    fmt = args[args.index("-F") + 1]
+    assert "|" in fmt and "\\t" not in fmt
+    line = "$7|@3" if mode == "pipe" else "$7\\t@3"
+    print(line)
+    sys.exit(0)
+if args[0] == "kill-session":
+    sys.exit(0)
+print("unexpected", args, file=sys.stderr)
+sys.exit(1)
+"""
+    executable.write_text(script, encoding="utf-8")
+    executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
+    tmux = TmuxController(executable=str(executable))
+    launch = dict(
+        fleet_id="fleet-1",
+        seat_id="lead",
+        session_name="foil-demo",
+        window_name="lead",
+        working_directory=tmp_path,
+        runner_argv=["true"],
+    )
+
+    monkeypatch.setenv("FAKE_TMUX_MODE", "tab")
+    with pytest.raises(TmuxError, match="malformed identity data"):
+        tmux.launch(**launch)
+
+    monkeypatch.setenv("FAKE_TMUX_MODE", "pipe")
+    # The pipe line parses. Marker setup is not part of this fake, so the
+    # launch stops at the next tmux call rather than at the identity split.
+    with pytest.raises(TmuxError, match="session marker update failed"):
+        tmux.launch(**launch)

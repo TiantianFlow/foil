@@ -20,10 +20,15 @@ class TmuxTarget:
     window_id: str | None
 
 _PROBE_FORMAT = (
-    "#{session_id}\t#{window_id}\t"
-    "#{@foil-fleet-id}\t#{@foil-seat-id}\t#{pane_dead}"
+    "#{session_id}|#{window_id}|"
+    "#{@foil-fleet-id}|#{@foil-seat-id}|#{pane_dead}"
 )
-_IDENTITY_FORMAT = "#{session_id}\t#{window_id}\t#{window_name}"
+_IDENTITY_FORMAT = "#{session_id}|#{window_id}|#{window_name}"
+
+# tmux 3.7b replaces a literal tab in -F/-p format output with '_'
+# under LC_ALL=C, and keeps the tab under LC_ALL=C.UTF-8. A rewritten
+# tab made Foil reject new seats ("malformed identity data"). '|'
+# survives both locales.
 
 
 _budget = threading.local()
@@ -125,7 +130,7 @@ class TmuxController:
         )
         if result.returncode != 0:
             return None
-        parts = result.stdout.strip().split("\t")
+        parts = result.stdout.strip().split("|")
         if len(parts) != 3:
             return None
         session_id, window_id, window_name = parts
@@ -169,7 +174,7 @@ class TmuxController:
                     "-d",
                     "-P",
                     "-F",
-                    "#{session_id}\t#{window_id}",
+                    "#{session_id}|#{window_id}",
                     "-t",
                     session_name,
                     "-n",
@@ -188,7 +193,7 @@ class TmuxController:
                     "-d",
                     "-P",
                     "-F",
-                    "#{session_id}\t#{window_id}",
+                    "#{session_id}|#{window_id}",
                     "-s",
                     session_name,
                     "-n",
@@ -201,7 +206,7 @@ class TmuxController:
                 "session launch",
             )
             created_session = True
-        parts = created.strip().split("\t")
+        parts = created.strip().split("|")
         if len(parts) != 2 or not parts[1].startswith("@"):
             if created_session:
                 self._run(["kill-session", "-t", session_name])
@@ -224,7 +229,7 @@ class TmuxController:
                 ["display-message", "-p", "-t", window_id, _PROBE_FORMAT],
                 "identity capture",
             ).strip()
-            observed = output.split("\t")
+            observed = output.split("|")
             if len(observed) != 5:
                 raise TmuxError("tmux returned malformed identity data")
             observed_session, observed_window, observed_fleet, observed_seat = observed[:4]
@@ -257,7 +262,7 @@ class TmuxController:
         )
         if result.returncode != 0:
             return ProbeResult(ProbeState.DEAD, False)
-        parts = result.stdout.strip().split("\t")
+        parts = result.stdout.strip().split("|")
         if not any(parts):
             return ProbeResult(ProbeState.DEAD, False)
         if len(parts) != 5:

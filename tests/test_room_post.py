@@ -110,7 +110,7 @@ def _install_tmux(
                     "other",
                 )
             pane_dead = "1" if window in dead_panes else "0"
-            stdout = f"$0\t{window}\t{registry['fleet_id']}\t{seat}\t{pane_dead}\n"
+            stdout = f"$0|{window}|{registry['fleet_id']}|{seat}|{pane_dead}\n"
             return subprocess.CompletedProcess(argv, 0, stdout, "")
         if argv[:2] == ["send-keys", "-l"]:
             window = argv[argv.index("-t") + 1]
