@@ -8,6 +8,9 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -42,6 +45,28 @@ _UPGRADE = (
     f"then foil init. When that foil is no longer on PATH, {_OLD_FOIL}"
 )
 _RESOLVED_HOME: dict[str, Path] = {}
+# Successes for the checkout paths asked during one Home read. A failure is
+# not stored. Outside that read every call asks git again.
+_common_memo: threading.local = threading.local()
+
+
+@contextmanager
+def home_read() -> Iterator[None]:
+    """Remember successful common dirs for this thread until the read ends.
+
+    Nested use keeps the outer memo. A path that is not a repository, or
+    whose repository later moves, is asked again on the next read.
+    """
+
+    outer = getattr(_common_memo, "dirs", None)
+    if outer is not None:
+        yield
+        return
+    _common_memo.dirs = {}
+    try:
+        yield
+    finally:
+        _common_memo.dirs = None
 
 
 def require_host_tools() -> None:
@@ -61,10 +86,16 @@ def common_dir(start: Path | None = None) -> Path:
 
 
 def _common_dir(cwd: Path) -> Path:
-    raw = _git_line(cwd, "--git-common-dir")
+    key = Path(cwd)
+    memo = getattr(_common_memo, "dirs", None)
+    if memo is not None and key in memo:
+        return memo[key]
+    raw = _git_line(key, "--git-common-dir")
     path = Path(raw)
     if not path.is_absolute():
-        path = (cwd / path).resolve()
+        path = (key / path).resolve()
+    if memo is not None:
+        memo[key] = path
     return path
 
 

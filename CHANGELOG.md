@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Fixed
+
+- Bridge Home reads each checkout's git common directory once during one `GET /v1/home`, keeps that directory for the rest of the read, and does not keep a failed lookup. A seat is alive only when a probe of its exact window says so. A tmux failure during that read still returns the home, with that seat dead. On one 32-project, 38-fleet shape a fresh process took about 42 seconds before and 11.2 to 12.8 seconds after, one sample. One grouping took 9.888 seconds, including 227 exact probes (about 2.73 seconds), 35 common-dir calls, and 63 other git calls. While the request is in flight, each section says `Loading.` A response that is not the home, including a nested entry a section cannot show, says `The result could not be loaded.` and offers `Try again`. Nothing is drawn until every entry checks. A link path, when present, is a string. A fleet rank is null or a number. A card confirm is a boolean when present, a card route is a string when present, and log truncated is a boolean when present. An older response does not replace a newer one. A successful retry clears `This machine refused the page.` A background refresh leaves a typed answer in place. An HTTP refusal stays `This machine refused the page.`
+
 ## [0.7.2] - 2026-12-01
 
 `foil --version` prints 0.7.2.

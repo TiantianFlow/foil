@@ -316,6 +316,24 @@ def test_the_pane_tail_is_display_only(
     assert snapshot()["working"]["tail"] == ""
 
 
+def test_a_tmux_failure_still_returns_the_home(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A seat probe that cannot run tmux does not drop the response."""
+
+    from foil.tmux import TmuxError
+
+    with _short_repo(monkeypatch):
+        def _raise(*_args, **_kwargs):
+            raise TmuxError("tmux command could not be executed")
+
+        monkeypatch.setattr("foil.lifecycle.TmuxController.matches_window", _raise)
+        view = snapshot()
+        assert view["working"]["running"] is False
+        assert isinstance(view["fleets"], list)
+        assert isinstance(view["messages"], list)
+
+
 def test_the_home_shows_the_plan_and_remove_drops_a_watch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -20,7 +20,7 @@ from foil.journal import render as render_event
 from foil.lifecycle import seat_rows
 from foil.mail_ops import undelivered
 from foil.merge import overlaps, recorded_refusal
-from foil.project import foil_root, project_record, store_root
+from foil.project import foil_root, home_read, project_record, store_root
 from foil.store import SAFE_ID, fleet_dir, fleet_ids, load_registry
 
 JOURNAL_TAIL = 5
@@ -504,6 +504,13 @@ def fleet_groups() -> list[dict[str, Any]]:
     after a fleet that has one. A symlinked ``board`` or ``run`` has no item.
     """
 
+    # One Home read remembers each checkout's common dir. The next read
+    # asks again, including after a checkout stops being a repository.
+    with home_read():
+        return _fleet_group_rows()
+
+
+def _fleet_group_rows() -> list[dict[str, Any]]:
     groups = []
     for key, root in projects():
         blocked = []

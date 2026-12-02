@@ -1,6 +1,55 @@
 const token = new URLSearchParams(location.search).get("token") || "";
 const acted = new Set();
 const refused = new Map();
+const HOME_SECTIONS = ["#questions", "#fleets", "#plan", "#watches", "#modes"];
+
+function drafting() {
+  const box = document.querySelector("#questions");
+  for (const field of box.querySelectorAll("textarea")) {
+    if (field.value || document.activeElement === field) return true;
+  }
+  return false;
+}
+
+function markLoading() {
+  const keep = drafting();
+  for (const id of HOME_SECTIONS) {
+    if (keep && id === "#questions") continue;
+    const box = document.querySelector(id);
+    box.replaceChildren();
+    line(box, "Loading.", "quiet");
+  }
+  const list = document.querySelector("#thread");
+  list.replaceChildren();
+  const item = document.createElement("li");
+  item.textContent = "Loading.";
+  list.append(item);
+}
+
+function markFailed() {
+  const keep = drafting();
+  for (const id of HOME_SECTIONS) {
+    if (keep && id === "#questions") continue;
+    const box = document.querySelector(id);
+    box.replaceChildren();
+    line(box, "The result could not be loaded.", "quiet");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Try again";
+    button.addEventListener("click", () => load());
+    box.append(button);
+  }
+  const list = document.querySelector("#thread");
+  list.replaceChildren();
+  const item = document.createElement("li");
+  item.textContent = "The result could not be loaded.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Try again";
+  button.addEventListener("click", () => load());
+  item.append(button);
+  list.append(item);
+}
 
 function headers(extra) {
   const result = { Authorization: "Bearer " + token };
@@ -122,7 +171,7 @@ function showFleets(groups) {
       item.append(anchor);
       const detail = document.createElement("span");
       detail.textContent =
-        row.rank === null || row.rank === undefined
+        row.rank === null
           ? " No inbox item."
           : " rank " + row.rank + " " + row.kind + ": " + row.title;
       item.append(detail);
@@ -225,22 +274,152 @@ async function readError(response) {
   }
 }
 
+const LEDE =
+  "The conversation with the master on this machine. It is the mail, so it stays when the master renews.";
+let loadSeq = 0;
+
+function isObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function strings(row, keys) {
+  return keys.every((key) => typeof row[key] === "string");
+}
+
+function optionalString(row, key) {
+  return row[key] === undefined || typeof row[key] === "string";
+}
+
+function stringList(rows) {
+  return Array.isArray(rows) && rows.every((item) => typeof item === "string");
+}
+
+function linkEntry(item) {
+  if (!isObject(item) || typeof item.target !== "string") return false;
+  return item.path === undefined || typeof item.path === "string";
+}
+
+function links(rows) {
+  if (rows === undefined) return true;
+  if (!Array.isArray(rows)) return false;
+  return rows.every(linkEntry);
+}
+
+function cardField(field) {
+  return isObject(field) && strings(field, ["key", "value"]);
+}
+
+function cardEntry(card) {
+  if (!isObject(card) || typeof card.label !== "string" || !Array.isArray(card.fields)) {
+    return false;
+  }
+  if (!card.fields.every(cardField)) return false;
+  if (card.confirm !== undefined && typeof card.confirm !== "boolean") return false;
+  if (card.route !== undefined && typeof card.route !== "string") return false;
+  return true;
+}
+
+function messageEntry(row) {
+  if (!isObject(row) || !strings(row, ["id", "from", "time"])) return false;
+  if (!optionalString(row, "body") || !optionalString(row, "queued")) return false;
+  if (!links(row.links)) return false;
+  if (row.card !== undefined && row.card !== null && !cardEntry(row.card)) return false;
+  return true;
+}
+
+function questionEntry(row) {
+  if (!isObject(row) || !strings(row, ["project", "id"])) return false;
+  if (!optionalString(row, "fleet") || !optionalString(row, "ask")) return false;
+  if (!optionalString(row, "why") || !optionalString(row, "recommended")) return false;
+  if (!optionalString(row, "state") || !optionalString(row, "answer")) return false;
+  if (!links(row.links)) return false;
+  if (row.options !== undefined && !stringList(row.options)) return false;
+  return true;
+}
+
+function fleetRow(row) {
+  if (!isObject(row) || !strings(row, ["fleet", "target"])) return false;
+  if (!optionalString(row, "kind") || !optionalString(row, "title")) return false;
+  return row.rank === null || typeof row.rank === "number";
+}
+
+function fleetGroup(group) {
+  if (!isObject(group) || typeof group.project !== "string" || !Array.isArray(group.fleets)) {
+    return false;
+  }
+  return group.fleets.every(fleetRow);
+}
+
+function planFleet(fleet) {
+  if (!isObject(fleet) || !strings(fleet, ["project", "fleet"])) return false;
+  return stringList(fleet.did) && stringList(fleet.next);
+}
+
+function planLog(log) {
+  if (!isObject(log) || !Array.isArray(log.fleets) || !log.fleets.every(planFleet)) return false;
+  return log.truncated === undefined || typeof log.truncated === "boolean";
+}
+
+function watchEntry(row) {
+  return isObject(row) && strings(row, ["id", "check", "on"]);
+}
+
+function modeEntry(row) {
+  return isObject(row) && strings(row, ["kind", "mode"]);
+}
+
+function workingView(working) {
+  if (!isObject(working) || typeof working.running !== "boolean") return false;
+  return working.tail === undefined || typeof working.tail === "string";
+}
+
+function homeShape(body) {
+  if (!isObject(body) || !workingView(body.working)) return false;
+  if (!Array.isArray(body.messages) || !body.messages.every(messageEntry)) return false;
+  if (!Array.isArray(body.questions) || !body.questions.every(questionEntry)) return false;
+  if (!Array.isArray(body.fleets) || !body.fleets.every(fleetGroup)) return false;
+  if (!planLog(body.log)) return false;
+  if (!Array.isArray(body.watches) || !body.watches.every(watchEntry)) return false;
+  if (!Array.isArray(body.modes) || !body.modes.every(modeEntry)) return false;
+  return true;
+}
+
 async function load() {
-  const response = await fetch("/v1/home", { headers: headers() });
-  if (!response.ok) {
-    document.querySelector("#lede").textContent = "This machine refused the page.";
+  const seq = ++loadSeq;
+  const keep = drafting();
+  markLoading();
+  let response;
+  try {
+    response = await fetch("/v1/home", { headers: headers() });
+  } catch {
+    if (seq !== loadSeq) return;
+    markFailed();
     return;
   }
-  const body = await response.json();
+  if (seq !== loadSeq) return;
+  if (!response.ok) {
+    document.querySelector("#lede").textContent = "This machine refused the page.";
+    markFailed();
+    return;
+  }
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (seq !== loadSeq) return;
+  if (!homeShape(body)) {
+    markFailed();
+    return;
+  }
+  document.querySelector("#lede").textContent = LEDE;
   showWorking(body.working);
-  showFleets(body.fleets || []);
-  showPlan(body.log || { fleets: [] });
-  showWatches(body.watches || []);
-  showModes(body.modes || []);
-  const questions = document.querySelector("#questions");
-  const field = document.activeElement;
-  const typing = field && field.tagName === "TEXTAREA" && questions.contains(field);
-  if (!typing) showQuestions(body.questions);
+  showFleets(body.fleets);
+  showPlan(body.log);
+  showWatches(body.watches);
+  showModes(body.modes);
+  if (!keep && !drafting()) showQuestions(body.questions);
   showMessages(body.messages);
   openCard();
   if (body.working.running) schedule();
@@ -443,6 +622,7 @@ async function openCard() {
   opened = card;
 }
 
+window.loadHome = load;
 load();
 loadNotify();
 
