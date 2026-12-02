@@ -24,6 +24,10 @@ Install that browser once:
 uv run --frozen --extra dev playwright install --only-shell chromium
 ```
 
+`FOIL_PLAYWRIGHT_CHANNEL` is a test-only override. Unset or empty, the
+fixtures launch with no channel and use that bundled shell, which is what CI
+does. Set it to `chrome` to launch an installed Chrome instead.
+
 ## Run the checks
 
 CI runs these. Run them before opening a pull request.

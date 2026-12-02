@@ -2,6 +2,8 @@
 
 It needs Chromium for Playwright:
 `uv run --frozen --extra dev playwright install --only-shell chromium`.
+`FOIL_PLAYWRIGHT_CHANNEL=chrome` uses an installed Chrome instead. Unset, the
+launch has no channel and CI keeps the bundled shell.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from foil.bridge_cmd import read_desk_token
 from foil.delivery import fleet_paused, pending_pointers
 from foil.lifecycle import TmuxController
 from foil.store import fleet_dir, foil_root
+from tests.playwright_launch import chromium_launch_options
 from tests.test_answer import _lead_mail, _question
 from tests.test_bridge_evidence import _registry, _seat
 from tests.test_bridge_home import _goal_ahead, _key, _master_mail, _short_repo
@@ -31,7 +34,7 @@ from tests.test_bridge_settings import _harness, _list, _update
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
     with sync_playwright() as playwright:
-        launched = playwright.chromium.launch()
+        launched = playwright.chromium.launch(**chromium_launch_options())
         yield launched
         launched.close()
 
