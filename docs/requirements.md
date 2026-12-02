@@ -764,6 +764,36 @@ header on loopback is refused. Any other host is refused.
 
 Every request needs a token, including a read, the event stream,
 `/v1/terminal`, and `/mcp`. A missing or unknown token is 401 with an empty body.
+A direct navigation that has no token stays that empty 401, with the same
+headers: the server does not replace it with a page. A page that is already
+loaded and then receives 401 on a protected request shows that the machine
+refused it, tells the person to open the Bridge desk on the computer running
+Foil and ask for a new code, and offers Try again. That covers Home, the desk
+(including Revoke and the device list it reads next), Settings, a seat, a
+control and its confirmation, a quote, the evidence page, a notification
+read, a push subscription, and a card lookup. It does not say the token
+was revoked, it does not pair again, and it does not send the refused write
+a second time. Try again reloads the page and does not start the automatic
+push subscription again. Show a code stays disabled until the desk session read settles, not
+until the device list does, and a control stays disabled until its
+handler is bound, so a tap during that load is not lost. A failed
+session or device-list read, including a rejected fetch, an HTTP error
+other than 401, a 200 that is not JSON, and a 200 whose JSON is not
+the shape that read needs, shows the read recovery and Try again.
+A device row needs a nonempty string `id` and a string `created`.
+A device session needs a nonempty string `id`. A row that lacks
+either is not drawn, so it has no Revoke control. A
+session that says the phone is paired writes that on its own line, so
+it does not erase a device-list failure or its Try again. That retry
+reloads the page and does not send a write. A card lookup says the card is gone only for a
+404. A 403 or any other unexpected response says the machine refused the
+page and does not say the card is gone. The pairing page says the machine
+cannot be reached only when the POST itself is rejected. A 200 that is
+not a device token of the issued shape, `id.secret`, says the machine
+refused the page. That includes a missing token, a nonempty string of the
+wrong shape, and a body that is not JSON. The page does not store that
+value and it does not navigate. A token of that shape that the browser
+cannot store says the browser did not keep the pairing.
 The desk token is `<root>/bridge/desk`, mode 0600, one line. A device
 token is `id.secret`. `<root>/bridge/devices/<id>` holds the SHA-256 of
 the token and the time it was created, not the secret. Those directories
@@ -840,10 +870,26 @@ QR. `GET /pair?code=<code>` returns the pairing page and does not spend
 the code when the code is still inside its lifetime. The page's policy
 allows its own `fetch` of `/v1/pair` (`connect-src 'self'`). A request
 the browser blocks, or that fails to reach the machine, says: This
-machine can't be reached. Check Tailscale. A response that refuses the
-code says the code expired or was already used, and how to ask the desk
-for a new one. A missing code, an expired code, or a code already used
-returns that explanation on `GET /pair` and is not an empty page.
+machine can't be reached. Check Tailscale. The desk's Show a code does
+the same when the machine cannot be reached, and offers Try again as a
+reload. That message has no fleet data, no machine name, and no
+last-connected time. A response that refuses the code says: This code
+can't be used. It may have expired or already been used. On the computer
+running Foil, open the Bridge desk and choose Show a code. An unknown
+well-formed code and a spent code share that sentence. A code whose
+lifetime has passed says it expired and names the same next step. A
+missing code, or one that is not eight characters from that alphabet,
+says it is missing or not a code and names the same next step. A missing
+code, an expired code, an unknown code, or a code already used returns
+that explanation on `GET /pair` and is not an empty page. A host that is
+not allowed stays 403 with an empty body on `GET /pair` and `HEAD /pair`
+and does not say which of those the code is. `POST /v1/pair` stays 401
+for a second use, an expired code, and a wrong code, and that refusal is
+not the page sentence. The pairing page shows that code sentence only when
+the POST is 401. A 403 POST says the address is not allowed and does not
+guess at the code. A fetch that fails before a response says the machine
+cannot be reached. The POST still checks the code before the host, so this
+change does not move that gate.
 `POST /v1/pair` with
 `{"code":"<code>"}` and a matching `Origin` spends it and returns
 `{"token","id"}` once. A second use, an expired code, or a wrong code is

@@ -39,13 +39,17 @@ def _devices() -> Path:
 
 
 def code_state(code: str) -> str:
-    """``ok``, ``missing``, ``expired``, or ``used``."""
+    """``ok``, ``missing``, ``expired``, ``unknown``, or ``used``.
+
+    A well-formed code with no file was never minted, or was minted and then
+    spent: spending removes the file. A file that cannot be read is ``used``.
+    """
 
     if not CODE_RE.fullmatch(code or ""):
         return "missing"
     path = _codes() / code
     if path.is_symlink() or not path.is_file():
-        return "used"
+        return "unknown"
     try:
         expiry = int(path.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):

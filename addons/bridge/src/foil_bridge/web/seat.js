@@ -1,4 +1,5 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
 const chat = document.querySelector("#chat");
 const project = chat.dataset.project;
 const fleet = chat.dataset.fleet;
@@ -84,6 +85,11 @@ function showMessages(rows) {
 }
 
 async function readError(response) {
+  if (response.status === 401) {
+    const error = new Error("");
+    error.status = 401;
+    throw error;
+  }
   try {
     const body = await response.json();
     return body.error || "This machine refused the page.";
@@ -100,6 +106,10 @@ function query() {
 async function load() {
   const response = await fetch(query(), { headers: headers() });
   const note = document.querySelector("#chat-note");
+  if (response.status === 401) {
+    refused("#lede");
+    return;
+  }
   if (!response.ok) {
     note.textContent = "This machine refused the page.";
     return;
@@ -119,6 +129,11 @@ async function post(path, payload) {
     headers: headers({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
+  if (response.status === 401) {
+    const error = new Error("");
+    error.status = 401;
+    throw error;
+  }
   if (!response.ok) throw new Error(await readError(response));
   return response.json();
 }
@@ -128,6 +143,10 @@ async function reply(row, text, card) {
     await post("/v1/answer", { project, fleet, id: row.id, text });
     await load();
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     line(card, error.message, "quiet");
   }
 }
@@ -142,6 +161,10 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     field.value = "";
     await load();
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     note.textContent = error.message;
   }
 });

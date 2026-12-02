@@ -1,4 +1,5 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
 
 function headers() {
   return {
@@ -46,6 +47,10 @@ async function send(box, note) {
     body = await response.json();
   } catch {
     body = {};
+  }
+  if (response.status === 401) {
+    refused("#lede");
+    return;
   }
   if (!response.ok) {
     note.textContent = body.error || "Could not send.";

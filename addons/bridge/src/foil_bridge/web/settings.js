@@ -1,4 +1,5 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
 const pageProject = new URLSearchParams(location.search).get("project") || "";
 const pageFleet = new URLSearchParams(location.search).get("fleet") || "";
 
@@ -37,6 +38,11 @@ async function post(path, payload) {
     headers: headers({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
+  if (response.status === 401) {
+    const error = new Error("");
+    error.status = 401;
+    throw error;
+  }
   if (!response.ok) {
     const body = await readBody(response);
     const error = new Error(body.error || "This machine refused the page.");
@@ -148,6 +154,10 @@ async function applyOrder(row, list, bases, original, button, note) {
     await load();
   } catch (error) {
     button.disabled = false;
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     line(note, error.message, "quiet");
     if (error.diff) showDiff(note, error.diff);
   }
@@ -206,6 +216,10 @@ async function load() {
   if (pageFleet) query.set("fleet", pageFleet);
   const path = "/v1/settings" + (query.toString() ? "?" + query.toString() : "");
   const response = await fetch(path, { headers: headers() });
+  if (response.status === 401) {
+    refused("#lede");
+    return;
+  }
   if (!response.ok) {
     document.querySelector("#lede").textContent = "This machine refused the page.";
     return;

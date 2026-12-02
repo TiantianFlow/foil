@@ -1,6 +1,9 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const { refused, unreachable } = await import(
+  "./recover.js?token=" + encodeURIComponent(token)
+);
 const acted = new Set();
-const refused = new Map();
+const cardRefused = new Map();
 const HOME_SECTIONS = ["#questions", "#fleets", "#plan", "#watches", "#modes"];
 
 function drafting() {
@@ -147,7 +150,7 @@ function showCard(item, row) {
   button.disabled = acted.has(row.id);
   button.addEventListener("click", () => act(row, button, card));
   card.append(button);
-  const prior = refused.get(row.id);
+  const prior = cardRefused.get(row.id);
   if (prior) showRefusal(card, prior);
   item.append(card);
 }
@@ -243,6 +246,10 @@ async function switchMode(row, item) {
     });
     await load();
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     line(item, error.message, "quiet");
   }
 }
@@ -252,6 +259,10 @@ async function removeWatch(id, item) {
     await post("/v1/watch", { id });
     await load();
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     line(item, error.message, "quiet");
   }
 }
@@ -264,6 +275,11 @@ function showWorking(working) {
 }
 
 async function readError(response) {
+  if (response.status === 401) {
+    const error = new Error("");
+    error.status = 401;
+    return error;
+  }
   try {
     const body = await response.json();
     const error = new Error(body.error || "This machine refused the page.");
@@ -393,10 +409,16 @@ async function load() {
     response = await fetch("/v1/home", { headers: headers() });
   } catch {
     if (seq !== loadSeq) return;
+    unreachable("#lede");
     markFailed();
     return;
   }
   if (seq !== loadSeq) return;
+  if (response.status === 401) {
+    refused("#lede");
+    markFailed();
+    return;
+  }
   if (!response.ok) {
     document.querySelector("#lede").textContent = "This machine refused the page.";
     markFailed();
@@ -454,6 +476,10 @@ async function reply(row, text, card) {
     });
     await load();
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     line(card, error.message, "quiet");
   }
 }
@@ -475,13 +501,17 @@ async function act(row, button, node) {
   button.disabled = true;
   try {
     await post(path, payload);
-    refused.delete(row.id);
+    cardRefused.delete(row.id);
     acted.add(row.id);
     button.textContent = "Done.";
   } catch (error) {
     button.disabled = false;
     button.textContent = card.label;
-    refused.set(row.id, error);
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
+    cardRefused.set(row.id, error);
     showRefusal(node, error);
   }
 }
@@ -496,6 +526,10 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     field.value = "";
     await load();
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     note.textContent = error.message;
   }
 });
@@ -520,6 +554,10 @@ let pushKey = "";
 
 async function loadNotify() {
   const response = await fetch("/v1/push", { headers: headers() });
+  if (response.status === 401) {
+    refused("#lede");
+    return;
+  }
   if (!response.ok) return;
   const body = await response.json();
   pushKey = body.publicKey || "";
@@ -528,7 +566,14 @@ async function loadNotify() {
     box.addEventListener("change", () => saveKind(box));
   }
   const on = Object.values(body.kinds).some(Boolean);
-  if (!body.subscribed && on && "Notification" in window && Notification.permission === "granted") {
+  const again = new URLSearchParams(location.search).get("again") === "1";
+  if (
+    !again &&
+    !body.subscribed &&
+    on &&
+    "Notification" in window &&
+    Notification.permission === "granted"
+  ) {
     subscribe(body.publicKey);
   }
 }
@@ -539,6 +584,10 @@ async function saveKind(box) {
     await post("/v1/push/settings", { [box.dataset.kind]: box.checked });
     if (box.checked) await subscribe(pushKey);
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     note.textContent = error.message;
   }
 }
@@ -571,6 +620,10 @@ async function subscribe(publicKey) {
       auth: json.keys.auth,
     });
   } catch (error) {
+    if (error.status === 401) {
+      refused("#lede");
+      return;
+    }
     note.textContent = "This browser did not subscribe. The switch is saved.";
   }
 }
@@ -600,16 +653,35 @@ async function openCard() {
     headers: headers(),
   });
   if (seq !== openSeq) return;
-  let label = "";
-  if (response.ok) {
-    const body = await response.json();
+  if (response.status === 401) {
+    refused("#lede");
+    return;
+  }
+  if (response.status === 404) {
     if (seq !== openSeq) return;
+    box.replaceChildren();
+    line(box, "That card is gone.", "quiet");
+    opened = card;
+    return;
+  }
+  if (!response.ok) {
+    if (seq !== openSeq) return;
+    box.replaceChildren();
+    line(box, "This machine refused the page.", "quiet");
+    opened = card;
+    return;
+  }
+  let label = "";
+  try {
+    const body = await response.json();
     if (body && typeof body.label === "string") label = body.label;
+  } catch {
+    label = "";
   }
   if (seq !== openSeq) return;
   box.replaceChildren();
   if (!label) {
-    line(box, "That card is gone.", "quiet");
+    line(box, "This machine refused the page.", "quiet");
     opened = card;
     return;
   }
