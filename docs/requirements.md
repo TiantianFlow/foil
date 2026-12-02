@@ -1046,7 +1046,29 @@ or an empty text, is 400 with `{"error"}`. Empty text is
 `foil: message text is empty`.
 
 `GET /v1/home` returns the messages, the working view, and the question
-cards. While the master's turn is running, `working.running` is true and
+cards. While that request is in flight, each section says `Loading.`
+instead of an empty heading. A response that is not the home,
+including JSON `null`, a missing array, or a nested entry a section
+cannot show, says `The result could not be loaded.` and offers `Try again`.
+Nothing is drawn until every entry checks. A link's `path`, when present,
+is a string. A fleet `rank` is JSON `null` or a number. A card's `confirm`,
+when present, is a boolean, and its `route`, when present, is a string.
+`log.truncated`, when present, is a boolean. A value that is none of those
+is the same failure, and the page does not print `[object Object]`. An older response does not
+replace a newer one. A successful retry clears
+`This machine refused the page.` An HTTP refusal stays that sentence
+and is not the offline page. A background refresh leaves a question
+field that has text, or that is focused, in place and does not blur it.
+One home read remembers each checkout's git common directory for that
+read and does not remember a path that was not a repository. The same
+read keeps the directory it first resolved. The next read asks again.
+On one 32-project, 38-fleet shape a fresh process took about 42 seconds
+before this read and 11.2 to 12.8 seconds after. That is one sample.
+One grouping in it took 9.888 seconds, including 227 exact probes
+(about 2.73 seconds), 35 common-dir calls, and 63 other git calls.
+A seat is alive only when a probe of its exact window says so. A tmux
+failure during that read still returns the home; that seat is dead, and
+the other seats stay. While the master's turn is running, `working.running` is true and
 `working.tail` is the last 40 lines of the master's pane. A turn is
 running when `run/record.json` has `turn_started` set and the recorded
 process group still exists. A missing window, or a window that does not carry the master's markers, is an empty tail. A tail over 8 KiB is cut. The page

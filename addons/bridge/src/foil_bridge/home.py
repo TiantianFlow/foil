@@ -32,6 +32,7 @@ from foil.master import (
 )
 from foil.project import checkout_for_key, store_root
 from foil.store import MAX_BYTES, SAFE_ID
+from foil.tmux import TmuxError
 from foil_bridge import controls, settings
 from foil_bridge.transcript import mask
 
@@ -418,7 +419,11 @@ def shown_modes(root: Path) -> list[dict[str, str]]:
 
 def shown_fleets() -> list[dict[str, Any]]:
     groups = []
-    for group in fleet_groups():
+    try:
+        found = fleet_groups()
+    except TmuxError:
+        return []
+    for group in found:
         rows = []
         for row in group["fleets"]:
             rows.append(

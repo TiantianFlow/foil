@@ -91,6 +91,194 @@ def test_pair_once_and_revoke(
     assert errors == []
 
 
+def test_home_says_loading_and_try_again_without_calling_it_offline(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch):
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        try:
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(status=500, body="no"),
+            )
+            page.goto(f"{origin}/?token={token}")
+            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#fleets")).to_contain_text("Try again")
+            expect(page.locator("#lede")).to_have_text("This machine refused the page.")
+            expect(page.locator("body")).not_to_contain_text("Check Tailscale")
+            page.unroute("**/v1/home")
+            held = {"go": False}
+
+            def _hold(route) -> None:
+                while not held["go"]:
+                    page.wait_for_timeout(20)
+                route.continue_()
+
+            page.route("**/v1/home", _hold)
+            page.locator("#questions").get_by_role("button", name="Try again").click()
+            expect(page.locator("#fleets")).to_have_text("Loading.")
+            expect(page.locator("#thread")).to_have_text("Loading.")
+            held["go"] = True
+            expect(page.locator("#fleets")).not_to_have_text("Loading.")
+            expect(page.locator("#lede")).not_to_have_text("This machine refused the page.")
+            page.unroute("**/v1/home")
+            order = {"n": 0}
+
+            def _stale(route) -> None:
+                order["n"] += 1
+                which = order["n"]
+                if which == 1:
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body='{"fleets":[],"messages":[],"questions":[],'
+                        '"watches":[],"modes":[],"log":{"fleets":[]},'
+                        '"working":{"running":false,"tail":""}}',
+                    )
+                    return
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body='{"fleets":[{"project":"kept","fleets":[{"fleet":"newer",'
+                    '"rank":null,"kind":"","title":"","target":"projects/kept/fleets/newer"}]}],'
+                    '"messages":[],"questions":[],"watches":[],"modes":[],'
+                    '"log":{"fleets":[]},"working":{"running":false,"tail":""}}',
+                )
+
+            page.route("**/v1/home", _stale)
+            page.evaluate(
+                """async () => {
+                  const older = window.loadHome();
+                  const newer = window.loadHome();
+                  await newer;
+                  await older;
+                }"""
+            )
+            expect(page.locator("#fleets")).to_contain_text("newer")
+            expect(page.locator("#fleets")).not_to_contain_text("No fleet.")
+            page.unroute("**/v1/home")
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(
+                    status=200, content_type="application/json", body="null"
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#fleets")).to_contain_text("Try again")
+            expect(page.locator("#questions")).not_to_contain_text("None.")
+            expect(page.locator("#fleets")).not_to_contain_text("Loading.")
+            page.unroute("**/v1/home")
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body='{"fleets":[],"messages":[],"questions":[],'
+                    '"watches":[null],"modes":[],"log":{"fleets":[]},'
+                    '"working":{"running":false,"tail":""}}',
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#watches")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#watches")).to_contain_text("Try again")
+            expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#fleets")).not_to_have_text("No fleet.")
+            page.unroute("**/v1/home")
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body='{"fleets":[],"messages":[{"id":"m","from":"lead","time":"t",'
+                    '"card":{"label":"Act","fields":[null]}}],'
+                    '"questions":[{"project":"p","id":"q","links":[null]}],'
+                    '"watches":[],"modes":[],"log":{"fleets":[]},'
+                    '"working":{"running":false,"tail":""}}',
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            assert errors == []
+            for section in ("#fleets", "#plan", "#watches", "#modes", "#thread"):
+                expect(page.locator(section)).to_contain_text("The result could not be loaded.")
+                expect(page.locator(section)).to_contain_text("Try again")
+            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
+            page.unroute("**/v1/home")
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body='{"fleets":[],"messages":[],"questions":[{"project":"p","id":"q",'
+                    '"links":[{"target":"t","path":{}}]}],'
+                    '"watches":[],"modes":[],"log":{"fleets":[]},'
+                    '"working":{"running":false,"tail":""}}',
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            assert errors == []
+            for section in ("#questions", "#fleets", "#plan", "#watches", "#modes", "#thread"):
+                expect(page.locator(section)).to_contain_text("The result could not be loaded.")
+                expect(page.locator(section)).to_contain_text("Try again")
+            expect(page.locator("body")).not_to_contain_text("[object Object]")
+            page.unroute("**/v1/home")
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body='{"fleets":[{"project":"kept","fleets":[{"fleet":"main",'
+                    '"rank":{},"kind":"task","title":"one","target":"projects/kept/fleets/main"}]}],'
+                    '"messages":[],"questions":[],"watches":[],"modes":[],'
+                    '"log":{"fleets":[]},"working":{"running":false,"tail":""}}',
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            assert errors == []
+            for section in ("#questions", "#fleets", "#plan", "#watches", "#modes", "#thread"):
+                expect(page.locator(section)).to_contain_text("The result could not be loaded.")
+                expect(page.locator(section)).to_contain_text("Try again")
+            expect(page.locator("body")).not_to_contain_text("[object Object]")
+            page.unroute("**/v1/home")
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body='{"fleets":[],"messages":[],"questions":[{"project":"p","fleet":"main",'
+                    '"id":"q1","ask":"Which?","state":"open","options":[],"links":[]}],'
+                    '"watches":[],"modes":[],"log":{"fleets":[]},'
+                    '"working":{"running":false,"tail":""}}',
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            field = page.locator("#questions textarea")
+            expect(field).to_be_visible()
+            field.fill("keep this draft")
+            field.focus()
+            page.evaluate("() => window.loadHome()")
+            expect(field).to_have_value("keep this draft")
+            expect(field).to_be_focused()
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        assert errors == []
+
+
 def test_home_answers_on_a_tap_and_leaves_a_card_until_then(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:

@@ -28,7 +28,7 @@ _IDENTITY_FORMAT = "#{session_id}|#{window_id}|#{window_name}"
 # tmux 3.7b replaces a literal tab in -F/-p format output with '_'
 # under LC_ALL=C, and keeps the tab under LC_ALL=C.UTF-8. A rewritten
 # tab made Foil reject new seats ("malformed identity data"). '|'
-# survives both locales.
+# survives both locales. Every consumer of this format splits on '|'.
 
 
 _budget = threading.local()
@@ -254,6 +254,8 @@ class TmuxController:
         # Exact window identity only: a stored @N id, or a name resolved with
         # an exact name match. tmux falls a stale session:name target back
         # onto the session's current window, which must report DEAD instead.
+        # A pane list is not a source: a killed window, a new window, and a
+        # dead pane that sorts last in a live window all need this probe.
         exact = self._exact_window_id(target)
         if exact is None:
             return ProbeResult(ProbeState.DEAD, False)
@@ -268,6 +270,28 @@ class TmuxController:
         if len(parts) != 5:
             return ProbeResult(ProbeState.UNKNOWN, None)
         session_id, window_id, observed_fleet, observed_seat, pane_dead = parts
+        return self._from_parts(
+            fleet_id,
+            seat_id,
+            target,
+            session_id,
+            window_id,
+            observed_fleet,
+            observed_seat,
+            pane_dead,
+        )
+
+    def _from_parts(
+        self,
+        fleet_id: str,
+        seat_id: str,
+        target: TmuxTarget,
+        session_id: str,
+        window_id: str,
+        observed_fleet: str,
+        observed_seat: str,
+        pane_dead: str,
+    ) -> ProbeResult:
         observed = TmuxTarget(
             session_name=target.session_name,
             window_name=target.window_name,

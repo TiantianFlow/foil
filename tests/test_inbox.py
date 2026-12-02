@@ -403,6 +403,126 @@ def test_a_page_shows_a_mapping_ask(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert "Which reading?" in html
 
 
+def test_one_home_read_asks_git_once_per_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One grouping asks each checkout once. The next grouping asks again."""
+
+    import subprocess
+
+    repo = _repo(tmp_path, monkeypatch)
+    second = tmp_path / "other"
+    second.mkdir()
+    from tests.test_init import _init_git_repository
+
+    _init_git_repository(second)
+    monkeypatch.chdir(second)
+    assert main(["init"]) == 0
+    monkeypatch.chdir(repo)
+    calls = {"common": 0}
+    real = subprocess.run
+
+    def _run(argv, **kwargs):
+        args = list(argv)
+        if args[:1] == ["git"] and "--git-common-dir" in args:
+            calls["common"] += 1
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    fleet_groups()
+    once = calls["common"]
+    assert once == 2
+    fleet_groups()
+    assert calls["common"] == once * 2
+
+
+def test_a_checkout_that_becomes_a_repository_is_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed lookup is not kept, so init after a miss is a repository."""
+
+    from foil.errors import FoilError
+    from foil.project import _common_dir, foil_root
+
+    bare = tmp_path / "later"
+    bare.mkdir()
+    with pytest.raises(FoilError, match="not a git repository"):
+        _common_dir(bare)
+    assert foil_root(bare) == bare / ".foil"
+    from tests.test_init import _init_git_repository
+
+    _init_git_repository(bare)
+    assert _common_dir(bare) == (bare / ".git").resolve()
+    assert foil_root(bare) != bare / ".foil"
+
+
+def test_replacing_a_repository_stops_the_old_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The checkout directory stays. Removing its repository drops the project."""
+
+    import shutil
+
+    from foil.inbox import projects
+
+    repo = _repo(tmp_path, monkeypatch)
+    first = foil_root(repo)
+    assert first.name in {key for key, _path in projects()}
+    shutil.rmtree(repo / ".git")
+    assert repo.is_dir()
+    assert first.name not in {key for key, _path in projects()}
+    import subprocess
+
+    from tests.test_init import _identity_environ
+
+    separate = tmp_path / "replaced.git"
+    subprocess.run(
+        ["git", "init", "--quiet", f"--separate-git-dir={separate}", str(repo)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_identity_environ(),
+    )
+    second = foil_root(repo)
+    assert second != first
+    assert first.name not in {key for key, _path in projects()}
+    monkeypatch.chdir(repo)
+    assert main(["init"]) == 0
+    assert foil_root(repo) == second
+    assert (second / "project.json").is_file()
+
+
+def test_one_home_read_keeps_the_common_dir_it_first_resolved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Inside one read the memo is the snapshot. The next read asks again."""
+
+    import subprocess
+
+    from foil.project import _common_dir, home_read
+
+    repo = _repo(tmp_path, monkeypatch)
+    first = _common_dir(repo)
+    real = subprocess.run
+    seen = {"common": 0}
+
+    def _run(argv, **kwargs):
+        args = list(argv)
+        if args[:1] == ["git"] and "--git-common-dir" in args:
+            seen["common"] += 1
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    with home_read():
+        assert _common_dir(repo) == first
+        again = seen["common"]
+        assert _common_dir(repo) == first
+        assert seen["common"] == again
+    after = seen["common"]
+    assert _common_dir(repo) == first
+    assert seen["common"] == after + 1
+
+
 def test_fleets_group_by_repo_and_sort_by_top_rank(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
