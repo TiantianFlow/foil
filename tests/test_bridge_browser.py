@@ -20,7 +20,7 @@ from foil import api
 from foil.bridge_cmd import read_desk_token
 from foil.delivery import fleet_paused, pending_pointers
 from foil.lifecycle import TmuxController
-from foil.store import fleet_dir
+from foil.store import fleet_dir, foil_root
 from tests.test_answer import _lead_mail, _question
 from tests.test_bridge_evidence import _registry, _seat
 from tests.test_bridge_home import _goal_ahead, _key, _master_mail, _short_repo
@@ -1196,6 +1196,233 @@ def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 1
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
+_UNREACHABLE = "This machine can't be reached. Check Tailscale."
+_REFUSAL = "This machine refused the page."
+
+
+def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A network failure is offline. An HTTP refusal is not, and it is not saved."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch) as repo:
+        _question(repo)
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(f"{origin}/?token={token}")
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+
+            def _drop_refresh(route: object) -> None:
+                if route.request.resource_type == "eventsource":  # type: ignore[attr-defined]
+                    route.abort("failed")  # type: ignore[attr-defined]
+                    return
+                route.continue_()  # type: ignore[attr-defined]
+
+            page.route("**/v1/events**", _drop_refresh)
+            page.route("**/v1/home", lambda route: route.abort("failed"))
+            mail = foil_root(repo) / "fleets" / "main" / "board" / "mail" / "lead"
+            mail.mkdir(parents=True, exist_ok=True)
+            (mail / "20261202T030000Z-lead-aaaaaaaa.md").write_text(
+                "---\ncontract: mail/v1\nfrom: lead\nto: implementer\n"
+                "time: 2026-12-02T03:00:00Z\n---\n\nnote\n",
+                encoding="utf-8",
+            )
+            expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
+            expect(page.get_by_role("button", name="Try again")).to_be_visible()
+            expect(page.locator("#questions [data-stale]")).to_contain_text("Stale")
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.unroute("**/v1/home")
+            page.reload()
+            expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
+            expect(page.locator("#questions [data-stale]")).to_have_count(0)
+            page.route("**/v1/home", lambda route: route.abort("failed"))
+            page.route(
+                "**/v1/home",
+                lambda route: route.fulfill(status=500, body=b""),
+            )
+            page.reload()
+            expect(page.locator("#lede")).to_have_text(_REFUSAL)
+            expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
+            expect(page.locator("#questions [data-stale]")).to_have_count(0)
+            page.unroute("**/v1/home")
+            page.unroute("**/v1/events**")
+            page.reload()
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            box = page.locator("#notify input[data-kind=question]")
+            expect(box).not_to_be_checked()
+            page.route(
+                "**/v1/push/settings",
+                lambda route: route.abort("failed")
+                if route.request.method == "POST"
+                else route.continue_(),
+            )
+            box.check()
+            expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
+            expect(
+                page.locator("#notify-note").get_by_role("button", name="Try again")
+            ).to_be_visible()
+            expect(box).not_to_be_checked()
+            posts = {"n": 0}
+
+            def _count_posts(route: object) -> None:
+                if route.request.method == "POST":  # type: ignore[attr-defined]
+                    posts["n"] += 1
+                route.continue_()  # type: ignore[attr-defined]
+
+            page.route("**/*", _count_posts)
+            page.locator("#notify-note").get_by_role("button", name="Try again").click()
+            expect(page).to_have_url(re.compile(r"again=1"))
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.wait_for_timeout(300)
+            assert posts["n"] == 0
+            page.unroute("**/*")
+            page.unroute("**/v1/push/settings")
+            box = page.locator("#notify input[data-kind=question]")
+            settings = {"n": 0}
+
+            def _settings(route: object) -> None:
+                if route.request.method != "POST":  # type: ignore[attr-defined]
+                    route.continue_()  # type: ignore[attr-defined]
+                    return
+                settings["n"] += 1
+                if settings["n"] == 1:
+                    route.fulfill(status=200, body=b"{}")  # type: ignore[attr-defined]
+                    return
+                route.abort("failed")  # type: ignore[attr-defined]
+
+            page.route("**/v1/push/settings", _settings)
+            box.check()
+            expect(box).to_be_checked()
+            box.uncheck()
+            expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
+            expect(box).to_be_checked()
+            page.unroute("**/v1/push/settings")
+            page.route(
+                "**/v1/answer",
+                lambda route: route.fulfill(status=500, body=b'{"error":"no"}'),
+            )
+            before = len(_lead_mail(repo))
+            page.get_by_role("button", name="keep", exact=True).click()
+            expect(page.get_by_text("no", exact=True)).to_be_visible()
+            expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
+            assert len(_lead_mail(repo)) == before
+            page.unroute("**/v1/answer")
+            page.goto(f"{origin}/?token={token}&card=missing-card")
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.route("**/v1/push/card**", lambda route: route.abort("failed"))
+            page.reload()
+            expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
+            expect(page.get_by_role("button", name="Try again")).to_be_visible()
+            page.unroute("**/v1/push/card**")
+            page.evaluate(
+                """() => {
+                  const registration = {
+                    pushManager: {
+                      getSubscription: () => Promise.resolve(null),
+                      subscribe: () => Promise.resolve({
+                        toJSON: () => ({
+                          endpoint: "https://push.example/one",
+                          keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) },
+                        }),
+                      }),
+                    },
+                  };
+                  navigator.serviceWorker.register = () => Promise.resolve(registration);
+                  Object.defineProperty(navigator.serviceWorker, "ready", {
+                    configurable: true,
+                    get: () => Promise.resolve(registration),
+                  });
+                }"""
+            )
+            page.route(
+                "**/v1/push",
+                lambda route: route.abort("failed")
+                if route.request.method == "POST"
+                else route.continue_(),
+            )
+            page.route(
+                "**/v1/push/settings",
+                lambda route: route.fulfill(status=200, body=b"{}")
+                if route.request.method == "POST"
+                else route.continue_(),
+            )
+            page.locator("#notify input[data-kind=seat]").check()
+            expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
+            expect(page.locator("#notify-note")).not_to_contain_text("did not subscribe")
+            page.goto(f"{origin}/desk?token={token}")
+            page.route("**/v1/session", lambda route: route.abort("failed"))
+            page.reload()
+            expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
+            expect(page.get_by_role("button", name="Try again")).to_be_visible()
+            page.unroute("**/v1/session")
+            page.route(
+                "**/v1/devices",
+                lambda route: route.fulfill(status=500, body=b""),
+            )
+            page.reload()
+            expect(page.locator("#lede")).to_contain_text(_REFUSAL)
+            expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
+            expect(page.get_by_role("button", name="Try again")).to_be_visible()
+            page.unroute("**/v1/devices")
+            page.goto(f"{origin}/?token={token}")
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.evaluate(
+                """() => {
+                  const lede = document.querySelector("#lede");
+                  lede.textContent = "This machine can't be reached. Check Tailscale.";
+                  const again = document.createElement("button");
+                  again.type = "button";
+                  again.textContent = "Try again";
+                  lede.append(document.createElement("br"), again);
+                  delete lede.dataset.recover;
+                }"""
+            )
+            draft = page.locator("#questions textarea").first
+            draft.click()
+            draft.fill("still writing")
+            seen = page.evaluate(
+                """() => {
+                  window.__homes = window.__homes || 0;
+                  const read = window.fetch;
+                  window.fetch = function (url, options) {
+                    const pending = read.call(this, url, options);
+                    if (!String(url).includes("/v1/home")) return pending;
+                    return pending.finally(() => {
+                      window.__homes += 1;
+                    });
+                  };
+                  return window.__homes;
+                }"""
+            )
+            (mail / "20261202T030100Z-lead-bbbbbbbb.md").write_text(
+                "---\ncontract: mail/v1\nfrom: lead\nto: implementer\n"
+                "time: 2026-12-02T03:01:00Z\n---\n\nagain\n",
+                encoding="utf-8",
+            )
+            page.wait_for_function(
+                "(seen) => window.__homes > seen", arg=seen, timeout=5000
+            )
+            page.wait_for_timeout(300)
+            expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
+            expect(page.locator("#questions textarea").first).to_have_value("still writing")
+            expect(page.locator("#questions [data-stale]")).to_have_count(0)
         finally:
             context.close()
             server.stopped.set()

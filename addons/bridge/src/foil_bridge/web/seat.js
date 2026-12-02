@@ -1,5 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
+const { failed, refused, unreachable } = await import(
+  "./recover.js?token=" + encodeURIComponent(token)
+);
 const chat = document.querySelector("#chat");
 const project = chat.dataset.project;
 const fleet = chat.dataset.fleet;
@@ -104,7 +106,13 @@ function query() {
 }
 
 async function load() {
-  const response = await fetch(query(), { headers: headers() });
+  let response;
+  try {
+    response = await fetch(query(), { headers: headers() });
+  } catch {
+    unreachable("#chat-note");
+    return;
+  }
   const note = document.querySelector("#chat-note");
   if (response.status === 401) {
     refused("#lede");
@@ -124,11 +132,17 @@ async function load() {
 }
 
 async function post(path, payload) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    error.offline = true;
+    throw error;
+  }
   if (response.status === 401) {
     const error = new Error("");
     error.status = 401;
@@ -143,6 +157,10 @@ async function reply(row, text, card) {
     await post("/v1/answer", { project, fleet, id: row.id, text });
     await load();
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#chat-note");
+      return;
+    }
     if (error.status === 401) {
       refused("#lede");
       return;
@@ -161,6 +179,10 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     field.value = "";
     await load();
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#say-error");
+      return;
+    }
     if (error.status === 401) {
       refused("#lede");
       return;
