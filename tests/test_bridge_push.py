@@ -30,6 +30,7 @@ from foil.cli import main
 from foil.errors import FoilError
 from foil.project import foil_root
 from foil.tmux import TmuxController
+from tests.playwright_launch import chromium_launch_options
 from tests.test_answer import _lead_mail, _question
 from tests.test_bridge_home import _key, _master_mail, _short_repo
 from tests.test_bridge_http import _origin, _request, _serving
@@ -839,7 +840,7 @@ def test_the_service_worker_opens_the_card() -> None:
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
     with sync_playwright() as playwright:
-        launched = playwright.chromium.launch()
+        launched = playwright.chromium.launch(**chromium_launch_options())
         yield launched
         launched.close()
 
