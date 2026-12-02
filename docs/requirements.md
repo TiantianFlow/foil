@@ -794,6 +794,20 @@ refused the page. That includes a missing token, a nonempty string of the
 wrong shape, and a body that is not JSON. The page does not store that
 value and it does not navigate. A token of that shape that the browser
 cannot store says the browser did not keep the pairing.
+A fetch that fails before any response, on Home, the desk (including the
+session read, the device list, and the list read after Revoke), a seat,
+Settings, a control, a quote, a card lookup, or a push subscription, says
+the machine cannot be reached and offers the same Try again. An HTTP error
+response, including 401 and 500, is a refusal and is not called offline.
+On Home, content that was already visible stays and is marked stale. A
+later Home read that succeeds clears that unreachable line only when this
+read wrote it, and clears the stale mark on the content it replaced. A
+write or a card lookup that uses the same sentence stays. A section it
+left in place, because a person is still typing there, keeps its draft
+and is not marked stale when the read succeeded. Nothing records a
+last-connected time, and the page does not retry on its own. A checkbox
+rolls back to the last write the machine accepted, not to the value from
+when the page opened. Try again is a read. It sends no POST.
 The desk token is `<root>/bridge/desk`, mode 0600, one line. A device
 token is `id.secret`. `<root>/bridge/devices/<id>` holds the SHA-256 of
 the token and the time it was created, not the secret. Those directories

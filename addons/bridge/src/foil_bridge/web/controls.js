@@ -1,5 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
+const { failed, refused, unreachable } = await import(
+  "./recover.js?token=" + encodeURIComponent(token)
+);
 const root = document.querySelector("#controls");
 
 function headers() {
@@ -24,11 +26,17 @@ async function readError(response) {
 }
 
 async function send(payload) {
-  const response = await fetch("/v1/control", {
-    method: "POST",
-    headers: headers(),
-    body: JSON.stringify(payload),
-  });
+  let response;
+  try {
+    response = await fetch("/v1/control", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    error.offline = true;
+    throw error;
+  }
   if (response.status === 401) {
     const error = new Error("");
     error.status = 401;
@@ -71,12 +79,15 @@ async function run(button) {
         location.reload();
         return;
       } catch (again) {
-        if (again.status === 401) {
-          refused("#lede");
-          return;
-        }
-        note.textContent = again.message;
+        if (failed(again)) unreachable("#control-error");
+        else if (again.status === 401) refused("#lede");
+        else note.textContent = again.message;
+        button.disabled = false;
+        return;
       }
+    } else if (failed(error)) {
+      unreachable("#control-error");
+      return;
     } else if (error.status === 401) {
       refused("#lede");
       return;

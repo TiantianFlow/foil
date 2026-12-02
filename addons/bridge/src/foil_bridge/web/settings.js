@@ -1,5 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
+const { failed, refused, unreachable } = await import(
+  "./recover.js?token=" + encodeURIComponent(token)
+);
 const pageProject = new URLSearchParams(location.search).get("project") || "";
 const pageFleet = new URLSearchParams(location.search).get("fleet") || "";
 
@@ -33,11 +35,17 @@ async function readBody(response) {
 }
 
 async function post(path, payload) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    error.offline = true;
+    throw error;
+  }
   if (response.status === 401) {
     const error = new Error("");
     error.status = 401;
@@ -46,6 +54,7 @@ async function post(path, payload) {
   if (!response.ok) {
     const body = await readBody(response);
     const error = new Error(body.error || "This machine refused the page.");
+    error.status = response.status;
     error.diff = body.diff || null;
     throw error;
   }
@@ -154,6 +163,10 @@ async function applyOrder(row, list, bases, original, button, note) {
     await load();
   } catch (error) {
     button.disabled = false;
+    if (failed(error)) {
+      unreachable("#lede");
+      return;
+    }
     if (error.status === 401) {
       refused("#lede");
       return;
@@ -215,7 +228,13 @@ async function load() {
   if (pageProject) query.set("project", pageProject);
   if (pageFleet) query.set("fleet", pageFleet);
   const path = "/v1/settings" + (query.toString() ? "?" + query.toString() : "");
-  const response = await fetch(path, { headers: headers() });
+  let response;
+  try {
+    response = await fetch(path, { headers: headers() });
+  } catch {
+    unreachable("#lede");
+    return;
+  }
   if (response.status === 401) {
     refused("#lede");
     return;

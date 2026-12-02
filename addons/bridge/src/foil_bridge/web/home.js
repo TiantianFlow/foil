@@ -1,5 +1,5 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { refused, unreachable } = await import(
+const { failed, refused, stale, unreachable } = await import(
   "./recover.js?token=" + encodeURIComponent(token)
 );
 const acted = new Set();
@@ -39,7 +39,7 @@ function markFailed() {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "Try again";
-    button.addEventListener("click", () => load());
+    button.addEventListener("click", () => load(true));
     box.append(button);
   }
   const list = document.querySelector("#thread");
@@ -49,7 +49,7 @@ function markFailed() {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "Try again";
-  button.addEventListener("click", () => load());
+  button.addEventListener("click", () => load(true));
   item.append(button);
   list.append(item);
 }
@@ -239,13 +239,15 @@ function showModes(rows) {
 }
 
 async function switchMode(row, item) {
+  const next = row.mode === "act" ? "observe" : "act";
   try {
-    await post("/v1/mode", {
-      kind: row.kind,
-      mode: row.mode === "act" ? "observe" : "act",
-    });
+    await post("/v1/mode", { kind: row.kind, mode: next });
     await load();
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#lede");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -260,6 +262,10 @@ async function removeWatch(id, item) {
     await post("/v1/watch", { id });
     await load();
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#lede");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -276,19 +282,21 @@ function showWorking(working) {
   tail.textContent = working.tail || "The turn is running.";
 }
 
+function httpError(response, message) {
+  const error = new Error(message);
+  error.status = response.status;
+  return error;
+}
+
 async function readError(response) {
-  if (response.status === 401) {
-    const error = new Error("");
-    error.status = 401;
-    return error;
-  }
+  if (response.status === 401) return httpError(response, "");
   try {
     const body = await response.json();
-    const error = new Error(body.error || "This machine refused the page.");
+    const error = httpError(response, body.error || "This machine refused the page.");
     error.diff = body.diff || null;
     return error;
   } catch {
-    return new Error("This machine refused the page.");
+    return httpError(response, "This machine refused the page.");
   }
 }
 
@@ -407,18 +415,37 @@ function homeShape(body) {
   return true;
 }
 
-async function load() {
+function painted() {
+  return HOME_SECTIONS.some((id) => {
+    const box = document.querySelector(id);
+    return box.children.length > 0 && box.textContent !== "Loading.";
+  });
+}
+
+function markStale() {
+  stale([
+    document.querySelector("#questions"),
+    document.querySelector("#fleets"),
+    document.querySelector("#plan"),
+    document.querySelector("#watches"),
+    document.querySelector("#modes"),
+    document.querySelector("#thread"),
+  ]);
+}
+
+async function load(again) {
   const seq = ++loadSeq;
   const seen = recoveryEpoch;
   const keep = drafting();
-  markLoading();
+  if (again || !painted()) markLoading();
   let response;
   try {
     response = await fetch("/v1/home", { headers: headers() });
   } catch {
-    if (seq !== loadSeq) return;
+    if (seq !== loadSeq || seen !== recoveryEpoch) return;
     unreachable("#lede");
-    markFailed();
+    document.querySelector("#lede").dataset.recover = "home";
+    markStale();
     return;
   }
   if (seq !== loadSeq || seen !== recoveryEpoch) return;
@@ -444,7 +471,13 @@ async function load() {
     markFailed();
     return;
   }
-  document.querySelector("#lede").textContent = LEDE;
+  const lede = document.querySelector("#lede");
+  const recoverable = lede.dataset.recover === "home";
+  const refusedPage = lede.textContent === "This machine refused the page.";
+  if (recoverable || refusedPage || !painted()) {
+    lede.textContent = LEDE;
+    delete lede.dataset.recover;
+  }
   showWorking(body.working);
   showFleets(body.fleets);
   showPlan(body.log);
@@ -466,11 +499,17 @@ function schedule() {
 }
 
 async function post(path, payload) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    error.offline = true;
+    throw error;
+  }
   if (!response.ok) throw await readError(response);
   return response.json();
 }
@@ -485,6 +524,10 @@ async function reply(row, text, card) {
     });
     await load();
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#lede");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -517,6 +560,10 @@ async function act(row, button, node) {
   } catch (error) {
     button.disabled = false;
     button.textContent = card.label;
+    if (failed(error)) {
+      unreachable("#lede");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -537,6 +584,10 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     field.value = "";
     await load();
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#lede");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -565,7 +616,13 @@ function keyBytes(text) {
 let pushKey = "";
 
 async function loadNotify() {
-  const response = await fetch("/v1/push", { headers: headers() });
+  let response;
+  try {
+    response = await fetch("/v1/push", { headers: headers() });
+  } catch {
+    unreachable("#notify-note");
+    return;
+  }
   if (response.status === 401) {
     noteRecovery();
     refused("#lede");
@@ -576,6 +633,7 @@ async function loadNotify() {
   pushKey = body.publicKey || "";
   for (const box of document.querySelectorAll("#notify input")) {
     box.checked = Boolean(body.kinds[box.dataset.kind]);
+    box.dataset.saved = box.checked ? "on" : "off";
     box.addEventListener("change", () => saveKind(box));
   }
   const on = Object.values(body.kinds).some(Boolean);
@@ -591,12 +649,26 @@ async function loadNotify() {
   }
 }
 
-async function saveKind(box) {
+let kindQueue = Promise.resolve();
+
+function saveKind(box) {
+  const wanted = box.checked;
+  kindQueue = kindQueue.then(() => writeKind(box, wanted));
+}
+
+async function writeKind(box, wanted) {
   const note = document.querySelector("#notify-note");
+  box.checked = wanted;
   try {
-    await post("/v1/push/settings", { [box.dataset.kind]: box.checked });
-    if (box.checked) await subscribe(pushKey);
+    await post("/v1/push/settings", { [box.dataset.kind]: wanted });
+    box.dataset.saved = wanted ? "on" : "off";
+    if (wanted) await subscribe(pushKey);
   } catch (error) {
+    box.checked = box.dataset.saved === "on";
+    if (failed(error)) {
+      unreachable("#notify-note");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -634,6 +706,10 @@ async function subscribe(publicKey) {
       auth: json.keys.auth,
     });
   } catch (error) {
+    if (failed(error)) {
+      unreachable("#notify-note");
+      return;
+    }
     if (error.status === 401) {
       noteRecovery();
       refused("#lede");
@@ -664,9 +740,16 @@ async function openCard() {
     return;
   }
   const seq = ++openSeq;
-  const response = await fetch("/v1/push/card?id=" + encodeURIComponent(card), {
-    headers: headers(),
-  });
+  let response;
+  try {
+    response = await fetch("/v1/push/card?id=" + encodeURIComponent(card), {
+      headers: headers(),
+    });
+  } catch {
+    if (seq !== openSeq) return;
+    unreachable("#lede");
+    return;
+  }
   if (seq !== openSeq) return;
   if (response.status === 401) {
     noteRecovery();

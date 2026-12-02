@@ -1,5 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
+const { refused, unreachable } = await import(
+  "./recover.js?token=" + encodeURIComponent(token)
+);
 
 function headers() {
   return {
@@ -30,18 +32,24 @@ async function send(box, note) {
     note.textContent = "Add a sentence.";
     return;
   }
-  const response = await fetch("/v1/quote", {
-    method: "POST",
-    headers: headers(),
-    body: JSON.stringify({
-      project: box.dataset.project,
-      fleet: box.dataset.fleet,
-      path: box.dataset.path,
-      start,
-      end,
-      text,
-    }),
-  });
+  let response;
+  try {
+    response = await fetch("/v1/quote", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        project: box.dataset.project,
+        fleet: box.dataset.fleet,
+        path: box.dataset.path,
+        start,
+        end,
+        text,
+      }),
+    });
+  } catch {
+    unreachable(note);
+    return;
+  }
   let body = {};
   try {
     body = await response.json();

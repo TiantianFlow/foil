@@ -1,5 +1,5 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { recover, refused, unreachable } = await import(
+const { failed, recover, refused, unreachable } = await import(
   "./recover.js?token=" + encodeURIComponent(token)
 );
 
@@ -35,12 +35,6 @@ async function readJSON(path) {
   }
 }
 
-function readFailed(error) {
-  if (error && error.offline === true) unreachable("#lede");
-  else if (error && error.status === 401) refused("#lede");
-  else recover("#lede", "This machine refused the page.");
-}
-
 function releaseMint() {
   const mint = document.querySelector("#mint");
   if (!mint.hidden) mint.disabled = false;
@@ -54,6 +48,14 @@ function unusable(status) {
 
 function textField(value) {
   return typeof value === "string" && value !== "";
+}
+
+function deskFailure(error) {
+  if (failed(error)) unreachable("#lede");
+  else if (error && error.status === 401) refused("#lede");
+  else if (error && error.status) {
+    recover("#lede", "This machine refused the page.");
+  }
 }
 
 function showDevices(rows) {
@@ -91,7 +93,7 @@ function showDevices(rows) {
         try {
           await loadDevices();
         } catch (error) {
-          readFailed(error);
+          deskFailure(error);
         }
       }
     });
@@ -171,9 +173,9 @@ document.querySelector("#mint").addEventListener("click", async () => {
 });
 
 loadSession()
-  .catch(readFailed)
+  .catch(deskFailure)
   .finally(releaseMint);
-loadDevices().catch(readFailed);
+loadDevices().catch(deskFailure);
 
 if (token && "serviceWorker" in navigator && "caches" in window) {
   const worker = "sw.js?token=" + encodeURIComponent(token);
