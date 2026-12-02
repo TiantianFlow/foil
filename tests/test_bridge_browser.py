@@ -665,6 +665,473 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
         assert errors == []
 
 
+_RECOVERY = (
+    "This machine refused the page. Open the Bridge desk on the computer running Foil "
+    "and ask for a new code."
+)
+
+
+def test_a_loaded_page_that_gets_401_offers_a_new_code_and_does_not_write_again(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A 401 after the page has loaded is guidance and a reload, not another write."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch) as repo:
+        _question(repo)
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(f"{origin}/?token={token}")
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            before = len(_lead_mail(repo))
+            page.route(
+                "**/v1/answer",
+                lambda route: route.fulfill(status=401, body=b""),
+            )
+            page.get_by_role("button", name="keep", exact=True).click()
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            expect(page.get_by_role("button", name="Try again")).to_be_visible()
+            page.wait_for_timeout(300)
+            assert len(_lead_mail(repo)) == before
+            direct = page.request.get(f"{origin}/")
+            assert direct.status == 401 and direct.body() == b""
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
+def test_show_a_code_does_not_wait_on_the_device_list(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """The mint button follows the session, and a failed desk read can be retried."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        held: dict[str, object] = {}
+
+        def _hold_devices(route: object) -> None:
+            held["route"] = route
+
+        page.route("**/v1/devices", _hold_devices)
+        page.goto(f"{origin}/desk?token={token}")
+        mint = page.get_by_role("button", name="Show a code")
+        expect(mint).to_be_enabled()
+        mint.click()
+        expect(page.locator("#code")).to_be_visible()
+        posts = {"n": 0}
+
+        def _count_posts(route: object) -> None:
+            if route.request.method == "POST":  # type: ignore[attr-defined]
+                posts["n"] += 1
+            route.continue_()  # type: ignore[attr-defined]
+
+        page.unroute("**/v1/devices")
+        page.route("**/*", _count_posts)
+        page.route("**/v1/session", lambda route: route.abort("failed"))
+        page.reload()
+        expect(page.locator("#lede")).to_contain_text(
+            "This machine can't be reached. Check Tailscale."
+        )
+        expect(page.get_by_role("button", name="Try again")).to_be_visible()
+        page.locator("#lede").get_by_role("button", name="Try again").click()
+        expect(page).to_have_url(re.compile(r"again=1"))
+        page.wait_for_timeout(300)
+        assert posts["n"] == 0
+        page.unroute("**/*")
+        page.unroute("**/v1/session")
+        page.route("**/v1/devices", lambda route: route.fulfill(status=500, body=b""))
+        page.reload()
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede")).not_to_contain_text(
+            "This machine can't be reached. Check Tailscale."
+        )
+        expect(page.get_by_role("button", name="Try again")).to_be_visible()
+        page.unroute("**/v1/devices")
+        page.route(
+            "**/v1/session",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json", body=b"not-json"
+            ),
+        )
+        page.reload()
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.get_by_role("button", name="Try again")).to_be_visible()
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_a_paired_session_keeps_a_device_list_retry(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A session success does not replace a device-list refusal and its retry."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        held: dict[str, object] = {}
+
+        def _hold_session(route: object) -> None:
+            held["route"] = route
+
+        page.route("**/v1/session", _hold_session)
+        page.route("**/v1/devices", lambda route: route.fulfill(status=500, body=b""))
+        page.goto(f"{origin}/desk?token={token}")
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+        route = held["route"]
+        route.fulfill(  # type: ignore[attr-defined]
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"kind": "device", "id": "phone"}).encode(),
+        )
+        expect(page.locator("#session")).to_have_text("Paired with this machine.")
+        expect(page.locator("#mint")).to_be_hidden()
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_a_malformed_device_row_offers_try_again_and_no_revoke(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """An empty object or a null entry is not drawn, and a real row still is."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        posts = {"n": 0}
+
+        def _count_posts(route: object) -> None:
+            if route.request.method == "POST":  # type: ignore[attr-defined]
+                posts["n"] += 1
+            route.continue_()  # type: ignore[attr-defined]
+
+        def _devices(body: bytes):
+            def _fulfill(route: object) -> None:
+                route.fulfill(  # type: ignore[attr-defined]
+                    status=200, content_type="application/json", body=body
+                )
+
+            return _fulfill
+
+        page.route("**/*", _count_posts)
+        page.route("**/v1/devices", _devices(b"[{}]"))
+        page.goto(f"{origin}/desk?token={token}")
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+        expect(page.get_by_role("button", name="Revoke")).to_have_count(0)
+        expect(page.locator("#devices")).to_have_text("")
+        page.unroute("**/v1/devices")
+        page.route("**/v1/devices", _devices(b"[null]"))
+        page.reload()
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+        expect(page.get_by_role("button", name="Revoke")).to_have_count(0)
+        before = posts["n"]
+        page.locator("#lede").get_by_role("button", name="Try again").click()
+        expect(page).to_have_url(re.compile(r"again=1"))
+        page.wait_for_timeout(300)
+        assert posts["n"] == before
+        page.unroute("**/v1/devices")
+        page.route(
+            "**/v1/devices",
+            _devices(b'[{"id":"abcd1234abcd1234","created":"2026-12-01T00:00:00Z"}]'),
+        )
+        page.reload()
+        expect(page.locator("#devices")).to_contain_text("abcd1234abcd1234")
+        expect(page.get_by_role("button", name="Revoke")).to_have_count(1)
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_a_null_body_on_either_desk_read_offers_try_again(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A 200 whose JSON is null is a failed read, for the session and the list."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        page.route(
+            "**/v1/devices",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json", body=b"null"
+            ),
+        )
+        page.goto(f"{origin}/desk?token={token}")
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+        expect(page.locator("#devices")).to_have_text("")
+        page.unroute("**/v1/devices")
+        page.route(
+            "**/v1/session",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json", body=b"null"
+            ),
+        )
+        page.reload()
+        expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+        expect(page.locator("#session")).to_be_hidden()
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_show_a_code_offline_says_the_machine_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        page.goto(f"{origin}/desk?token={token}")
+        page.context.set_offline(True)
+        page.get_by_role("button", name="Show a code").click()
+        expect(page.locator("#lede")).to_contain_text(
+            "This machine can't be reached. Check Tailscale."
+        )
+        expect(page.get_by_role("button", name="Try again")).to_be_visible()
+        assert page.locator("#code").is_hidden()
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_an_evidence_quote_and_a_desk_revoke_show_401_guidance(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A 401 on the evidence page and on Revoke both offer a new code."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch) as repo:
+        key = _key(repo)
+        board = fleet_dir(repo, "main") / "board"
+        board.mkdir(parents=True, exist_ok=True)
+        (board / "status.md").write_text("## Mandate\n\nOne line.\n", encoding="utf-8")
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        try:
+            target = f"projects/{key}/fleets/main/board/status.md"
+            page.goto(f"{origin}/evidence?{urlencode({'target': target, 'token': token})}")
+            page.route("**/v1/quote", lambda route: route.fulfill(status=401, body=b""))
+            page.locator("[data-quote] ol.pick li").first.click()
+            page.locator("[data-quote] textarea").fill("the line")
+            page.locator("[data-quote]").get_by_role("button", name="Send").click()
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+            page.goto(f"{origin}/desk?token={token}")
+            page.get_by_role("button", name="Show a code").click()
+            code = page.locator("#code")
+            expect(code).to_be_visible()
+            spent = code.inner_text()
+            paired = page.request.post(
+                f"{origin}/v1/pair",
+                data=json.dumps({"code": spent}),
+                headers={"Origin": origin, "Content-Type": "application/json"},
+            )
+            assert paired.ok
+            page.reload()
+            page.route("**/v1/devices/*/revoke", lambda route: route.fulfill(status=401, body=b""))
+            page.get_by_role("button", name="Revoke").click()
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            expect(page.locator("#devices")).to_contain_text(paired.json()["id"])
+            page.unroute("**/v1/devices/*/revoke")
+            page.reload()
+            device = paired.json()["id"]
+            expect(page.get_by_role("button", name="Revoke")).to_be_visible()
+            listed = {"n": 0}
+
+            def _list_once(route: object) -> None:
+                if route.request.url.rstrip("/").endswith("/v1/devices") is False:  # type: ignore[attr-defined]
+                    route.continue_()  # type: ignore[attr-defined]
+                    return
+                listed["n"] += 1
+                route.fulfill(status=401, body=b"")  # type: ignore[attr-defined]
+
+            page.route("**/v1/devices**", _list_once)
+            page.get_by_role("button", name="Revoke").click()
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            expect(page.locator("#devices")).to_contain_text(device)
+            expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
+def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A refused card is not gone, and Try again does not post the subscription again."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch) as repo:
+        _question(repo)
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        context.grant_permissions(["notifications"])
+        page = context.new_page()
+        try:
+            page.add_init_script(
+                """
+                window.Notification = window.Notification || {};
+                Notification.permission = "granted";
+                Notification.requestPermission = () => Promise.resolve("granted");
+                const registration = {
+                  pushManager: {
+                    getSubscription: () => Promise.resolve(null),
+                    subscribe: () => Promise.resolve({
+                      toJSON: () => ({
+                        endpoint: "https://push.example/one",
+                        keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) },
+                      }),
+                    }),
+                  },
+                };
+                navigator.serviceWorker.register = () => Promise.resolve(registration);
+                Object.defineProperty(navigator.serviceWorker, "ready", {
+                  configurable: true,
+                  get: () => Promise.resolve(registration),
+                });
+                """
+            )
+            page.goto(f"{origin}/?token={token}&card=missing-card")
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.route(
+                "**/v1/push/card**",
+                lambda route: route.fulfill(status=403, body=b""),
+            )
+            page.reload()
+            expect(page.locator("#opened")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#opened")).not_to_contain_text("That card is gone.")
+            page.unroute("**/v1/push/card**")
+            page.route(
+                "**/v1/push/card**",
+                lambda route: route.fulfill(status=404, body=b""),
+            )
+            page.reload()
+            expect(page.locator("#opened")).to_contain_text("That card is gone.")
+
+            posts = {"n": 0}
+
+            def _count_push(route: object) -> None:
+                url = route.request.url  # type: ignore[attr-defined]
+                if route.request.method == "POST" and url.rstrip("/").endswith("/v1/push"):  # type: ignore[attr-defined]
+                    posts["n"] += 1
+                    route.fulfill(status=401, body=b"")  # type: ignore[attr-defined]
+                    return
+                route.continue_()  # type: ignore[attr-defined]
+
+            page.unroute("**/v1/push/card**")
+            page.route("**/v1/push", _count_push)
+            page.route(
+                "**/v1/push/settings",
+                lambda route: route.fulfill(status=200, body=b"{}")
+                if route.request.method == "POST"
+                else route.continue_(),
+            )
+            page.locator("#notify input[data-kind=question]").check()
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            assert posts["n"] == 1
+            page.locator("#lede").get_by_role("button", name="Try again").click()
+            expect(page).to_have_url(re.compile(r"again=1"))
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.wait_for_timeout(300)
+            assert posts["n"] == 1
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
 def test_the_pairing_page_completes_pairing(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
@@ -687,15 +1154,15 @@ def test_the_pairing_page_completes_pairing(
         missing = context.new_page()
         missing.goto(f"{origin}/pair")
         expect(missing.locator("#status")).to_have_text(
-            "This pairing code is missing. "
-            "On the machine, open the Bridge desk and ask for a new code."
+            "This pairing code is missing or not a code. "
+            "On the computer running Foil, open the Bridge desk and choose Show a code."
         )
         expired = auth.mint(None, seconds=60)
         (bridge_root() / "codes" / str(expired["code"])).write_text("1\n", encoding="utf-8")
         old = context.new_page()
         old.goto(f"{origin}/pair?code={expired['code']}")
         expect(old.locator("#status")).to_contain_text("This code expired.")
-        expect(old.locator("#status")).to_contain_text("ask for a new code.")
+        expect(old.locator("#status")).to_contain_text("choose Show a code.")
         desk = context.new_page()
         desk.goto(f"{origin}/desk?token={token}")
         desk.get_by_role("button", name="Show a code").click()
@@ -708,8 +1175,54 @@ def test_the_pairing_page_completes_pairing(
         expect(phone).to_have_url(re.compile(r"/\?token="), timeout=5000)
         expect(phone.locator("#lede")).to_contain_text("The conversation with the master")
         phone.goto(f"{origin}/pair?code={code.inner_text()}")
-        expect(phone.locator("#status")).to_contain_text("This code was already used.")
-        expect(phone.locator("#status")).to_contain_text("ask for a new code.")
+        expect(phone.locator("#status")).to_contain_text(
+            "This code can't be used. It may have expired or already been used."
+        )
+        expect(phone.locator("#status")).to_contain_text("choose Show a code.")
+        unknown = context.new_page()
+        unknown.goto(f"{origin}/pair?code=ZZZZZZZZ")
+        expect(unknown.locator("#status")).to_have_text(
+            "This code can't be used. It may have expired or already been used. "
+            "On the computer running Foil, open the Bridge desk and choose Show a code."
+        )
+        kept = phone.evaluate("localStorage.getItem('foil-bridge-token')")
+        assert isinstance(kept, str) and "." in kept
+
+        def _opened(page: object, body: bytes) -> None:
+            fresh = auth.mint(None)
+            page.route(  # type: ignore[attr-defined]
+                "**/v1/pair",
+                lambda route: route.fulfill(
+                    status=200, content_type="application/json", body=body
+                ),
+            )
+            page.goto(f"{origin}/pair?code={fresh['code']}")  # type: ignore[attr-defined]
+
+        shaped = context.new_page()
+        _opened(shaped, b'{"token":"not-a-token"}')
+        expect(shaped.locator("#status")).to_have_text("This machine refused the page.")
+        expect(shaped).to_have_url(re.compile(r"/pair\?code="))
+        assert shaped.evaluate("localStorage.getItem('foil-bridge-token')") == kept
+        broken = context.new_page()
+        _opened(broken, b"not-json")
+        expect(broken.locator("#status")).to_have_text("This machine refused the page.")
+        expect(broken).to_have_url(re.compile(r"/pair\?code="))
+        assert broken.evaluate("localStorage.getItem('foil-bridge-token')") == kept
+        issued = "0123456789abcdef." + ("A" * 43)
+        denied = context.new_page()
+        denied.add_init_script(
+            """
+            const blocked = {
+              getItem(key) { return localStorage.getItem(key); },
+              setItem() { throw new Error("denied"); }
+            };
+            Object.defineProperty(window, "localStorage", { value: blocked });
+            """
+        )
+        _opened(denied, json.dumps({"token": issued}).encode())
+        expect(denied.locator("#status")).to_have_text("This browser did not keep the pairing.")
+        expect(denied).to_have_url(re.compile(r"/pair\?code="))
+        assert phone.evaluate("localStorage.getItem('foil-bridge-token')") == kept
     finally:
         context.close()
         server.stopped.set()

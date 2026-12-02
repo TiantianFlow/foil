@@ -1,4 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const { recover, refused, unreachable } = await import(
+  "./recover.js?token=" + encodeURIComponent(token)
+);
 
 function headers(extra) {
   const result = { Authorization: "Bearer " + token };
@@ -7,9 +10,50 @@ function headers(extra) {
 }
 
 async function readJSON(path) {
-  const response = await fetch(path, { headers: headers() });
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
+  let response;
+  try {
+    response = await fetch(path, { headers: headers() });
+  } catch (error) {
+    error.offline = true;
+    throw error;
+  }
+  if (response.status === 401) {
+    const error = new Error(String(response.status));
+    error.status = 401;
+    throw error;
+  }
+  if (!response.ok) {
+    const error = new Error(String(response.status));
+    error.status = response.status;
+    throw error;
+  }
+  try {
+    return await response.json();
+  } catch (error) {
+    error.status = response.status;
+    throw error;
+  }
+}
+
+function readFailed(error) {
+  if (error && error.offline === true) unreachable("#lede");
+  else if (error && error.status === 401) refused("#lede");
+  else recover("#lede", "This machine refused the page.");
+}
+
+function releaseMint() {
+  const mint = document.querySelector("#mint");
+  if (!mint.hidden) mint.disabled = false;
+}
+
+function unusable(status) {
+  const error = new Error("unusable");
+  error.status = status;
+  return error;
+}
+
+function textField(value) {
+  return typeof value === "string" && value !== "";
 }
 
 function showDevices(rows) {
@@ -29,11 +73,27 @@ function showDevices(rows) {
     button.type = "button";
     button.textContent = "Revoke";
     button.addEventListener("click", async () => {
-      const response = await fetch(
-        "/v1/devices/" + encodeURIComponent(row.id) + "/revoke",
-        { method: "POST", headers: headers() },
-      );
-      if (response.ok) loadDevices();
+      let response;
+      try {
+        response = await fetch(
+          "/v1/devices/" + encodeURIComponent(row.id) + "/revoke",
+          { method: "POST", headers: headers() },
+        );
+      } catch {
+        unreachable("#lede");
+        return;
+      }
+      if (response.status === 401) {
+        refused("#lede");
+        return;
+      }
+      if (response.ok) {
+        try {
+          await loadDevices();
+        } catch (error) {
+          readFailed(error);
+        }
+      }
     });
     item.append(name, button);
     list.append(item);
@@ -41,19 +101,48 @@ function showDevices(rows) {
 }
 
 async function loadDevices() {
-  showDevices(await readJSON("/v1/devices"));
+  const rows = await readJSON("/v1/devices");
+  if (
+    !Array.isArray(rows) ||
+    rows.some(
+      (row) =>
+        !row ||
+        typeof row !== "object" ||
+        !textField(row.id) ||
+        typeof row.created !== "string"
+    )
+  ) {
+    throw unusable(200);
+  }
+  showDevices(rows);
 }
 
 async function loadSession() {
   const session = await readJSON("/v1/session");
+  if (!session || (session.kind !== "desk" && session.kind !== "device")) {
+    throw unusable(200);
+  }
+  if (session.kind === "device" && !textField(session.id)) throw unusable(200);
   if (session.kind === "desk") return;
   document.querySelector("#mint").hidden = true;
   document.querySelector("#pair").hidden = true;
-  document.querySelector("#lede").textContent = "Paired with this machine.";
+  const status = document.querySelector("#session");
+  status.hidden = false;
+  status.textContent = "Paired with this machine.";
 }
 
 document.querySelector("#mint").addEventListener("click", async () => {
-  const response = await fetch("/v1/pairing", { method: "POST", headers: headers() });
+  let response;
+  try {
+    response = await fetch("/v1/pairing", { method: "POST", headers: headers() });
+  } catch {
+    unreachable("#lede");
+    return;
+  }
+  if (response.status === 401) {
+    refused("#lede");
+    return;
+  }
   if (!response.ok) return;
   const body = await response.json();
   const code = document.querySelector("#code");
@@ -81,9 +170,10 @@ document.querySelector("#mint").addEventListener("click", async () => {
   }
 });
 
-loadSession().then(loadDevices).catch(() => {
-  document.querySelector("#lede").textContent = "This machine refused the page.";
-});
+loadSession()
+  .catch(readFailed)
+  .finally(releaseMint);
+loadDevices().catch(readFailed);
 
 if (token && "serviceWorker" in navigator && "caches" in window) {
   const worker = "sw.js?token=" + encodeURIComponent(token);

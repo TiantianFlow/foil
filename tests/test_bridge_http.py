@@ -114,6 +114,8 @@ def test_tailnet_owner_is_extra_and_still_needs_the_token(
         }
         status, body = _request(port, "GET", "/", headers=owner)
         assert status == 401 and body == b""
+        status, body = _request(port, "GET", "/v1/home", headers=owner)
+        assert status == 401 and body == b""
         status, body = _request(port, "GET", "/", token=read_desk_token(), headers=owner)
         assert status == 200
         wrong = {**owner, "Tailscale-User-Login": "someone-else"}
@@ -204,11 +206,20 @@ def test_a_bad_pairing_code_explains_itself(monkeypatch: pytest.MonkeyPatch) -> 
         status, page, policy = _pair_page(port, str(minted["code"]))
         assert status == 200 and b"connect-src 'self'" in policy.encode()
         assert b"fetch(\"/v1/pair\"" in page
+        assert b"response.status === 401" in page
+        assert b"response.status === 403" in page
+        assert b"This address is not allowed." in page
+        assert b"This machine refused the page." in page
+        assert b"This browser did not keep the pairing." in page
+        marker = b"Check Tailscale."
+        split = page.index(marker)
+        assert b"fetch(\"/v1/pair\"" in page[:split]
+        assert b"response.json()" in page[:split]
         expired = str(short["code"])
         (bridge_root() / "codes" / expired).write_text("1\n", encoding="utf-8")
         status, page, _policy = _pair_page(port, expired)
         assert status == 200 and b"This code expired." in page
-        assert b"ask for a new code" in page and page.strip() != b""
+        assert b"choose Show a code" in page and page.strip() != b""
         desk = read_desk_token()
         assert desk is not None
         status, body = _request(
@@ -221,13 +232,16 @@ def test_a_bad_pairing_code_explains_itself(monkeypatch: pytest.MonkeyPatch) -> 
         )
         assert status == 200
         status, page, _policy = _pair_page(port, used)
-        assert status == 200 and b"This code was already used." in page
-        assert b"ask for a new code" in page
+        assert status == 200 and b"This code can't be used." in page
+        assert b"already been used." in page and b"choose Show a code" in page
         status, page, _policy = _pair_page(port, None)
-        assert status == 200 and b"This pairing code is missing." in page
-        assert b"ask for a new code" in page
+        assert status == 200 and b"This pairing code is missing or not a code." in page
+        assert b"choose Show a code" in page
         status, page, _policy = _pair_page(port, "not-a-code")
-        assert status == 200 and b"This pairing code is missing." in page
+        assert status == 200 and b"This pairing code is missing or not a code." in page
+        status, page, _policy = _pair_page(port, "ZZZZZZZZ")
+        assert status == 200 and b"This code can't be used." in page
+        assert b"This code expired." not in page
 
 
 def test_manifest_worker_and_offline_page(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,5 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const { refused } = await import("./recover.js?token=" + encodeURIComponent(token));
 const root = document.querySelector("#controls");
 
 function headers() {
@@ -9,6 +10,11 @@ function headers() {
 }
 
 async function readError(response) {
+  if (response.status === 401) {
+    const error = new Error("");
+    error.status = 401;
+    throw error;
+  }
   try {
     const body = await response.json();
     return body.error || "This machine refused the page.";
@@ -23,6 +29,11 @@ async function send(payload) {
     headers: headers(),
     body: JSON.stringify(payload),
   });
+  if (response.status === 401) {
+    const error = new Error("");
+    error.status = 401;
+    throw error;
+  }
   if (!response.ok) throw new Error(await readError(response));
   return response.json();
 }
@@ -60,8 +71,15 @@ async function run(button) {
         location.reload();
         return;
       } catch (again) {
+        if (again.status === 401) {
+          refused("#lede");
+          return;
+        }
         note.textContent = again.message;
       }
+    } else if (error.status === 401) {
+      refused("#lede");
+      return;
     } else if (error.message !== "foil: confirm this") {
       note.textContent = error.message;
     }
@@ -72,5 +90,6 @@ async function run(button) {
 if (root) {
   for (const button of root.querySelectorAll("button")) {
     button.addEventListener("click", () => run(button));
+    button.disabled = false;
   }
 }

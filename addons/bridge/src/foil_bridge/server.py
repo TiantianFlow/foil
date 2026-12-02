@@ -61,6 +61,7 @@ _SHELL = {
     "/term.js": ("term.js", "text/javascript", "max-age=0"),
     "/controls.js": ("controls.js", "text/javascript", "max-age=0"),
     "/quote.js": ("quote.js", "text/javascript", "max-age=0"),
+    "/recover.js": ("recover.js", "text/javascript", "max-age=0"),
     "/offline": ("offline.html", "text/html", "max-age=0"),
 }
 _PAGE_POLICY = (
@@ -263,6 +264,8 @@ class Handler(BaseHTTPRequestHandler):
                 policy = _PAGE_POLICY
             elif name == "sw.js":
                 policy = "default-src 'none'; connect-src 'self'"
+            elif name.endswith(".js"):
+                policy = "script-src 'self'"
             else:
                 policy = ""
             self._send(200, asset(name), kind, policy=policy, cache=cache)

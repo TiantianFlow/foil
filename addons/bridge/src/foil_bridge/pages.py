@@ -79,6 +79,7 @@ def _shell(token: str, body: str, *, wide: bool = False) -> bytes:
 <body>
 {main}
 <p class="mark">Foil</p>
+<p class="lede" id="lede" hidden></p>
 {body}
 </main>
 </body>
@@ -157,7 +158,7 @@ def _button(
         parts.append(f' data-seat="{html.escape(seat, quote=True)}"')
     if confirm:
         parts.append(' data-confirm="yes"')
-    return f'<button type="button"{"".join(parts)}>{html.escape(label)}</button>'
+    return f'<button type="button" disabled{"".join(parts)}>{html.escape(label)}</button>'
 
 
 def _control_open(project: str, fleet: str) -> str:
@@ -463,13 +464,15 @@ def manifest(token: str) -> bytes:
     return json.dumps(body).encode()
 
 
-_NEW_CODE = "On the machine, open the Bridge desk and ask for a new code."
+_NEW_CODE = "On the computer running Foil, open the Bridge desk and choose Show a code."
 _EXPLAIN = {
-    "missing": f"This pairing code is missing. {_NEW_CODE}",
+    "missing": f"This pairing code is missing or not a code. {_NEW_CODE}",
     "expired": f"This code expired. {_NEW_CODE}",
-    "used": f"This code was already used. {_NEW_CODE}",
+    "unknown": f"This code can't be used. It may have expired or already been used. {_NEW_CODE}",
+    "used": f"This code can't be used. It may have expired or already been used. {_NEW_CODE}",
 }
-_REFUSED = f"This code expired or was already used. {_NEW_CODE}"
+_REFUSED = f"This code can't be used. It may have expired or already been used. {_NEW_CODE}"
+_FORBIDDEN = "This address is not allowed. Open the Bridge address from the computer running Foil."
 _UNREACHABLE = "This machine can't be reached. Check Tailscale."
 
 
@@ -498,6 +501,7 @@ def pair_page(code: str, nonce: str) -> bytes:
 
     payload = json.dumps(code)
     refused = json.dumps(_REFUSED)
+    forbidden = json.dumps(_FORBIDDEN)
     unreachable = json.dumps(_UNREACHABLE)
     return f"""<!doctype html>
 <html lang="en">
@@ -519,16 +523,36 @@ fetch("/v1/pair", {{
   headers: {{"Content-Type": "application/json"}},
   body: JSON.stringify({{code}})
 }}).then((response) => {{
-  if (!response.ok) {{
+  if (response.status === 401) {{
     status.textContent = {refused};
     return null;
   }}
-  return response.json();
-}}).then((body) => {{
-  if (!body) return;
-  localStorage.setItem("foil-bridge-token", body.token);
-  location.replace("/?token=" + encodeURIComponent(body.token));
-}}).catch(() => {{
+  if (response.status === 403) {{
+    status.textContent = {forbidden};
+    return null;
+  }}
+  if (!response.ok) {{
+    status.textContent = "This machine refused the page.";
+    return null;
+  }}
+  return response.json().then((body) => {{
+    const token = body && typeof body.token === "string" ? body.token : "";
+    const issued = /^[0-9a-f]{{16}}\\.[A-Za-z0-9_-]{{43}}$/.test(token);
+    if (!issued) {{
+      status.textContent = "This machine refused the page.";
+      return;
+    }}
+    try {{
+      localStorage.setItem("foil-bridge-token", body.token);
+    }} catch {{
+      status.textContent = "This browser did not keep the pairing.";
+      return;
+    }}
+    location.replace("/?token=" + encodeURIComponent(body.token));
+  }}, () => {{
+    status.textContent = "This machine refused the page.";
+  }});
+}}, () => {{
   status.textContent = {unreachable};
 }});
 </script>
