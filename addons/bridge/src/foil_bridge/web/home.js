@@ -247,6 +247,7 @@ async function switchMode(row, item) {
     await load();
   } catch (error) {
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -260,6 +261,7 @@ async function removeWatch(id, item) {
     await load();
   } catch (error) {
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -293,6 +295,11 @@ async function readError(response) {
 const LEDE =
   "The conversation with the master on this machine. It is the mail, so it stays when the master renews.";
 let loadSeq = 0;
+let recoveryEpoch = 0;
+
+function noteRecovery() {
+  recoveryEpoch += 1;
+}
 
 function isObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -402,6 +409,7 @@ function homeShape(body) {
 
 async function load() {
   const seq = ++loadSeq;
+  const seen = recoveryEpoch;
   const keep = drafting();
   markLoading();
   let response;
@@ -413,8 +421,9 @@ async function load() {
     markFailed();
     return;
   }
-  if (seq !== loadSeq) return;
+  if (seq !== loadSeq || seen !== recoveryEpoch) return;
   if (response.status === 401) {
+    noteRecovery();
     refused("#lede");
     markFailed();
     return;
@@ -430,7 +439,7 @@ async function load() {
   } catch {
     body = null;
   }
-  if (seq !== loadSeq) return;
+  if (seq !== loadSeq || seen !== recoveryEpoch) return;
   if (!homeShape(body)) {
     markFailed();
     return;
@@ -477,6 +486,7 @@ async function reply(row, text, card) {
     await load();
   } catch (error) {
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -508,6 +518,7 @@ async function act(row, button, node) {
     button.disabled = false;
     button.textContent = card.label;
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -527,6 +538,7 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     await load();
   } catch (error) {
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -555,6 +567,7 @@ let pushKey = "";
 async function loadNotify() {
   const response = await fetch("/v1/push", { headers: headers() });
   if (response.status === 401) {
+    noteRecovery();
     refused("#lede");
     return;
   }
@@ -585,6 +598,7 @@ async function saveKind(box) {
     if (box.checked) await subscribe(pushKey);
   } catch (error) {
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -621,6 +635,7 @@ async function subscribe(publicKey) {
     });
   } catch (error) {
     if (error.status === 401) {
+      noteRecovery();
       refused("#lede");
       return;
     }
@@ -654,6 +669,7 @@ async function openCard() {
   });
   if (seq !== openSeq) return;
   if (response.status === 401) {
+    noteRecovery();
     refused("#lede");
     return;
   }
