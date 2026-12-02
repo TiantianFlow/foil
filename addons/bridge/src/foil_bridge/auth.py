@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import secrets
 import time
@@ -85,10 +86,16 @@ def mint(node: tuple[str, str] | None, *, seconds: int = TTL) -> dict[str, objec
     """A new code. ``url`` is the phone address when this machine's tailnet name is known."""
 
     code = "".join(secrets.choice(ALPHABET) for _ in range(8))
-    expiry = int(time.time()) + seconds
+    now = time.time()
+    expiry = int(now) + seconds
     write_private(_codes() / code, f"{expiry}\n")
     url = f"https://{node[0]}/pair?code={code}" if node is not None else ""
-    return {"code": code, "expires": expiry, "url": url}
+    return {
+        "code": code,
+        "expires": expiry,
+        "remaining": max(0, math.ceil(expiry - now)),
+        "url": url,
+    }
 
 
 def new_device() -> dict[str, str]:
