@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 import pytest
 from foil_bridge.server import open_server
-from playwright.sync_api import Browser, expect, sync_playwright
+from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from foil import api
 from foil.bridge_cmd import read_desk_token
@@ -669,6 +669,79 @@ _RECOVERY = (
     "This machine refused the page. Open the Bridge desk on the computer running Foil "
     "and ask for a new code."
 )
+_HOME_BODY = (
+    '{"fleets":[],"messages":[],"questions":[],"watches":[],"modes":[],'
+    '"log":{"fleets":[]},"working":{"running":false,"tail":""}}'
+)
+
+
+def _release_home_after_recovery(page: Page, status: int) -> None:
+    """Start a Home read, show a 401 while it is held, then let that read settle."""
+
+    body = json.dumps(_HOME_BODY if status == 200 else "")
+    page.route("**/v1/send", lambda route: route.fulfill(status=401, body=b""))
+    page.wait_for_function("() => typeof window.loadHome === 'function'")
+    page.evaluate(
+        f"""() => {{
+          const read = window.fetch.bind(window);
+          window.fetch = (url, options) => {{
+            if (!String(url).includes("/v1/home")) return read(url, options);
+            window.fetch = read;
+            return new Promise((resolve) => {{
+              window.__late = () => resolve(new Response({body}, {{
+                status: {status},
+                headers: {{ "Content-Type": "application/json" }},
+              }}));
+            }});
+          }};
+          const started = window.loadHome();
+          window.__started = started;
+        }}"""
+    )
+    page.wait_for_function("() => typeof window.__late === 'function'", timeout=5000)
+    page.locator("#message").fill("late")
+    page.locator("#say").get_by_role("button", name="Send").click()
+    expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+    expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+    page.evaluate("() => { window.__late(); window.__late = null; }")
+    page.wait_for_timeout(500)
+
+
+def test_a_delayed_home_read_keeps_a_newer_401_recovery(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A Home response that started earlier does not erase a newer 401 recovery."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch):
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(f"{origin}/?token={token}")
+            expect(page.locator("#lede")).not_to_contain_text(_RECOVERY)
+            _release_home_after_recovery(page, 200)
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+            page.unroute("**/v1/send")
+            page.reload()
+            expect(page.locator("#lede")).not_to_contain_text(_RECOVERY)
+            _release_home_after_recovery(page, 500)
+            expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+            expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
+            expect(page.locator("#lede")).not_to_have_text("This machine refused the page.")
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
 
 
 def test_a_loaded_page_that_gets_401_offers_a_new_code_and_does_not_write_again(
