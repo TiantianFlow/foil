@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Added
+
+- `FOIL_PLAYWRIGHT_CHANNEL` is a test-only override. When it is set, the browser fixtures pass that value as Playwright's `channel`, so a machine can launch an installed Chrome. Unset or empty, the launch has no channel and CI keeps the bundled headless shell.
+
 ## [0.7.2] - 2026-12-01
 
 `foil --version` prints 0.7.2.
