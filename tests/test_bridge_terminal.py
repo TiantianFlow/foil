@@ -23,6 +23,7 @@ from foil.errors import FoilError
 from foil.lifecycle import TmuxController
 from foil.project import foil_root
 from foil.tmux import ProbeResult, ProbeState
+from tests.playwright_launch import chromium_launch_options
 from tests.test_bridge_evidence import _alive, _registry, _seat
 from tests.test_bridge_home import _key, _short_repo
 from tests.test_bridge_http import _request, _serving
@@ -419,7 +420,7 @@ def test_a_missing_session_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(scope="module")
 def browser():
     with sync_playwright() as playwright:
-        launched = playwright.chromium.launch()
+        launched = playwright.chromium.launch(**chromium_launch_options())
         yield launched
         launched.close()
 
