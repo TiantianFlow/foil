@@ -881,9 +881,35 @@ and a matching `Origin`. The code is 8 characters from
 `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. It expires in 15 minutes, unless
 `foil bridge --for SECONDS` minted it for another lifetime. `url`
 is `https://<tailnet>/pair?code=<code>` when the tailnet name was read,
-or empty when it was not. The page shows the code, a QR of `url`
-only when `url` is not empty, and the expiry in local time beside that
-QR. `GET /pair?code=<code>` returns the pairing page and does not spend
+or empty when it was not. The response also carries `remaining`, the
+whole seconds left when the expiry was computed. The page shows the
+code, a QR of `url` only when `url` is not empty, and the expiry in
+local time beside that QR. It retires the code and the QR that many
+seconds after the response arrives. `Date`, `Age`, and the browser
+clock do not change that interval. When `remaining` is absent, or is not a nonnegative whole number,
+the page does not show the code and says the result could not be
+verified. Try again reloads the page and does not mint.
+After a known expiry, the page says `This code expired` and the button
+says `Show a new code`. A second click of the same gesture does not mint.
+A mint the server refuses says `No new code was made. Try again` and
+shows no code. A revoke the server refuses says `The device wasn't revoked`,
+keeps the row, and still offers `Revoke`. A write with no response, a
+response that is not that refusal, or a parsed body whose expiry,
+remaining seconds, or device id has the wrong shape, says
+`The result could not be verified.` A negative remaining is that
+shape, as is a missing one. Zero remaining is an expired code. A
+device id renders only when it is a string of 16 lowercase hex digits.
+The first read and a refresh use that same check and the same note.
+A failed device read renders only when it is still the newest request.
+An older validated list still renders when that newest request failed
+and no newer list has rendered.
+A code renders only when it is 8 characters from the pairing alphabet.
+Any other id or code says the result could not be verified and offers
+one Try again. A later malformed read keeps that one note. The mint
+button stays a mint. Beside that note, `Try again` reloads the page
+and does not mint. An accepted revoke whose device list cannot be
+reread says the same on the row that is still shown and offers a read.
+`GET /pair?code=<code>` returns the pairing page and does not spend
 the code when the code is still inside its lifetime. The page's policy
 allows its own `fetch` of `/v1/pair` (`connect-src 'self'`). A request
 the browser blocks, or that fails to reach the machine, says: This

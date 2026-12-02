@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import plistlib
+import socket
 import stat
 import sys
 import time
@@ -178,8 +179,11 @@ def test_doctor_codes(
 ) -> None:
     _isolate(monkeypatch, tmp_path, "")
     (tmp_path / "empty").mkdir()
-    assert main(["doctor"]) == 3
-    text = capsys.readouterr().out
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        monkeypatch.setenv("FOIL_BRIDGE_PORT", str(probe.getsockname()[1]))
+        assert main(["doctor"]) == 3
+        text = capsys.readouterr().out
     assert text.splitlines()[0] == "bridge: not installed"
     assert "unit: missing" in text
     assert "token: missing" in text

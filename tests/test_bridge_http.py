@@ -219,13 +219,17 @@ def test_a_bad_pairing_code_explains_itself(monkeypatch: pytest.MonkeyPatch) -> 
         (bridge_root() / "codes" / expired).write_text("1\n", encoding="utf-8")
         status, page, _policy = _pair_page(port, expired)
         assert status == 200 and b"This code expired." in page
-        assert b"choose Show a code" in page and page.strip() != b""
+        assert b"choose Show a code." in page and page.strip() != b""
+        assert b"ask for a new code" not in page
         desk = read_desk_token()
         assert desk is not None
         status, body = _request(
             port, "POST", "/v1/pairing", token=desk, headers=_origin(port)
         )
-        used = json.loads(body)["code"]
+        minted_body = json.loads(body)
+        used = minted_body["code"]
+        assert isinstance(minted_body["remaining"], int)
+        assert 0 <= minted_body["remaining"] <= 15 * 60
         assert status == 200
         status, _body = _request(
             port, "POST", "/v1/pair", body={"code": used}, headers=_origin(port)
