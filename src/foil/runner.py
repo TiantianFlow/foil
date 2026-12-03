@@ -229,6 +229,14 @@ def remember_session(
     )
 
 
+def swap_session_model(record: dict[str, Any], session: str, model: str) -> None:
+    """Set the model on that session's row. A seat model swap keeps the session (F47)."""
+
+    for item in record.get("sessions") or []:
+        if isinstance(item, dict) and session and item.get("id") == session:
+            item["model"] = model
+
+
 def _merged_sessions(*records: dict[str, Any]) -> list[dict[str, str]]:
     """Session rows from each record, first occurrence of an id kept."""
 
@@ -514,13 +522,17 @@ class Runner:
         self.board = Path(self.plan["board"])
         self.seat = self.plan["seat"]
         self.record = load_record(self.board, self.seat)
-        self.environment = dict(self.plan["env"])
+        self.environment = self._environment()
+        self.child: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+
+    def _environment(self) -> dict[str, str]:
+        environment = dict(self.plan["env"])
         for name in self.plan["env_forward"]:
             value = os.environ.get(name)
             if value is not None and "\x00" not in value:
-                self.environment[name] = value
-        self.child: subprocess.Popen | None = None
-        self._lock = threading.Lock()
+                environment[name] = value
+        return environment
 
     def save(self) -> None:
         with self._lock:
@@ -701,6 +713,27 @@ class Runner:
                 pending.unlink()
         os.execv(sys.executable, [sys.executable, "-P", "-m", "foil.runner", str(self.plan_path)])
 
+    def _swap(self) -> None:
+        """A model swap: read the rewritten plan, keep the session and the record (F47)."""
+
+        marker = record_path(self.board, self.seat, ".model")
+        if marker.is_symlink() or not marker.is_file():
+            return
+        try:
+            model = marker.read_text(encoding="utf-8").strip()
+            plan = load_plan(self.plan_path)
+        except (OSError, UnicodeDecodeError, ValueError):
+            return
+        with contextlib.suppress(OSError):
+            marker.unlink()
+        self.plan = plan
+        self.environment = self._environment()
+        with self._lock:
+            session = self.record["session_id"] or self.plan["session_id"]
+            swap_session_model(self.record, session, model)
+            self._save_record()
+        print(f"foil: model is now {model} on this session", flush=True)
+
     def _paused(self) -> bool:
         if not self.record["paused"]:
             return False
@@ -726,6 +759,7 @@ class Runner:
         restarted = self.plan["restarted"]
         while True:
             self._renew()
+            self._swap()
             if self._paused():
                 self._lifecycle("between")
                 time.sleep(POLL)
@@ -858,6 +892,7 @@ class Runner:
             deadline = time.monotonic() + wait
             while time.monotonic() < deadline:
                 self._renew()
+                self._swap()
                 time.sleep(min(POLL, max(0.0, deadline - time.monotonic())))
 
     def _lifecycle(self, kind: str, **fields: Any) -> None:

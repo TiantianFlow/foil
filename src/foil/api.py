@@ -43,6 +43,7 @@ from foil.lifecycle import (
     archive_seat,
     init_project,
     kill_seats,
+    model_seat,
     peek_text,
     publish_lessons,
     renew_seat,
@@ -98,6 +99,7 @@ _ALLOWED = {
     "archive": {_OUTSIDE, _LEAD},
     "resume": {_OUTSIDE, _LEAD},
     "renew": {_OUTSIDE, _LEAD},
+    "model": {_OUTSIDE, _LEAD},
     "list": {_OUTSIDE, _LEAD, _WORKER},
     "peek": {_OUTSIDE, _LEAD, _WORKER},
     "send": {_OUTSIDE, _LEAD, _WORKER},
@@ -287,6 +289,23 @@ def seat_renew(
     root = _root(project)
     with _enter(project, fleet, caller, inside=inside, pinned=pinned):
         renew_seat(root, name, harness)
+    return {"ok": True}
+
+
+def seat_model(
+    project: Path | None,
+    fleet: str,
+    caller: str,
+    name: str,
+    model: str,
+    *,
+    inside: bool = False,
+    pinned: bool = True,
+) -> dict:
+    _authorize("model", caller=caller, inside=inside)
+    root = _root(project)
+    with _enter(project, fleet, caller, inside=inside, pinned=pinned):
+        model_seat(root, name, model)
     return {"ok": True}
 
 

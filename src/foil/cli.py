@@ -93,6 +93,13 @@ def _build_parser() -> argparse.ArgumentParser:
     renew.add_argument("--harness", metavar="ID/MODEL")
     _shared(renew)
 
+    swap = seat_sub.add_parser(
+        "model", help="Swap a seat's model on the same harness and session"
+    )
+    swap.add_argument("NAME", metavar="NAME")
+    swap.add_argument("MODEL", metavar="MODEL")
+    _shared(swap)
+
     listed = seat_sub.add_parser("list", help="List seats")
     listed.add_argument("--json", action="store_true")
     listed.add_argument("--archived", action="store_true")
@@ -463,6 +470,10 @@ def _run(args: argparse.Namespace, call: _Call) -> int:
                 inside=inside,
                 pinned=pinned,
                 harness=args.harness,
+            )
+        elif action == "model":
+            api.seat_model(
+                project, fleet, caller, args.NAME, args.MODEL, inside=inside, pinned=pinned
             )
         elif action == "list":
             api.seat_list(

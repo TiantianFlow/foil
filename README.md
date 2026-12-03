@@ -30,7 +30,7 @@ In Foil, every seat starts clean and sees only its role and its task. The review
 
 ### Use the best model for each job, from any provider
 
-Models differ. Some reason better, some write code faster, some cost less, and some still have usage left this week. In Foil, each role is a template with an ordered list of harness entries. Each entry is an id and an optional model, and each spawn of that role takes the next entry, so a replaced lead moves on too. The lead can plan on a strong reasoning model, implementers can run on a fast one, and the reviewer can come from a different vendor, which adds a second kind of independence: different training, different blind spots. Each seat uses its own CLI's login, so the work spreads across subscriptions you already pay for. Foil never stores your keys or logins.
+Models differ. Some reason better, some write code faster, some cost less, and some still have usage left this week. In Foil, each role is a template with an ordered list of harness entries. Each entry is an id and an optional model, and each spawn of that role takes the next entry, so a replaced lead moves on too. The lead can plan on a strong reasoning model, implementers can run on a fast one, and the reviewer can come from a different vendor, which adds a second kind of independence: different training, different blind spots. A seat can also change model mid-goal: ask your agent, and `foil seat model NAME MODEL` moves that seat, the lead included, to another model of the same CLI on the same session, from its next turn. Each seat uses its own CLI's login, so the work spreads across subscriptions you already pay for. Foil never stores your keys or logins.
 
 ## How it works
 
@@ -81,7 +81,7 @@ flowchart TB
 - **Your own agent leads the fleet.** You don't drive a dashboard or wire agents together by hand. You tell the agent you already use what you want, in whatever interface you like it in, as long as it can run shell commands in your repository. It joins as the lead, staffs the fleet, and asks you directly.
 - **Each CLI works as it is.** Foil runs every agent with that CLI's own documented headless flags, one turn at a time on one session, and the next turn's prompt names the new files; the message itself stays in a file. It never reads the screen to guess what an agent is doing, so a CLI update rarely breaks it, and adding a CLI takes a small preset file, not code.
 - **Runs wherever tmux runs.** A command-line tool with no daemon of its own, plus an optional read-only page, on Linux or macOS, on your laptop or over SSH on a remote machine. Close your terminal and the fleet keeps working; reattach with tmux.
-- **Nothing hidden.** Mail, tasks, status, and lessons are plain files, and the work lands on ordinary Git branches. You can read, grep, or edit any of it. They survive a dead tmux session or a reboot, and `foil seat resume` brings the seats back. A seat near a full context writes a handoff, and `foil seat renew` continues it in a fresh session with the same name, worktree, and branch.
+- **Nothing hidden.** Mail, tasks, status, and lessons are plain files, and the work lands on ordinary Git branches. You can read, grep, or edit any of it. They survive a dead tmux session or a reboot, and `foil seat resume` brings the seats back. A seat near a full context, or at 25 turns of one session, writes a handoff, and `foil seat renew` continues it in a fresh session with the same name, worktree, and branch.
 
 ## Demo
 
@@ -162,7 +162,7 @@ Read that log, or give it to your agent, when you come back. An agent that sched
 
 ### If nothing happens
 
-Run `foil seat list`. Its state column says whether a seat is `working` (a turn is running), `idle` (waiting for mail), `paused`, or `dead`, and the next column is its session id. Then run `foil seat peek` on that seat: the pane shows each turn's output between `foil: turn started` and `foil: turn ended` lines. A turn that fails is retried after 30 seconds, 2 minutes, and 8 minutes; then the seat is `paused` and Foil mails the lead (or you) the reason. Fix the cause, such as a login that ran out (run that CLI once by hand), and run `foil seat resume NAME`. A seat that dies arrives as mail from `foil` that names it, and `foil seat resume` restarts it on the same session.
+Run `foil seat list`. Its state column says whether a seat is `working` (a turn is running), `idle` (waiting for mail), `paused`, or `dead`, and the next column is its session id. Then run `foil seat peek` on that seat: the pane shows each turn's output between `foil: turn started` and `foil: turn ended` lines. A turn that fails is retried after 30 seconds, 2 minutes, and 8 minutes; then the seat is `paused` and Foil mails the lead (or you) the reason. Fix the cause, such as a login that ran out (run that CLI once by hand), and run `foil seat resume NAME`. When a model is out of quota and the same CLI serves another, `foil seat model NAME MODEL` before the resume keeps the session on that model. A seat that dies arrives as mail from `foil` that names it, and `foil seat resume` restarts it on the same session.
 
 ## See it in a browser
 
@@ -191,6 +191,6 @@ A seat's turn runs with no one to answer it. A harness that wants a person mid-t
 - [docs/demo.md](https://github.com/TiantianFlow/foil/blob/main/docs/demo.md) — a real run, from `foil init` to the merged fix
 - [docs/architecture.md](https://github.com/TiantianFlow/foil/blob/main/docs/architecture.md) — components, data flow, and module boundaries
 - [docs/mcp.md](https://github.com/TiantianFlow/foil/blob/main/docs/mcp.md) — add an MCP client on this machine or from another machine, and wake it with a webhook
-- [skills/joined.md](https://github.com/TiantianFlow/foil/blob/main/skills/joined.md), [skills/lead.md](https://github.com/TiantianFlow/foil/blob/main/skills/lead.md), and [skills/worker.md](https://github.com/TiantianFlow/foil/blob/main/skills/worker.md) — what each role runs
+- [skills/joined.md](https://github.com/TiantianFlow/foil/blob/main/skills/joined.md), [skills/lead.md](https://github.com/TiantianFlow/foil/blob/main/skills/lead.md), [skills/worker.md](https://github.com/TiantianFlow/foil/blob/main/skills/worker.md), and [skills/master.md](https://github.com/TiantianFlow/foil/blob/main/skills/master.md) — what each role runs
 - [CONTRIBUTING.md](https://github.com/TiantianFlow/foil/blob/main/CONTRIBUTING.md) — setup and checks
 - [CHANGELOG.md](https://github.com/TiantianFlow/foil/blob/main/CHANGELOG.md) — release history

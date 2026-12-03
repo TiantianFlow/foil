@@ -55,6 +55,7 @@ foil post --re /absolute/path/from/prompt -
 foil post --re /absolute/path/from/prompt --decline
 foil mail read PATH
 foil mail list
+foil mail list --new
 foil mail list --json
 foil board read PATH
 foil board list PATTERN
@@ -71,11 +72,11 @@ foil memory list --json
 foil decide "the choice" --why "why this one"
 ```
 
-`foil send` writes one mail file, and that seat's next turn reads it. Nothing is typed into a pane. A mail that names a path and a line range is a correction of those lines. Read that path and answer the sentence under the quote. `foil post --re` writes one room file and wakes the room's members and the seats it names as `@name`, such as `@lead`, except a member whose last file there is a decline. A closed room refuses the post. Only the lead opens a room, changes its members, and closes it. The file states how many files the directory has, and that count does not refuse the write. A decline writes the line `decline` and wakes nobody. `foil seat list` shows name, template, state, worktree, the harness and model recorded at launch, the session id, how many turns this session has started, and the template's current description. `foil seat peek` prints the raw pane tail. Do not treat that text as a status report. `foil memory add` proposes a lesson and prints its id. `foil memory list` shows lessons the lead has already accepted.
+`foil send` writes one mail file, and that seat's next turn reads it. Nothing is typed into a pane. A mail that names a path and a line range is a correction of those lines. Read that path and answer the sentence under the quote. `foil post --re` writes one room file and wakes the room's members and the seats it names as `@name`, such as `@lead`, except a member whose last file there is a decline. A closed room refuses the post. Only the lead opens a room, changes its members, and closes it. The file states how many files the directory has, and that count does not refuse the write. A decline writes the line `decline` and wakes nobody. `foil seat list` shows name, template, state, worktree, the harness and model the seat runs, the session id, how many turns this session has started, and the template's current description. `foil seat peek` prints the raw pane tail. Do not treat that text as a status report. `foil mail list --new` lists only the mail not yet delivered to you. `foil memory add` proposes a lesson and prints its id. `foil memory list` shows lessons the lead has already accepted.
 
 ## What you may not do
 
-You may not spawn a seat, kill a seat, resume a seat, or renew a seat. You may not accept or reject a lesson. You may not edit the roster. Ask the lead when one of those is needed.
+You may not spawn a seat, kill a seat, resume a seat, renew a seat, or swap a seat's model. You may not accept or reject a lesson. You may not edit the roster. Ask the lead when one of those is needed.
 
 ## When the task is only a patch
 

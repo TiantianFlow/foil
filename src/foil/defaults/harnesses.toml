@@ -2,11 +2,14 @@
 # Read live from this package. A global or project file is an optional override.
 # Spawn does not reject a model that is absent from models.
 # Each seat runs its CLI headless: start is the first turn, turn every later one.
+# model-swap in unverified: `foil seat model` resumes one session on another model
+# of the same harness. The live check moves a session from one provider's model to
+# another's through the same CLI config and checks the next turn exits 0.
 
 [[harness]]
 id = "agy"
 transcript = ""
-unverified = ["start", "turn", "session-key", "permission-auto"]
+unverified = ["start", "turn", "session-key", "permission-auto", "model-swap"]
 # stream-json prints conversation_id on its first line, so a killed turn keeps its id.
 start = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--model", "{model}"]
 turn = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--conversation", "{session_id}", "--model", "{model}"]
@@ -23,7 +26,7 @@ auto = ["--dangerously-skip-permissions"]
 [[harness]]
 id = "claude"
 transcript = "claude"
-unverified = ["start", "turn", "permission-auto", "instructions"]
+unverified = ["start", "turn", "permission-auto", "instructions", "model-swap"]
 # AskUserQuestion is off: nobody reads a turn while it runs. The tool list is
 # variadic, so the prompt comes before it and a flag always follows it.
 start = ["claude", "-p", "{prompt}", "--disallowedTools", "AskUserQuestion", "--session-id", "{session_id}", "--model", "{model}", "{instructions}"]
@@ -42,7 +45,7 @@ auto = ["--permission-mode", "auto"]
 [[harness]]
 id = "codex"
 transcript = "codex"
-unverified = ["start", "turn", "session-key", "permission-auto", "wake-queue", "instructions"]
+unverified = ["start", "turn", "session-key", "permission-auto", "wake-queue", "instructions", "model-swap"]
 start = ["codex", "exec", "{permission}", "{instructions}", "--json", "--model", "{model}", "{prompt}"]
 turn = ["codex", "exec", "{permission}", "{instructions}", "--json", "--model", "{model}", "resume", "{session_id}", "{prompt}"]
 # Codex has no file form: the runner fills the text in, as a TOML string, each turn.
@@ -62,7 +65,7 @@ auto = ["--dangerously-bypass-approvals-and-sandbox"]
 [[harness]]
 id = "opencode"
 transcript = "opencode"
-unverified = ["start", "turn", "session-key", "permission-auto", "set-env-question-deny"]
+unverified = ["start", "turn", "session-key", "permission-auto", "set-env-question-deny", "model-swap"]
 start = ["opencode", "run", "{permission}", "--format", "json", "--model", "{model}", "{prompt}"]
 turn = ["opencode", "run", "{permission}", "--format", "json", "--session", "{session_id}", "--model", "{model}", "{prompt}"]
 session_id = "output"
@@ -79,7 +82,7 @@ auto = ["--auto"]
 [[harness]]
 id = "grok"
 transcript = "grok"
-unverified = ["start", "turn", "permission-auto"]
+unverified = ["start", "turn", "permission-auto", "model-swap"]
 start = ["grok", "-p", "{prompt}", "--session-id", "{session_id}", "--model", "{model}"]
 turn = ["grok", "-p", "{prompt}", "--resume", "{session_id}", "--model", "{model}"]
 session_id = "generated"

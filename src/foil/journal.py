@@ -28,6 +28,7 @@ _FIELDS = {
     "pause": ("seat", "exit"),
     "resume": ("seat",),
     "renew": ("seat",),
+    "model": ("seat", "model"),
     "kill": ("seat",),
     "join": ("seat",),
     "leave": ("seat",),

@@ -30,7 +30,7 @@
 
 ### 每项工作都用最合适的模型，不限厂商
 
-模型各有长短：有的更会推理，有的写代码更快，有的更便宜，有的这周还剩额度。在运筹里，每个角色是一个模板，里面是一份有序的 harness 列表，每一项是一个 id 和可选的模型。该角色每启动一次就取下一项，所以换掉的主座也会轮到下一项。主座可以用擅长推理的模型做规划，实现者可以用快速的模型，审查者可以来自另一家厂商，这又多了一层独立性：训练不同，盲区也不同。每个席位各自使用自己 CLI 的登录，工作因此分摊到你已经付费的多个订阅上。运筹从不保存你的密钥或登录信息。
+模型各有长短：有的更会推理，有的写代码更快，有的更便宜，有的这周还剩额度。在运筹里，每个角色是一个模板，里面是一份有序的 harness 列表，每一项是一个 id 和可选的模型。该角色每启动一次就取下一项，所以换掉的主座也会轮到下一项。主座可以用擅长推理的模型做规划，实现者可以用快速的模型，审查者可以来自另一家厂商，这又多了一层独立性：训练不同，盲区也不同。席位也可以在目标进行中换模型：告诉你的 Agent，`foil seat model NAME MODEL` 就会把那个席位（包括主座）换到同一个 CLI 的另一个模型上，会话不变，从它的下一轮开始生效。每个席位各自使用自己 CLI 的登录，工作因此分摊到你已经付费的多个订阅上。运筹从不保存你的密钥或登录信息。
 
 ## 它如何运转
 
@@ -81,7 +81,7 @@ flowchart TB
 - **由你自己的 Agent 来带领舰队。** 你不需要操作仪表盘，也不用亲手把 Agent 连在一起。你只要告诉自己常用的那个 Agent 想做什么，用哪个界面都行，只要它能在你的仓库里执行命令。它作为主座加入，安排人手，有问题直接问你。
 - **每个 CLI 都按原样使用。** 运筹用每个 CLI 自己公开的无界面参数运行它，在同一个会话上一次一轮，下一轮的提示列出新文件的路径；消息本身留在文件里。它从不读屏幕去猜 Agent 在做什么，所以 CLI 升级很少会让它失效；接入新的 CLI 只需要一个小小的预设文件，不用写代码。
 - **有 tmux 的地方就能跑。** 一个命令行工具，自己没有守护进程，另有一个可选的只读网页，可以在 Linux 或 macOS 上运行，本机或通过 SSH 连到远程机器都行。关掉终端，舰队照样工作；用 tmux 重新连上即可。
-- **没有暗箱。** 邮件、任务、状态和经验都是普通文件，工作成果落在普通的 Git 分支上。你可以直接阅读、搜索或修改其中任何一项。它们经得住 tmux 会话被杀或机器重启，`foil seat resume` 会把席位重新拉起来。上下文快满的席位写一份交接，`foil seat renew` 用新会话接着做，名字、工作树和分支都不变。
+- **没有暗箱。** 邮件、任务、状态和经验都是普通文件，工作成果落在普通的 Git 分支上。你可以直接阅读、搜索或修改其中任何一项。它们经得住 tmux 会话被杀或机器重启，`foil seat resume` 会把席位重新拉起来。上下文快满，或同一会话到了 25 轮的席位，写一份交接，`foil seat renew` 用新会话接着做，名字、工作树和分支都不变。
 
 ## 演示
 
@@ -162,7 +162,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 ### 如果什么都没发生
 
-运行 `foil seat list`。状态一列说明席位是 `working`（一轮正在运行）、`idle`（在等邮件）、`paused` 还是 `dead`，下一列是它的会话 id。然后对那个席位运行 `foil seat peek`：窗格里，每一轮的输出夹在 `foil: turn started` 和 `foil: turn ended` 两行之间。失败的一轮会在 30 秒、2 分钟和 8 分钟后重试；之后席位变成 `paused`，运筹把原因发邮件给主座（或你）。修好原因，比如过期的登录（手动运行一次那个 CLI），再运行 `foil seat resume NAME`。死掉的席位会变成一封来自 `foil`、写明席位名字的邮件，`foil seat resume` 在同一个会话上重启它。
+运行 `foil seat list`。状态一列说明席位是 `working`（一轮正在运行）、`idle`（在等邮件）、`paused` 还是 `dead`，下一列是它的会话 id。然后对那个席位运行 `foil seat peek`：窗格里，每一轮的输出夹在 `foil: turn started` 和 `foil: turn ended` 两行之间。失败的一轮会在 30 秒、2 分钟和 8 分钟后重试；之后席位变成 `paused`，运筹把原因发邮件给主座（或你）。修好原因，比如过期的登录（手动运行一次那个 CLI），再运行 `foil seat resume NAME`。如果是某个模型的额度用完了，而同一个 CLI 还能用另一个模型，先运行 `foil seat model NAME MODEL` 再恢复，会话就在那个模型上继续。死掉的席位会变成一封来自 `foil`、写明席位名字的邮件，`foil seat resume` 在同一个会话上重启它。
 
 ## 在浏览器里查看
 
@@ -191,6 +191,6 @@ FOIL_FLEET=docs foil send lead "the answer"
 - [docs/demo.zh-CN.md](docs/demo.zh-CN.md) — 一次真实运行，从 `foil init` 到修复被合并
 - [docs/architecture.md](docs/architecture.md) — 组件、数据流和模块边界
 - [docs/mcp.md](docs/mcp.md) — 在本机或另一台机器接入 MCP 客户端，并用 webhook 唤醒它
-- [skills/joined.md](skills/joined.md)、[skills/lead.md](skills/lead.md)、[skills/worker.md](skills/worker.md) — 每个角色运行哪些命令
+- [skills/joined.md](skills/joined.md)、[skills/lead.md](skills/lead.md)、[skills/worker.md](skills/worker.md)、[skills/master.md](skills/master.md) — 每个角色运行哪些命令
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 搭建与检查
 - [CHANGELOG.md](CHANGELOG.md) — 版本历史

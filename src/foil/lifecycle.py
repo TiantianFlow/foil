@@ -31,12 +31,14 @@ from foil.presets import (
     entry_label,
     expand_argv,
     fleet_overrides,
+    harnesses_listing,
     installed_harness,
     installed_presets,
     load_preset,
     load_template,
     model_warning,
     persona_text,
+    preset_ids,
     read_description,
     read_roles,
     rotation_index,
@@ -61,11 +63,13 @@ from foil.project import (
 from foil.runner import (
     RENEW_FIELDS,
     empty_record,
+    load_plan,
     load_record,
     raise_lesson,
     record_path,
     remember_session,
     save_record,
+    swap_session_model,
 )
 from foil.store import (
     SAFE_ID,
@@ -490,6 +494,8 @@ _LEAD_COMMANDS = """foil seat spawn TEMPLATE [--name NAME] [--task TEXT]
 foil seat kill NAME
 foil seat archive NAME
 foil seat resume [NAME]
+foil seat renew NAME [--harness ID/MODEL]
+foil seat model NAME MODEL
 foil seat list [--json] [--archived]
 foil seat peek NAME [--lines N]
 foil send TO TEXT
@@ -505,7 +511,8 @@ foil memory accept ID
 foil memory reject ID
 foil roster list [--json]
 foil roster show ROLE [--json]
-foil roster update ROLE FIELD=VALUE"""
+foil roster update ROLE FIELD=VALUE
+foil decide TEXT --why TEXT"""
 
 _WORKER_COMMANDS = """foil seat list [--json]
 foil seat peek NAME [--lines N]
@@ -517,7 +524,8 @@ foil board read PATH [--json]
 foil board list PATTERN [--json]
 foil board list --open --mine [--json]
 foil memory add TEXT [--replaces ID]
-foil memory list [--all] [--json]"""
+foil memory list [--all] [--json]
+foil decide TEXT --why TEXT"""
 
 _JOINED_COMMANDS = """foil seat kill --all
 foil seat leave
@@ -625,7 +633,9 @@ def _instruction(
     )
     commands = _LEAD_COMMANDS if lead else _WORKER_COMMANDS
     if joined:
-        commands = f"{commands}\n{_JOINED_COMMANDS}"
+        # The joined list's roster update adds --project to the lead's line.
+        lead_lines = commands.replace("foil roster update ROLE FIELD=VALUE\n", "")
+        commands = f"{lead_lines}\n{_JOINED_COMMANDS}"
     lines = [
         f"Written by foil {__version__}.",
         f"You are seat `{seat}`. Lead is `lead`.",
@@ -1495,7 +1505,7 @@ def _fresh_path(root: Path, name: str) -> Path:
 def _clear_turn_markers(root: Path, name: str) -> None:
     """Drop pending renew/resume markers so a reused seat name cannot inherit them."""
 
-    for suffix in (".fresh", ".renew", ".resume"):
+    for suffix in (".fresh", ".renew", ".resume", ".model"):
         path = record_path(_board(root), name, suffix)
         if path.is_file() and not path.is_symlink():
             with contextlib.suppress(OSError):
@@ -1698,6 +1708,11 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     # Pending until the runner adopts or resume starts, so a clobbered turns file cannot
     # resume the new harness on the old session (output presets included).
     write_bytes(_fresh_path(root, name), b"")
+    # The renew's plan replaces a model swap the runner has not read (F47).
+    swap = record_path(_board(root), name, ".model")
+    if swap.is_file() and not swap.is_symlink():
+        with contextlib.suppress(OSError):
+            swap.unlink()
     present = _present(root, name)
     branch = record.get("branch", "") if name == "lead" else ""
     turns = load_record(_board(root), name)
@@ -1752,6 +1767,127 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
         write_bytes(record_path(_board(root), name, ".renew"), json.dumps(present).encode())
     note(fleet_dir(root), "renew", seat=name)
     print(f"renewed seat '{name}' on {entry_label(chosen)}")
+
+
+def _swap_target(root: Path, name: str, harness: str, preset: dict, model: str) -> str:
+    """The model `seat model` sets, unchanged. A model of another harness is refused (F47)."""
+
+    if not model or model.startswith("-") or any(ord(char) < 32 for char in model):
+        raise FoilError(f"foil: invalid model '{shown(model)}'")
+    scan(model)
+    if model in preset["models"]:
+        return model
+    # ID/MODEL names another harness, as renew --harness does. A model only
+    # another harness lists is that harness's too, when this one lists any.
+    prefix, separator, rest = model.partition("/")
+    other, named = "", model
+    if separator and rest and prefix != harness and prefix in preset_ids(root)[0]:
+        other, named = prefix, rest
+    elif preset["models"]:
+        listing = [item for item in harnesses_listing(root, model) if item != harness]
+        other = listing[0] if listing else ""
+    if other:
+        raise FoilError(
+            f"foil: seat '{shown(name)}' runs harness '{harness}', and a session cannot "
+            f"move to harness '{other}'. Run foil seat renew {name} --harness "
+            f"{other}/{shown(named)} after its handoff, or add the model to the "
+            f"models of harness '{harness}' if that harness serves it."
+        )
+    return model
+
+
+def model_seat(root: Path, name: str, model: str) -> None:
+    """Swap a launched seat's model on the same harness and session (F47).
+
+    An alive runner reads the new plan before its next turn. A dead seat's
+    resume launches with the new model, because resume uses the recorded one.
+    """
+
+    registry = load_registry(root)
+    record = dict(_known(registry, name))
+    state = _state(registry, name, record)
+    if state == "joined":
+        raise FoilError(
+            "foil: lead is joined. Its model is your own harness's setting, not Foil's."
+        )
+    if state == "killed":
+        raise FoilError(f"foil: seat '{name}' is killed")
+    harness = str(record.get("harness") or "")
+    preset = load_preset(root, harness)
+    model = _swap_target(root, name, harness, preset, model)
+    old = str(record.get("model") or "")
+    if model == old:
+        print(f"foil: seat '{name}' is already on {entry_label({'id': harness, 'model': model})}")
+        return
+    warning = model_warning(preset, model)
+    if warning:
+        print(warning, file=sys.stderr)
+    window = record.get("window_id") or ""
+    session = record.get("session_id") or ""
+    # An alive seat's plan is read before anything is written, so a plan that
+    # does not load leaves the seat as it was.
+    running = None if state == "dead" else _running_plan(root, name)
+
+    def apply(fresh: dict) -> None:
+        current = fresh["seats"].get(name)
+        if current is None:
+            raise FoilError(f"foil: unknown seat '{shown(name)}'")
+        if current.get("state") == "joined":
+            raise FoilError(JOINED)
+        if current.get("state") == "killed":
+            raise FoilError(f"foil: seat '{shown(name)}' is killed")
+        if (
+            (current.get("window_id") or "") != window
+            or (current.get("session_id") or "") != session
+            or (current.get("harness") or "") != harness
+        ):
+            raise FoilError(f"foil: seat '{shown(name)}' changed")
+        current["model"] = model
+
+    update_registry(root, apply)
+    if running is None:
+        # No runner owns the record, so the session row is written here.
+        _swap_session_model(_board(root), name, session, model)
+    else:
+        _rewrite_plan(root, registry, name, record, preset, model, running)
+        write_bytes(record_path(_board(root), name, ".model"), model.encode())
+    note(fleet_dir(root), "model", seat=name, model=model)
+    print(f"foil: seat '{name}' model {entry_label({'id': harness, 'model': model})}")
+
+
+def _swap_session_model(board: Path, name: str, session: str, model: str) -> None:
+    with exclusive_lock(record_path(board, name).with_suffix(".lock")):
+        turns = load_record(board, name)
+        swap_session_model(turns, turns["session_id"] or session, model)
+        save_record(board, name, turns)
+
+
+def _running_plan(root: Path, name: str) -> dict:
+    path = (fleet_dir(root) / "run" / "plans" / f"{name}.json").resolve()
+    try:
+        return load_plan(path)
+    except (OSError, ValueError) as exc:
+        raise FoilError(f"foil: could not change the model of seat '{shown(name)}'") from exc
+
+
+def _rewrite_plan(
+    root: Path, registry: dict, name: str, record: dict, preset: dict, model: str, plan: dict
+) -> None:
+    """The running plan with the new model. Its session, opening, and instruction stay."""
+
+    _write_plan(
+        root,
+        registry,
+        name,
+        load_template(root, record["template"]),
+        preset,
+        worktree=record["worktree"],
+        session_id=str(plan["session_id"]),
+        model=model,
+        first=str(plan["first"]),
+        restarted=bool(plan["restarted"]),
+        instruction=Path(plan["instruction"]),
+    )
 
 
 def _archive_stamp() -> str:
