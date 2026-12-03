@@ -967,3 +967,51 @@ def test_the_instruction_text_is_a_toml_string_or_names_a_file_too_big_for_argv(
     assert runner._instruction_toml() == json.dumps(
         f"Read {file} before anything else. It is your instruction file."
     )
+
+
+def test_a_model_swap_runs_the_next_turn_on_the_same_session(tmp_path: Path) -> None:
+    """The runner reads the rewritten plan, keeps its session, and starts no turn of its own."""
+
+    log = tmp_path / "argv.log"
+    (tmp_path / "probe.py").write_text(
+        f"import json, sys\nopen({str(log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n",
+        encoding="utf-8",
+    )
+    probe = str(tmp_path / "probe.py")
+
+    def argv(kind: str, model: str) -> list[str]:
+        return [sys.executable, probe, kind, "--model", model, "{session_id}", "{prompt}"]
+
+    plan = _plan(tmp_path, start=argv("start", "old-model"), turn=argv("turn", "old-model"))
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+
+    def calls() -> list[list[str]]:
+        if not log.is_file():
+            return []
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    try:
+        _until(lambda: len(calls()) == 1 and load_record(board, "seat-1")["started"])
+        record = load_record(board, "seat-1")
+        assert record["sessions"][-1]["id"] == "s-1"
+        _write(
+            tmp_path,
+            _plan(tmp_path, start=argv("start", "new-model"), turn=argv("turn", "new-model")),
+        )
+        marker = record_path(board, "seat-1", ".model")
+        marker.write_text("new-model", encoding="utf-8")
+        _until(lambda: not marker.exists())
+        _until(lambda: load_record(board, "seat-1")["sessions"][-1]["model"] == "new-model")
+        time.sleep(1.5)
+        assert len(calls()) == 1
+        write_mail_at(board, "seat-1", "next", "lead")
+        _until(lambda: len(calls()) == 2)
+        kind, flag, model, session = calls()[1][:4]
+        assert (kind, flag, model, session) == ("turn", "--model", "new-model", "s-1")
+        record = load_record(board, "seat-1")
+        assert record["turns"] == 2
+        assert [item["id"] for item in record["sessions"]] == ["s-1"]
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()

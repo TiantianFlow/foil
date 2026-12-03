@@ -97,8 +97,6 @@ A scheduled check is for when no session of yours is running: your harness's sch
 
 Give every schedule an end condition, such as that fleet's `status.md` reaching `state: done` or the human's answer arriving, and delete the schedule once it holds. Tell the human the interval, the end condition, and the log file when you set it up.
 
-After each spawn, wait for that seat's first mail or board file. If none comes in a few minutes, peek it.
-
 ## Several goals
 
 Run one fleet per goal on the same checkout, each named with `FOIL_FLEET`. A lead you spawn from outside a fleet works on its own goal branch, `foil/goal-<fleet>`, and its workers branch from it. `foil seat spawn lead` prints a note for whoever supervises that lead: its branch and worktree, how to hear its mail to `user`, how to answer it, and the `status.md` path.

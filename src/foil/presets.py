@@ -981,6 +981,20 @@ def preset_ids(toplevel: Path) -> tuple[list[str], list[tuple[str, str]]]:
     return sorted(ids), skipped
 
 
+def harnesses_listing(toplevel: Path, model: str) -> list[str]:
+    """Ids whose preset lists ``model``, sorted. A preset that does not load is skipped."""
+
+    found: list[str] = []
+    for harness_id in preset_ids(toplevel)[0]:
+        try:
+            preset = load_preset(toplevel, harness_id)
+        except FoilError:
+            continue
+        if model in preset["models"]:
+            found.append(harness_id)
+    return found
+
+
 def installed_presets(
     toplevel: Path,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:

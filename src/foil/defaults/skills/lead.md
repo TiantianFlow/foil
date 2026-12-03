@@ -100,7 +100,7 @@ Do not use your harness's own prompt that asks the person at the keyboard to pic
 The human reads your chat. Ask there: the decision, the options, your recommendation, and what the fleet does while it waits. Also write the question in `status.md` `questions`, with `state: blocked` when the goal cannot go on without the answer, so the board stays the record. Mail to `user` is refused for you.
 <!-- end -->
 
-## Spawn, kill, archive, resume, and renew
+## Spawn, kill, archive, resume, renew, and model
 
 Spawn a worker from a template. `--task` is the text of the first mail. Pass the task file's path. Foil does not write the task file. The role instructions arrive in the first prompt.
 
@@ -145,7 +145,7 @@ After you spawn or resume a seat, wait for its first mail or board file. If none
 
 When Foil mails that a seat died, paused, or ended a turn without a report, peek it. Then resume it, replace it, or set `state: blocked` with a question that names the seat, its harness, and what the pane shows.
 
-`foil seat list` adds the harness and model recorded at launch, the session id, a turns column for how many turns this session has started, and the template's current description. Its state is `working`, `idle`, or `paused` for a seat whose window is alive.
+`foil seat list` adds the harness and model the seat runs, the session id, a turns column for how many turns this session has started, and the template's current description. Its state is `working`, `idle`, or `paused` for a seat whose window is alive.
 
 See the fleet and a pane without interpreting the pane:
 
@@ -175,15 +175,17 @@ A seat near a full context writes `board/handoffs/<name>.md`, with the goal, the
 foil seat renew implementer-1
 ```
 
-The lead decides that a harness is out of quota. Foil does not. Before renew, copy the session id and `last_exit` from `foil seat list` into the handoff, with the predecessor harness, the task, and the board refs. Prefer `foil seat renew NAME --harness ID/MODEL` when uncommitted work must be kept. Spawn only when a new worktree is acceptable, because spawn does not carry the dirty tree. Renew only when `foil seat list` does not show the seat as `working`. Do not promise a same-session model switch on the built-in presets.
+The lead decides that a harness is out of quota. Foil does not. Before renew, copy the session id and `last_exit` from `foil seat list` into the handoff, with the predecessor harness, the task, and the board refs. Prefer `foil seat renew NAME --harness ID/MODEL` when uncommitted work must be kept. Spawn only when a new worktree is acceptable, because spawn does not carry the dirty tree. Renew only when `foil seat list` does not show the seat as `working`.
 
-Hand off at milestones too, and when `foil seat list` shows 25 turns, not only near a full context: at the end of a round, when a design is accepted, before a coding phase starts, and when Foil mails that a seat is on turn 25 of this session. Foil only reminds you. It does not renew the seat. Ask for the handoff, then renew it. Every call a seat makes resends its whole context, so a seat far below its limit can still resend hundreds of thousands of tokens a call. Ask the seat for its handoff, then renew it. The handoff is the compact state: the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the brief, the latest decision, the open items, and the board files to read. Do not mail a checkpoint into a seat that keeps running. That adds to its context instead of replacing it. Without `--harness`, a renewed seat takes the next entry of its role's list, so it may run on another harness or model. That flag is one renew and does not write the role list or this fleet's harness override. The handoff names the open rooms the seat was in. When you replace a seat with a new one instead, put the new seat in them with `--members` on a reply in each, in place of the old one.
+`foil seat model NAME MODEL` moves a seat, a launched lead included, to another model of its own harness on the same session, from its next turn, with no handoff. A paused seat takes it on resume. A model of another harness, or a session larger than the new model's context window, is a renew with `--harness`. A provider can reject history another provider wrote: when the seat pauses after the swap, swap back, resume it, and renew from its handoff.
+
+Hand off at milestones too, and when `foil seat list` shows 25 turns, not only near a full context: at the end of a round, when a design is accepted, and before a coding phase starts. Foil mails you once at 25 turns. Foil only reminds you. It does not renew the seat. Ask for the handoff, then renew it. Every call a seat makes resends its whole context, so a seat far below its limit can still resend hundreds of thousands of tokens a call. The handoff is the compact state: the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the brief, the latest decision, the open items, and the board files to read. Do not mail a checkpoint into a seat that keeps running. That adds to its context instead of replacing it. Without `--harness`, a renewed seat takes the next entry of its role's list, so it may run on another harness or model. That flag is one renew and does not write the role list or this fleet's harness override. The handoff names the open rooms the seat was in. When you replace a seat with a new one instead, put the new seat in them with `--members` on a reply in each, in place of the old one.
 
 <!-- launched -->
 Near your own full context, at a milestone, or when your own wake says turn 25 of this session, write `board/handoffs/lead.md` the same way, with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the plan, the open tasks, the seats, and the open rooms, then run `foil seat renew lead`. Your next session reads it first. Foil mails you once at that count and does not renew you. Nobody watches context for you.
 <!-- end -->
 <!-- joined -->
-When the human ends the session or the goal is done, write `board/handoffs/lead.md` the same way, with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the plan, the open tasks, the seats, and the open rooms, then leave as Leaving says.
+When the human ends the session or the goal is done, write your handoff and leave as Leaving says.
 <!-- end -->
 
 ```text
@@ -223,12 +225,12 @@ foil roster update reviewer harness=codex/gpt-6.1-sol,claude/opus
 <!-- end -->
 
 <!-- launched -->
-When the roster does not have the role, name it in `status.md` `questions` and wait. You do not write the persona. A caller outside the fleet writes that file and runs the add. `foil roster update ROLE harness=ID/MODEL,ID/MODEL` records fleet memory for that role: that list replaces the role's list in your fleet, in the form `roster list` prints, and each spawn takes the next entry. `foil roster update ROLE model=VALUE` does the same for a role with one entry, and is refused when the list is longer. The default mapping stays. Use them so a researcher or reviewer can be given a stronger model for that ask. Re-read `overrides.toml` before you spawn. Spawn applies the harness and model from that file. You do not pass a harness or a model flag on spawn. Neither command sets `permission`. A new seat takes the next entry of the role's list, and an edited list starts at its first entry. Spawn and `foil roster update` warn when a model is not in that harness's `models`. Use an id that harness lists. A seat already alive keeps the harness and model from its last launch, and resume uses that pair.
+When the roster does not have the role, name it in `status.md` `questions` and wait. You do not write the persona. A caller outside the fleet writes that file and runs the add. `foil roster update ROLE harness=ID/MODEL,ID/MODEL` records fleet memory for that role: that list replaces the role's list in your fleet, in the form `roster list` prints, and each spawn takes the next entry. `foil roster update ROLE model=VALUE` does the same for a role with one entry, and is refused when the list is longer. The default mapping stays. Use them so a researcher or reviewer can be given a stronger model for that ask. Re-read `overrides.toml` before you spawn. Spawn applies the harness and model from that file. You do not pass a harness or a model flag on spawn. Neither command sets `permission`. A new seat takes the next entry of the role's list, and an edited list starts at its first entry. Spawn and `foil roster update` warn when a model is not in that harness's `models`. Use an id that harness lists. A live seat keeps its harness and model until `foil seat model` or a renew changes them, and resume uses that pair.
 
 Use the roster commands above. Do not hand-edit the global role file. A caller outside the fleet writes the project override. You do not. An omitted permission is `auto`. You cannot set `permission`. Changing the mapping while a seat is alive is allowed. That seat keeps its launch pair.
 <!-- end -->
 <!-- joined -->
-Spawn applies the harness and model from `overrides.toml` when it has rows for the role, and from the mapping otherwise. You do not pass a harness or a model flag on spawn. A new seat takes the next entry of the role's list, and an edited list starts at its first entry. Spawn and `foil roster update` warn when a model is not in that harness's `models`. Use an id that harness lists. A seat already alive keeps the harness and model from its last launch, and resume uses that pair. Use the roster commands, not hand edits. An omitted permission is `auto`.
+Spawn applies the harness and model from `overrides.toml` when it has rows for the role, and from the mapping otherwise. You do not pass a harness or a model flag on spawn. A new seat takes the next entry of the role's list, and an edited list starts at its first entry. Spawn and `foil roster update` warn when a model is not in that harness's `models`. Use an id that harness lists. A live seat keeps its harness and model until `foil seat model` or a renew changes them, and resume uses that pair. Use the roster commands, not hand edits. An omitted permission is `auto`.
 <!-- end -->
 
 ## Board and contracts
@@ -244,6 +246,7 @@ Mail is a file with contract `mail/v1`: `from`, `to`, `time`, and an optional `r
 ```text
 foil mail read /absolute/path/of/the/file
 foil mail list
+foil mail list --new
 foil mail list --json
 foil board read tasks/t1.md
 foil board read status.md

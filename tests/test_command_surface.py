@@ -63,7 +63,7 @@ def _flags(*items: FlagSpec, key: bool = True) -> tuple[FlagSpec, ...]:
     return items + ((_AS, _KEY) if key else (_AS,))
 
 
-# docs/requirements.md §6.1 — eighteen top-level commands, forty-four actions.
+# docs/requirements.md §6.1 — eighteen top-level commands, forty-five actions.
 SECTION_6 = CommandSpec(
     flags=_flags(FlagSpec("--version")),
     commands={
@@ -95,6 +95,10 @@ SECTION_6 = CommandSpec(
                 "renew": CommandSpec(
                     flags=_flags(FlagSpec("--harness", metavar="ID/MODEL")),
                     positionals=(PositionalSpec("NAME"),),
+                ),
+                "model": CommandSpec(
+                    flags=_flags(),
+                    positionals=(PositionalSpec("NAME"), PositionalSpec("MODEL")),
                 ),
                 "list": CommandSpec(
                     flags=_flags(
@@ -288,6 +292,7 @@ SECTION_6_SYNOPSES = (
     "foil seat archive NAME",
     "foil seat resume [NAME]",
     "foil seat renew NAME",
+    "foil seat model NAME MODEL",
     "foil seat list",
     "foil seat peek NAME",
     "foil seat join lead",
@@ -455,7 +460,7 @@ def test_section_6_synopses_are_the_requirements_oracle() -> None:
     text = REQUIREMENTS.read_text(encoding="utf-8")
     missing = [synopsis for synopsis in SECTION_6_SYNOPSES if f"`{synopsis}`" not in text]
     assert missing == [], "section 6.1 is missing synopses:\n" + "\n".join(missing)
-    assert "forty-four actions" in text
+    assert "forty-five actions" in text
     assert "eighteen top-level commands" in text
     list_row = next(line for line in text.splitlines() if line.startswith("| `foil seat list`"))
     assert all(flag in list_row for flag in ("--json", "--archived", "--all-fleets"))
