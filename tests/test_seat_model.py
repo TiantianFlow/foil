@@ -252,3 +252,34 @@ def test_an_alive_seat_whose_plan_does_not_load_is_left_as_it_was(
     assert capsys.readouterr().err == "foil: could not change the model of seat 'worker'\n"
     assert load_registry(repo)["seats"]["worker"]["model"] == "sonnet"
     assert not _marker(repo, "worker").exists()
+
+
+def test_the_seat_s_own_harness_prefix_is_dropped_for_a_listed_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _launch(monkeypatch)
+    _worker(repo)
+    assert main(["seat", "model", "worker", "claude/opus"]) == 0
+    assert load_registry(repo)["seats"]["worker"]["model"] == "opus"
+
+
+def test_a_role_that_does_not_load_leaves_an_alive_seat_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _launch(monkeypatch)
+    _worker(repo)
+    _alive(monkeypatch)
+    before = _plan(repo, "worker")
+
+    def broken(*_args: object, **_kwargs: object) -> dict:
+        from foil.errors import FoilError
+
+        raise FoilError("foil: unknown template 'worker'")
+
+    monkeypatch.setattr("foil.lifecycle.load_template", broken)
+    assert main(["seat", "model", "worker", "opus"]) == 1
+    assert load_registry(repo)["seats"]["worker"]["model"] == "sonnet"
+    assert _plan(repo, "worker") == before
+    assert not _marker(repo, "worker").exists()

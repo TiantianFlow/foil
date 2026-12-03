@@ -719,13 +719,16 @@ class Runner:
         marker = record_path(self.board, self.seat, ".model")
         if marker.is_symlink() or not marker.is_file():
             return
+        # Take the marker before the plan, so a second swap's marker is not lost.
         try:
             model = marker.read_text(encoding="utf-8").strip()
-            plan = load_plan(self.plan_path)
-        except (OSError, UnicodeDecodeError, ValueError):
-            return
-        with contextlib.suppress(OSError):
             marker.unlink()
+        except (OSError, UnicodeDecodeError):
+            return
+        try:
+            plan = load_plan(self.plan_path)
+        except (OSError, ValueError):
+            return
         self.plan = plan
         self.environment = self._environment()
         with self._lock:

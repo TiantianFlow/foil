@@ -1777,9 +1777,12 @@ def _swap_target(root: Path, name: str, harness: str, preset: dict, model: str) 
     scan(model)
     if model in preset["models"]:
         return model
+    prefix, separator, rest = model.partition("/")
+    if separator and prefix == harness and rest in preset["models"]:
+        # ID/MODEL on the seat's own harness, the form renew and roster take.
+        return rest
     # ID/MODEL names another harness, as renew --harness does. A model only
     # another harness lists is that harness's too, when this one lists any.
-    prefix, separator, rest = model.partition("/")
     other, named = "", model
     if separator and rest and prefix != harness and prefix in preset_ids(root)[0]:
         other, named = prefix, rest
@@ -1824,9 +1827,9 @@ def model_seat(root: Path, name: str, model: str) -> None:
         print(warning, file=sys.stderr)
     window = record.get("window_id") or ""
     session = record.get("session_id") or ""
-    # An alive seat's plan is read before anything is written, so a plan that
-    # does not load leaves the seat as it was.
-    running = None if state == "dead" else _running_plan(root, name)
+    # An alive seat's new plan is built before anything is written, so a plan or
+    # role that does not load leaves the seat as it was.
+    running = None if state == "dead" else _swapped_plan(root, name, record, preset, model)
 
     def apply(fresh: dict) -> None:
         current = fresh["seats"].get(name)
@@ -1849,7 +1852,7 @@ def model_seat(root: Path, name: str, model: str) -> None:
         # No runner owns the record, so the session row is written here.
         _swap_session_model(_board(root), name, session, model)
     else:
-        _rewrite_plan(root, registry, name, record, preset, model, running)
+        write_bytes((fleet_dir(root) / "run" / "plans" / f"{name}.json").resolve(), running)
         write_bytes(record_path(_board(root), name, ".model"), model.encode())
     note(fleet_dir(root), "model", seat=name, model=model)
     print(f"foil: seat '{name}' model {entry_label({'id': harness, 'model': model})}")
@@ -1862,32 +1865,30 @@ def _swap_session_model(board: Path, name: str, session: str, model: str) -> Non
         save_record(board, name, turns)
 
 
-def _running_plan(root: Path, name: str) -> dict:
+def _swapped_plan(root: Path, name: str, record: dict, preset: dict, model: str) -> bytes:
+    """The running plan with only its argv on the new model, built before any write (F47).
+
+    The session, opening, restart flag, instruction, directory, and environment
+    stay as the runner has them. A plan or role that does not load refuses.
+    """
+
     path = (fleet_dir(root) / "run" / "plans" / f"{name}.json").resolve()
     try:
-        return load_plan(path)
-    except (OSError, ValueError) as exc:
+        plan = load_plan(path)
+        permission = load_template(root, record["template"])["permission"]
+        for kind in ("start", "turn"):
+            plan[kind] = expand_argv(
+                preset,
+                model=model or None,
+                session_id=None,
+                permission=permission,
+                turn=kind == "turn",
+                instruction=str(plan["instruction"]),
+            )
+        scan(plan)
+    except (OSError, ValueError, FoilError) as exc:
         raise FoilError(f"foil: could not change the model of seat '{shown(name)}'") from exc
-
-
-def _rewrite_plan(
-    root: Path, registry: dict, name: str, record: dict, preset: dict, model: str, plan: dict
-) -> None:
-    """The running plan with the new model. Its session, opening, and instruction stay."""
-
-    _write_plan(
-        root,
-        registry,
-        name,
-        load_template(root, record["template"]),
-        preset,
-        worktree=record["worktree"],
-        session_id=str(plan["session_id"]),
-        model=model,
-        first=str(plan["first"]),
-        restarted=bool(plan["restarted"]),
-        instruction=Path(plan["instruction"]),
-    )
+    return json.dumps(plan, sort_keys=True).encode()
 
 
 def _archive_stamp() -> str:
