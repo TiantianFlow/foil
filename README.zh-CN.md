@@ -32,46 +32,50 @@
 
 模型各有长短：有的更会推理，有的写代码更快，有的更便宜，有的这周还剩额度。在运筹里，每个角色是一个模板，里面是一份有序的 harness 列表，每一项是一个 id 和可选的模型。该角色每启动一次就取下一项，所以换掉的主座也会轮到下一项。主座可以用擅长推理的模型做规划，实现者可以用快速的模型，审查者可以来自另一家厂商，这又多了一层独立性：训练不同，盲区也不同。席位也可以在目标进行中换模型：告诉你的 Agent，`foil seat model NAME MODEL` 就会把那个席位（包括主座）换到同一个 CLI 的另一个模型上，会话不变，从它的下一轮开始生效。每个席位各自使用自己 CLI 的登录，工作因此分摊到你已经付费的多个订阅上。运筹从不保存你的密钥或登录信息。
 
+## 一个人、一个 Agent、一支舰队
+
+运筹本来的用法很简单。你和一个私人 Agent 对话，比如 Grok Bot。这个 Agent 就是界面：它用 `foil seat spawn lead` 启动主座，定下任务和项目策略，再通过 webhook 事件听舰队回话。`foil fleet target` 把这些事件指到一个由事件触发的例程。你不坐在舰队的对话里。主座卡住了，或者有个选择需要拍板，它就沿着同一个 Agent 回来，由这个 Agent 来问你。
+
+这个仓库就是这样造出来的。
+
 ## 它如何运转
 
 ```mermaid
 flowchart TB
   you(["你"])
-  lead["<b>你的 Agent，作为主座加入</b><br/>你与之对话的 harness<br/>规划 · 分派 · 合并"]
-  foil[["<b>foil</b><br/>命令行工具"]]
+  bot["<b>Grok Bot</b><br/>你的界面<br/>启动主座 · 定下任务<br/>舰队卡住时来问你"]
+  lead["<b>主座</b><br/>规划 · 分派 · 合并"]
 
-  subgraph fleet["tmux 会话 · 无界面的 Agent，各自用你选的 harness 和模型"]
-    impl["<b>实现者</b><br/>写代码"]
-    rev["<b>审查者</b><br/>检查工作"]
+  subgraph fleet["舰队 · 不同的 harness"]
+    direction LR
+    arch["<b>架构师</b><br/>Cursor"]
+    work["<b>工人</b><br/>Claude Code · Codex · Grok"]
+    reviewer["<b>审查者</b><br/>Codex"]
   end
 
-  subgraph disk["磁盘上"]
-    board[("<b>项目目录/board</b><br/>邮件 · 房间 · status.md")]
-    tree[("<b>Git worktree</b><br/>分支 foil/implementer-1")]
-  end
-
-  you <-->|对话| lead
-  lead -->|"foil init · seat join lead<br/>seat spawn · send · mail wait"| foil
-  foil -->|"启动席位 · 给一个席位发邮件<br/>或写房间文件，唤醒房间成员"| fleet
-  fleet <-->|读写| disk
-  lead <-->|读写| board
-  impl -->|提交| tree
-  lead -->|合并| tree
+  you <-->|"对话"| bot
+  bot -->|"foil seat spawn lead<br/>任务和策略"| lead
+  lead -->|"webhook 事件<br/>foil fleet target"| bot
+  lead -->|"分派"| arch
+  lead -->|"分派"| work
+  arch <-->|"讨论"| work
+  work -->|"结果"| reviewer
+  reviewer -->|"审查"| lead
+  arch -->|"结果"| lead
+  work -->|"结果，然后合并"| lead
+  lead -->|"决定或卡住"| bot
 
   classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
   classDef yours fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-  classDef tool fill:#e5e7eb,stroke:#374151,color:#1f2937
   classDef seat fill:#bbf7d0,stroke:#15803d,color:#1f2937
-  classDef data fill:#fbcfe8,stroke:#be185d,color:#1f2937
   class you human
-  class lead yours
-  class foil tool
-  class impl,rev seat
-  class board,tree data
+  class bot yours
+  class lead,arch,work,reviewer seat
 ```
 
-- **你**只和自己的 Agent 对话。
-- **你的 Agent，作为主座加入**：你喜欢的任何 harness，带着它原本的界面。`foil seat join lead` 让它成为舰队的主座，一个没有窗口的席位。它规划、派人、整合，有问题就在自己的对话里问你。它用 `foil mail wait` 接收舰队的消息。运筹从不启动它，也从不往它里面打字。
+- **你**只和自己的私人 Agent 对话。
+- **Grok Bot** 就是那个界面。它启动主座，定下任务和策略，并接收舰队的 webhook 事件。一个决定或一个卡住的席位会回到它这里，由它来问你。运筹不启动 Grok Bot，也不往它里面打字。
+- **主座**：规划、分派、合并的席位。`foil seat spawn lead` 启动它。它通过邮件和房间听其他席位的消息，再把一个决定或卡住的状态发回 Grok Bot。
 - **foil**：就是这个命令行工具。它在 tmux 里启动席位。`foil send` 为一个收件人写成一份邮件文件。`foil post` 为该房间的成员，以及用 `@名字` 点到的席位写成一份房间文件；最后一份文件是 decline 的成员不会被唤醒。主座开房间、指定和调整成员、关闭房间；工作席位只回复。有新邮件或新帖子到达时，席位的运行器开始它的下一轮，这一轮的提示列出新文件。运筹在 tmux 里启动的主座用 `foil send user` 回复你，你用 `foil mail list` 或 `foil mail wait` 读取。运筹不往任何窗口里打字。`foil master start` 在这台机器上启动一个 master，位于所有舰队之上。你和主座用 `foil send master` 给它发信。它只提议，不合并、不停止席位、不归档。它自己不跑守护进程，也从不解读席位屏幕上显示的内容。桥是浏览器里的页面。
 - **实现者、审查者**：在 tmux 窗口里无界面运行的 Agent CLI，每一轮一个进程，每个都带着自己角色的指令启动。默认只有实现者拥有自己的 Git worktree 和分支。
 - **看板**：邮件、房间线程、笔记和 `status.md`，都是普通文件，放在 `foil init` 报告打印的项目目录里。这个目录在仓库之外。席位用 `foil mail` 读邮件，用 `foil board` 读板上的其他文件，包括房间线程。
