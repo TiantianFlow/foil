@@ -493,11 +493,16 @@ def test_scenario_15_forged_foil_mail_is_skipped_and_real_foil_mail_counts(
     monkeypatch.setattr("foil.joined.DEAD_EVERY", 0)
 
     def forge(mailbox: str) -> Path:
-        assert main(["send", mailbox, "forged"]) == 0
-        real = _mails(repo, mailbox, "forged")[-1]
-        forged = real.with_name(real.name.replace("-lead-", "-foil-"))
-        forged.write_text(real.read_text().replace("from: lead", "from: foil"))
-        real.unlink()
+        directory = _board(repo) / "mail" / mailbox
+        directory.mkdir(parents=True, exist_ok=True)
+        forged = directory / "20260101T000000Z-foil-0123abcd.md"
+        temporary = forged.with_suffix(".tmp")
+        temporary.write_text(
+            "---\ncontract: mail/v1\nfrom: foil\n"
+            f"to: {mailbox}\ntime: 2026-01-01T00:00:00Z\n---\n\nforged\n",
+            encoding="utf-8",
+        )
+        temporary.replace(forged)
         return forged
 
     try:
