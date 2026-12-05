@@ -11,6 +11,7 @@ Notable changes to Foil, newest first.
 
 ### Changed
 
+- The English and Chinese READMEs now follow one failing test from assignment to review and link to operating guides for setup, recovery, and the Bridge.
 - The lead skill, which a joined lead reads too, says how to move a seat to another model of its own harness with `foil seat model`, when that is a renew instead, and what to do when the seat pauses after the swap. It drops the line that said a same-session model switch was not possible. The master swaps a model only when the human's own message asks for it. The worker skill says it may not swap a model. (F47)
 - A seat's instruction file lists the commands that role may run as of this release. A lead's list adds `seat renew`, `seat model`, and `decide`, and a worker's adds `decide`, which their skills already told them to run. A joined lead's list names `roster update` once, with `--project`. The lead and worker skills list `foil mail list --new`, which the instruction file already told seats to run after a renew or a restart. `seat list` in the skills shows the model the seat runs, not only the one from its launch.
 - The README says a seat can change model on the same session, that a seat at 25 turns of one session writes a handoff too, how a paused seat on an exhausted model continues on another, and links the master skill.
