@@ -32,46 +32,50 @@ In Foil, every seat starts clean and sees only its role and its task. The review
 
 Models differ. Some reason better, some write code faster, some cost less, and some still have usage left this week. In Foil, each role is a template with an ordered list of harness entries. Each entry is an id and an optional model, and each spawn of that role takes the next entry, so a replaced lead moves on too. The lead can plan on a strong reasoning model, implementers can run on a fast one, and the reviewer can come from a different vendor, which adds a second kind of independence: different training, different blind spots. A seat can also change model mid-goal: ask your agent, and `foil seat model NAME MODEL` moves that seat, the lead included, to another model of the same CLI on the same session, from its next turn. Each seat uses its own CLI's login, so the work spreads across subscriptions you already pay for. Foil never stores your keys or logins.
 
+## A person, one agent, a fleet
+
+The way Foil is meant to be used is simple. You talk to a personal agent, such as Grok Bot. That agent is the interface: it spawns the lead with `foil seat spawn lead`, sets the mandate and the project strategy, and hears the fleet back through webhook events, which `foil fleet target` points at an event-triggered routine. You do not sit in the fleet's chat. When the lead is blocked, or a choice needs a decision, it comes back through that same agent, and the agent asks you.
+
+This repository is built that way.
+
 ## How it works
 
 ```mermaid
 flowchart TB
   you(["You"])
-  lead["<b>Your agent, joined as lead</b><br/>the harness you chat with<br/>plans · delegates · merges"]
-  foil[["<b>foil</b><br/>command-line tool"]]
+  bot["<b>Grok Bot</b><br/>your interface<br/>spawns the lead · sets the mandate<br/>asks you when the fleet is stuck"]
+  lead["<b>Lead</b><br/>plans · dispatches · merges"]
 
-  subgraph fleet["tmux session · headless agents, each on the harness and model you pick"]
-    impl["<b>Implementer</b><br/>writes the code"]
-    rev["<b>Reviewer</b><br/>checks the work"]
+  subgraph fleet["Fleet · mixed harnesses"]
+    direction LR
+    arch["<b>Architect</b><br/>Cursor"]
+    work["<b>Worker</b><br/>Claude Code · Codex · Grok"]
+    reviewer["<b>Reviewer</b><br/>Codex"]
   end
 
-  subgraph disk["On disk"]
-    board[("<b>project folder/board</b><br/>mail · room · status.md")]
-    tree[("<b>Git worktree</b><br/>branch foil/implementer-1")]
-  end
-
-  you <-->|chat| lead
-  lead -->|"foil init · seat join lead<br/>seat spawn · send · mail wait"| foil
-  foil -->|"launch seats · send mail to one seat<br/>or post to a room that wakes its members"| fleet
-  fleet <-->|read and write| disk
-  lead <-->|read and write| board
-  impl -->|commit| tree
-  lead -->|merge| tree
+  you <-->|"talk"| bot
+  bot -->|"foil seat spawn lead<br/>mandate and strategy"| lead
+  lead -->|"webhook events<br/>foil fleet target"| bot
+  lead -->|"dispatch"| arch
+  lead -->|"dispatch"| work
+  arch <-->|"discuss"| work
+  work -->|"result"| reviewer
+  reviewer -->|"review"| lead
+  arch -->|"result"| lead
+  work -->|"result, then merge"| lead
+  lead -->|"decide or blocked"| bot
 
   classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
   classDef yours fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-  classDef tool fill:#e5e7eb,stroke:#374151,color:#1f2937
   classDef seat fill:#bbf7d0,stroke:#15803d,color:#1f2937
-  classDef data fill:#fbcfe8,stroke:#be185d,color:#1f2937
   class you human
-  class lead yours
-  class foil tool
-  class impl,rev seat
-  class board,tree data
+  class bot yours
+  class lead,arch,work,reviewer seat
 ```
 
-- **You** talk only to your own agent.
-- **Your agent, joined as lead**: any harness you like, with its normal interface. `foil seat join lead` makes it the fleet's lead, a seat with no window. It plans, staffs, integrates, and asks you in its own chat. It hears from the fleet with `foil mail wait`. Foil never launches it or types into it.
+- **You** talk only to your personal agent.
+- **Grok Bot** is that interface. It spawns the lead, sets the mandate and the strategy, and receives the fleet's webhook events. A decision or a blocked seat comes back to it, and it asks you. Foil does not launch Grok Bot or type into it.
+- **Lead**: the seat that plans, dispatches, and merges. `foil seat spawn lead` starts it. It hears from the other seats through mail and rooms, and it sends a decision or a blocked state back to Grok Bot.
 - **foil**: this command-line tool. It launches seats in tmux. `foil send` writes one mail file for one recipient. `foil post` writes one room file for that room's members and the seats it names as `@name`, except a member whose last file there is a decline. The lead opens a room with its members, changes them, and closes it; a worker only replies. A seat's runner starts its next turn when mail or a post for it arrives, and that turn's prompt lists the new files. `foil fleet pause` stops every runner in that fleet from starting a turn, including a new seat's first turn, and queues the mail until `foil fleet resume`. A turn already running finishes. A lead Foil launched in tmux answers you with `foil send user`, which you read with `foil mail list` or `foil mail wait`. Nothing is typed into a window. `foil master start` runs one master for this machine, above every fleet. You and a lead mail it with `foil send master`. It proposes; it does not merge, kill, or archive. It runs no daemon of its own and never interprets what is on a seat's screen. The Bridge is the page in your browser.
 - **Implementer, reviewer**: agent CLIs run headless in tmux windows, one process per turn, each started with its role's instructions. By default only the implementer gets its own Git worktree and branch.
 - **Board**: mail, room threads, notes, and `status.md`, as plain files in the project folder `foil init` prints. That folder is outside the repository. Seats read mail with `foil mail` and other board files, including room threads, with `foil board`.
