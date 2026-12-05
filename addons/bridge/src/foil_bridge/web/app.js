@@ -80,7 +80,7 @@ function deviceRows(rows) {
         row !== null &&
         typeof row === "object" &&
         textField(row.id) &&
-        (row.created === undefined || typeof row.created === "string") &&
+        typeof row.created === "string" &&
         DEVICE_ID.test(row.id),
     )
   ) {
@@ -152,6 +152,7 @@ async function reloadDevices(item) {
     const response = await fetch("/v1/devices", { headers: headers() });
     if (response.status === 401) {
       if (generation !== deviceRead || generation < deviceShown) return;
+      deviceFailed = generation;
       refused("#lede");
       if (item && item.isConnected) {
         noteOn(item, UNVERIFIED);
@@ -204,6 +205,8 @@ async function revokeDevice(id, item) {
   } catch {
     button.disabled = false;
     unreachable("#lede");
+    noteOn(item, UNVERIFIED);
+    item.querySelector("button:last-of-type").hidden = false;
     return;
   }
   if (response.status === 401) {
@@ -366,6 +369,7 @@ document.querySelector("#mint").addEventListener("click", async (event) => {
     return;
   }
   if (response.status === 401) {
+    clearCode();
     refused("#lede");
     finishMint(button);
     return;

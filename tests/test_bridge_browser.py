@@ -905,7 +905,7 @@ def test_a_paired_session_keeps_a_device_list_retry(
 def test_a_malformed_device_row_offers_try_again_and_no_revoke(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
-    """An empty object or a null entry is not drawn, and a real row still is."""
+    """A row missing a field is not drawn, and a real row still is."""
 
     monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
     server = open_server(0)
@@ -951,6 +951,20 @@ def test_a_malformed_device_row_offers_try_again_and_no_revoke(
         expect(page).to_have_url(re.compile(r"again=1"))
         page.wait_for_timeout(300)
         assert posts["n"] == before
+        page.unroute("**/v1/devices")
+        page.route(
+            "**/v1/devices",
+            _devices(b'[{"id":"abcd1234abcd1234"}]'),
+        )
+        page.reload()
+        expect(page.locator("#devices")).to_contain_text(
+            "The result could not be verified."
+        )
+        expect(
+            page.locator("#devices").get_by_role("button", name="Try again")
+        ).to_be_visible()
+        expect(page.locator("#devices li span:not(.refused)")).to_have_count(0)
+        expect(page.get_by_role("button", name="Revoke")).to_have_count(0)
         page.unroute("**/v1/devices")
         page.route(
             "**/v1/devices",
@@ -1675,6 +1689,60 @@ def test_an_unverified_write_offers_a_read(
         thread.join(timeout=5)
 
 
+def test_an_aborted_revoke_keeps_the_row_recovery(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    assert token is not None
+    origin = f"http://127.0.0.1:{port}"
+    device = "0123456789abcdef"
+    context = browser.new_context()
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+    def list_device(route) -> None:
+        if route.request.method == "GET" and route.request.url.endswith("/v1/devices"):
+            route.fulfill(
+                status=200,
+                body=f'[{{"id":"{device}","created":"2026-12-01T00:00:00Z"}}]'.encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            return
+        route.fallback()
+
+    try:
+        page.route("**/v1/devices", list_device)
+        page.goto(f"{origin}/desk?token={token}")
+        row = page.locator("#devices li")
+        expect(row).to_contain_text(device)
+        page.route("**/v1/devices/*/revoke", lambda route: route.abort())
+        revoke = row.get_by_role("button", name="Revoke")
+        revoke.click()
+        expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
+        expect(row).to_contain_text("The result could not be verified.")
+        retry = row.get_by_role("button", name="Try again")
+        expect(retry).to_be_visible()
+        expect(revoke).to_be_enabled()
+        page.unroute("**/v1/devices/*/revoke")
+        retry.click()
+        expect(page.locator("#devices .refused")).to_have_count(0)
+        expect(row).to_contain_text(device)
+        assert errors == []
+    finally:
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_a_missing_or_aged_date_does_not_misstate_expiry(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
@@ -2213,7 +2281,7 @@ def test_a_late_device_read_does_not_replace_a_newer_one(
         again.click()
         again.click()
         both()
-        rows = f'[{{"id":"{device}"}}]'.encode()
+        rows = f'[{{"id":"{device}","created":"2026-12-01T00:00:00Z"}}]'.encode()
         older, newer = parked
         if slow_fails:
             settle(newer, 200, rows)
@@ -2235,16 +2303,84 @@ def test_a_late_device_read_does_not_replace_a_newer_one(
         expect(page.locator("#devices .refused")).to_have_count(0)
         expect(page.locator("#devices li")).to_have_count(1)
 
+    def newest_401() -> None:
+        nonlocal mode
+        mode = "fail"
+        page.reload()
+        expect(page.locator("#devices")).to_contain_text("The result could not be verified.")
+        parked.clear()
+        mode = "hold"
+        again = page.locator("#devices").get_by_role("button", name="Try again")
+        again.click()
+        again.click()
+        both()
+        rows = f'[{{"id":"{device}","created":"2026-12-01T00:00:00Z"}}]'.encode()
+        older, newer = parked
+        settle(newer, 401, b"")
+        expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+        expect(page.locator("#devices")).to_contain_text("The result could not be verified.")
+        settle(older, 200, rows)
+        expect(page.locator("#devices")).to_contain_text(device)
+        expect(page.locator("#devices .refused")).to_have_count(0)
+        expect(page.get_by_role("button", name="Revoke")).to_have_count(1)
+
     try:
         page.route("**/v1/devices", devices)
         page.goto(f"{origin}/desk?token={token}")
         expect(page.locator("#devices li")).to_have_count(1)
         order(True)
         order(False)
+        newest_401()
     finally:
         for route in parked:
             with contextlib.suppress(Exception):
                 route.fulfill(status=500, body=b"")  # type: ignore[attr-defined]
+        context.close()
+        server.stopped.set()
+        server.watch.stop()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_a_401_mint_clears_the_previous_code(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    monkeypatch.setattr(
+        "foil_bridge.tailnet.tailnet", lambda: ("box.tail1234.ts.net", "owner@github")
+    )
+    server = open_server(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    token = read_desk_token()
+    assert token is not None
+    origin = f"http://127.0.0.1:{port}"
+    context = browser.new_context()
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    try:
+        page.goto(f"{origin}/desk?token={token}")
+        mint = page.get_by_role("button", name="Show a code")
+        mint.click()
+        expect(page.locator("#code")).to_be_visible()
+        expect(page.locator("#qr")).to_be_visible()
+        page.route(
+            "**/v1/pairing",
+            lambda route: route.fulfill(status=401, body=b"")
+            if route.request.method == "POST"
+            else route.fallback(),
+        )
+        mint.click()
+        expect(page.locator("#lede")).to_contain_text(_RECOVERY)
+        expect(page.locator("#code")).to_be_hidden()
+        expect(page.locator("#code")).to_have_text("")
+        expect(page.locator("#qr")).to_be_hidden()
+        assert page.locator("#qr").get_attribute("src") in {None, ""}
+        expect(mint).to_be_enabled()
+        assert errors == []
+    finally:
         context.close()
         server.stopped.set()
         server.watch.stop()
