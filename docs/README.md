@@ -9,6 +9,8 @@
 | [plan-v0.3.0.md](plan-v0.3.0.md) | The plan for 0.3.0: mail and board reads (issue #12) and roster commands (issue #10). |
 | [plan-v0.3.1.md](plan-v0.3.1.md) | The plan for 0.3.1: the roster and the live fleet in `roster list` and `seat list`, and seats that start behind a harness dialog (issue #15), upgrading between goals (issue #14), and persona detail (issue #17). |
 | [architecture.md](architecture.md) | Components, data flow, and module boundaries of the implementation. |
+| [operating.md](operating.md) | Setup and operation: first-fleet onboarding, roles and models, schedules, recovery, webhooks, upgrades, board mechanics, the Bridge, and limits. |
+| [operating.zh-CN.md](operating.zh-CN.md) | The Chinese operating guide, covering the same setup and operating procedures. |
 | [mcp.md](mcp.md) | How to add the Foil MCP server on this machine and from another machine, and how a webhook wakes a client. |
 | [mcp-client.md](mcp-client.md) | The skill a client loads: speak as the human to the master, and do not act as the master. |
 | [live-runs.md](live-runs.md) | The latest result of each live-tier scenario for each harness CLI, with that CLI's version. The live tier writes it. |
