@@ -125,9 +125,12 @@ def test_a_failed_turn_and_a_dead_runner_stay_peekable(
         assert main(["seat", "spawn", "lead"]) == 0
         assert _until(lambda: "foil: turn ended (exit 1)" in _peek(capsys))
         assert "stub harness failed" in _peek(capsys)
-        assert main(["seat", "list", "--json"]) == 0
-        row = json.loads(capsys.readouterr().out)[0]
-        assert (row["state"], row["last_exit"]) == ("idle", 1)
+        def failed_turn_is_idle() -> bool:
+            assert main(["seat", "list", "--json"]) == 0
+            row = json.loads(capsys.readouterr().out)[0]
+            return (row["state"], row["last_exit"]) == ("idle", 1)
+
+        assert _until(failed_turn_is_idle)
 
         pid = subprocess.run(
             [real, "-L", socket, "list-panes", "-a", "-F", "#{pane_pid}"],
