@@ -55,14 +55,14 @@ flowchart TB
 
   you <-->|"对话"| bot
   bot -->|"foil seat spawn lead<br/>任务和策略"| lead
-  lead -->|"webhook 事件<br/>foil fleet target"| bot
+  lead -->|"webhook 事件<br/>foil fleet target<br/>由事件触发的例程"| bot
   lead -->|"分派"| arch
   lead -->|"分派"| work
   arch <-->|"讨论"| work
   work -->|"结果"| reviewer
   reviewer -->|"审查"| lead
   arch -->|"结果"| lead
-  work -->|"结果，然后合并"| lead
+  work -->|"结果，供主座合并"| lead
   lead -->|"决定或卡住"| bot
 
   classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
