@@ -55,14 +55,14 @@ flowchart TB
 
   you <-->|"talk"| bot
   bot -->|"foil seat spawn lead<br/>mandate and strategy"| lead
-  lead -->|"webhook events<br/>foil fleet target"| bot
+  lead -->|"webhook events<br/>foil fleet target<br/>event-triggered routine"| bot
   lead -->|"dispatch"| arch
   lead -->|"dispatch"| work
   arch <-->|"discuss"| work
   work -->|"result"| reviewer
   reviewer -->|"review"| lead
   arch -->|"result"| lead
-  work -->|"result, then merge"| lead
+  work -->|"result for lead merge"| lead
   lead -->|"decide or blocked"| bot
 
   classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
