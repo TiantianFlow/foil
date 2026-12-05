@@ -1282,6 +1282,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.reload()
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
             box = page.locator("#notify input[data-kind=question]")
+            expect(box).to_have_attribute("data-saved", "off")
             expect(box).not_to_be_checked()
             page.route(
                 "**/v1/push/settings",
@@ -1289,7 +1290,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                 if route.request.method == "POST"
                 else route.continue_(),
             )
-            box.check()
+            box.click()
             expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
             expect(
                 page.locator("#notify-note").get_by_role("button", name="Try again")
@@ -1311,6 +1312,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.unroute("**/*")
             page.unroute("**/v1/push/settings")
             box = page.locator("#notify input[data-kind=question]")
+            expect(box).to_have_attribute("data-saved", "off")
             settings = {"n": 0}
 
             def _settings(route: object) -> None:
@@ -1326,7 +1328,8 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.route("**/v1/push/settings", _settings)
             box.check()
             expect(box).to_be_checked()
-            box.uncheck()
+            expect(box).to_have_attribute("data-saved", "on")
+            box.click()
             expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
             expect(box).to_be_checked()
             page.unroute("**/v1/push/settings")
