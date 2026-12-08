@@ -90,7 +90,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 ## 如果什么都没发生
 
-运行 `foil seat list`。状态一列说明席位是 `working`（一轮正在运行）、`idle`（在等邮件）、`paused` 还是 `dead`，下一列是它的会话 id。然后对那个席位运行 `foil seat peek`：窗格里，每一轮的输出夹在 `foil: turn started` 和 `foil: turn ended` 两行之间。失败的一轮会在 30 秒、2 分钟和 8 分钟后重试；之后席位变成 `paused`，运筹把原因发邮件给主座（或你）。修好原因，比如过期的登录（手动运行一次那个 CLI），再运行 `foil seat resume NAME`。如果是某个模型的额度用完了，而同一个 CLI 还能用另一个模型，先运行 `foil seat model NAME MODEL` 再恢复，会话就在那个模型上继续。死掉的席位会变成一封来自 `foil`、写明席位名字的邮件，`foil seat resume` 在同一个会话上重启它。
+运行 `foil seat list`。状态一列说明席位是 `working`（一轮正在运行）、`idle`（在等邮件）、`paused` 还是 `dead`；第六列是它的会话 id。然后对那个席位运行 `foil seat peek`：窗格里，每一轮的输出夹在 `foil: turn started` 和 `foil: turn ended` 两行之间。失败的一轮会在 30 秒、2 分钟和 8 分钟后重试；之后席位变成 `paused`，运筹把原因发邮件给主座（或你）。修好原因，比如过期的登录（手动运行一次那个 CLI），再运行 `foil seat resume NAME`。如果是某个模型的额度用完了，而同一个 CLI 还能用另一个模型，先运行 `foil seat model NAME MODEL` 再恢复，会话就在那个模型上继续。死掉的席位会变成一封来自 `foil`、写明席位名字的邮件，`foil seat resume` 在同一个会话上重启它。
 
 ## Webhook
 
@@ -108,7 +108,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 - **你只和自己的私人 Agent 对话。** 这个 Agent 就是界面：它用 `foil seat spawn lead` 启动主座，定下任务和项目策略，再通过 webhook 事件听舰队回话。`foil fleet target` 把这些事件指到一个由事件触发的例程。你不坐在舰队的对话里。主座卡住了，或者有个选择需要拍板，它就沿着同一个 Agent 回来，由这个 Agent 来问你。运筹不启动这个私人 Agent，也不往它里面打字。
 - **主座负责规划、分派和合并。** `foil seat spawn lead` 在 tmux 里启动主座。它通过邮件和房间听其他席位回话，并把决定或卡住的状态发回给那个私人 Agent。
-- **实现者和审查者无界面运行。** Agent CLI 跑在 tmux 窗口里，一轮一个进程，启动时带上它的角色说明。默认只有实现者有自己的 Git worktree 和分支。每个席位都从干净的上下文开始，只看到自己的角色和任务；审查者从没看过实现者的思路，只看结果，所以它检查的是工作本身，而不是那套说法。
+- **实现者和审查者无界面运行。** Agent CLI 跑在 tmux 窗口里，一轮一个进程，启动时带上它的角色说明。启动的主座总会得到目标 worktree 和分支；其他席位只有在模板设置了 `worktree` 时才有自己的 worktree 和分支，默认的实现者模板就是这样。每个席位都从干净的上下文开始，只看到自己的角色和任务；审查者从没看过实现者的思路，只看结果，所以它检查的是工作本身，而不是那套说法。
 - **看板是普通文件。** 邮件、房间帖子、笔记和 `status.md` 都在 `foil init` 打印的项目目录里。那个目录在仓库之外。席位用 `foil mail` 读邮件，用 `foil board` 读其他看板文件，包括房间帖子。
 - **消息都是文件。** `foil send` 为一位收件人写一封邮件文件。`foil post` 为该房间的成员和它点名 `@name` 的席位写一个房间文件；最后在那里写的是 decline 的成员除外。主座开房间、改成员、关房间；工人只回复。席位收到邮件或帖子时，它的运行器启动下一轮，那一轮的提示列出新文件。`foil fleet pause` 阻止该舰队的所有运行器启动新一轮，包括新席位的第一轮，并把邮件排到 `foil fleet resume`。已经在跑的一轮会跑完。
 - **启动的主座和加入的主座是两条入口。** 运筹在 tmux 里启动的主座用 `foil send user` 回你，你用 `foil mail list` 或 `foil mail wait` 读。加入的主座就是你自己的 Agent 会话；`foil seat join lead` 让它成为主座，不用另开对话。两种情况下都不会往窗口里打字。
@@ -127,7 +127,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 模板默认是 `permission = "auto"`。省略 `permission` 时，席位无人值守地运行。把 `permission` 设为 `permission = "ask"` 不加任何参数：无界面的一轮会拒绝任何需要审批的操作，席位报告它需要什么。把 `permission` 设成 `auto` 会插入该预设的自动批准参数。对 Claude，这些参数是 `--permission-mode` 和 `auto`。对 Codex，`auto` 是 `--dangerously-bypass-approvals-and-sandbox`，它同时关掉 Codex 自己的沙箱。Claude Code 的 auto 模式仍可能拒绝某些命令。那个席位仍然是你。
 
-运筹从不解读席位屏幕上的内容，也不解读一轮的输出。`foil seat peek` 打印 tmux 原样捕获的文本。`foil seat list` 报告席位的状态，依据是它的窗口还在不在，以及它的运行器自己记录的：一轮是否正在运行、上一轮怎样结束（你自己的 Agent 则是 `joined`）。运行器只从一轮的输出里读一样东西：对自己生成会话 id 的 Codex 和 OpenCode，读第一轮 JSON 行里的 id。Agent 是否卡住、是否做完，由它们自己写在看板文件里。运筹不抓取窗格，也不往窗格里打字。
+运筹从不解读席位屏幕上的内容，也不解读一轮的输出。`foil seat peek` 打印 tmux 原样捕获的文本。`foil seat list` 报告席位的状态，依据是它的窗口还在不在，以及它的运行器自己记录的：一轮是否正在运行、上一轮怎样结束（你自己的 Agent 则是 `joined`）。运行器只从一轮的输出里读一样东西：对自己生成会话 id 的 Antigravity、Codex 和 OpenCode，读第一轮 JSON 行里的 id。Agent 是否卡住、是否做完，由它们自己写在看板文件里。运筹不抓取窗格，也不往窗格里打字。
 
 席位的每一轮都没有人来回答它。harness 若在一轮中途需要人（登录、更新、`ask` 下的审批），那一轮就结束或失败；运筹对失败的一轮重试三次，然后暂停席位并发邮件说明原因。运行超过角色 `turn_timeout`（默认四小时）的一轮会被结束，运筹发邮件告诉读者它被停掉了。会话还不存在时，运筹按失败的一轮处理：在 30 秒、2 分钟和 8 分钟后重试，然后暂停席位。会话已经存在时，这一轮的事项记为已送达，席位继续等下一封邮件。一轮进行中到达的邮件，等下一轮再交给它。
 
