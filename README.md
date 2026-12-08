@@ -17,7 +17,7 @@ flowchart TB
 
   subgraph fleet["Fleet · mixed harnesses"]
     direction LR
-    arch["<b>Architect</b><br/>Cursor"]
+    arch["<b>Architect</b><br/>Antigravity"]
     work["<b>Worker</b><br/>Claude Code · Codex · Grok"]
     reviewer["<b>Reviewer</b><br/>Codex"]
   end
@@ -48,7 +48,7 @@ You need Python 3.11+, Git, tmux 3.2+, and one supported, logged-in agent CLI. G
 ```text
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
-It installs Foil, starts the `lead`, and staffs the `implementer` and `reviewer` roles from `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
+It installs Foil, starts the `lead`, and staffs the `implementer` and `reviewer` roles from the default mapping in `mapping.toml` and the role templates in `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
 ### By hand
 
 Run `uv tool install --upgrade foil-ai`, `foil init`, and `foil roster list`. If `board/status.md` already exists, note its `updated` value, then run `foil seat spawn lead --task "the goal"` and `foil mail wait`.
@@ -61,7 +61,6 @@ Pick the interval from the work's phase. Use a frequent check only for a few hou
 ## Limits
 Foil is cooperative protection for seats that follow instructions, not isolation from a hostile process. Seats run with your authority; an omitted permission runs unattended, and `auto` may disable its harness sandbox. Git hooks check private text and worktree boundaries on a best-effort basis.
 Screens are never interpreted, scraped, or typed into; only a preset's session id is read from output.
-The Bridge binds to `127.0.0.1`, answers 401 without a token, and masks credentials only on a best-effort basis.
 ## Learn more
 [Operating guide](https://github.com/TiantianFlow/foil/blob/main/docs/operating.md) · [Architecture](https://github.com/TiantianFlow/foil/blob/main/docs/architecture.md) · [MCP](https://github.com/TiantianFlow/foil/blob/main/docs/mcp.md) · [Docs index](https://github.com/TiantianFlow/foil/blob/main/docs/README.md)
 [Contributing](https://github.com/TiantianFlow/foil/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/TiantianFlow/foil/blob/main/CHANGELOG.md)

@@ -116,7 +116,7 @@ When you spawn a fleet and a webhook can wake you, set the target to your own wa
 
 ## The viewer
 
-The page is the Bridge. When `foil-bridge` is on `PATH`, run `foil bridge install`, show the human the address it prints, and load the unit only after they agree. The page needs the token in that address. To open it from another device, use the `tailscale serve` line the command prints. On a seat's page the human can mail that seat. A worker's lead is told on its next wake, and that notice wakes nobody. A joined lead's mail lands when its session is waiting. A question can be answered in that session or on the page; the first answer is the one both show.
+The Bridge is an optional preview. If `foil-bridge` is on `PATH` and the human agrees, run `foil bridge install`; do not push it. Show the address it prints, and load the unit once they agree. For another device, use its `tailscale serve` line. On a seat's page the human can mail it. A worker's lead learns on the next wake, and nobody is woken. A joined lead's mail lands while its session waits. A question answered there or on the page shows the first answer.
 
 ## Leaving
 

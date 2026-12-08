@@ -137,6 +137,7 @@ ROLE_COMMANDS = {
         ("inbox",),
         ("fleet", "pause"),
         ("fleet", "resume"),
+        ("seat", "peek"),
         ("master", "mode"),
         ("roster", "list"),
         ("roster", "show"),
@@ -377,6 +378,9 @@ def test_permission_is_per_template_in_the_onboarding_docs() -> None:
     for relative in ("README.md", "README.zh-CN.md", "skills/joined.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         assert "roles.toml" in text, relative
+    for relative in ("README.md", "README.zh-CN.md"):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        assert "mapping.toml" in text, relative
     for relative in ("README.md", "skills/joined.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         for name in ("lead", "implementer", "reviewer"):
@@ -580,6 +584,18 @@ def test_joined_lead_stops_waiting_after_quiet_timeouts() -> None:
     requirements = (ROOT / "docs" / "requirements.md").read_text(encoding="utf-8")
     f41 = next(line for line in requirements.splitlines() if line.startswith("| F41 |"))
     assert "quiet waits in a row" in f41
+
+
+def test_bridge_skill_install_and_transcript_fallback() -> None:
+    joined = (SKILLS / "joined.md").read_text(encoding="utf-8")
+    viewer = joined.split("## The viewer", 1)[1].split("\n## ", 1)[0]
+    assert "`foil-bridge` is on `PATH` and the human agrees" in viewer
+    assert "do not push it" in viewer
+
+    master = (SKILLS / "master.md").read_text(encoding="utf-8")
+    assert "`foil-bridge transcript" in master
+    assert "convenience" in master
+    assert "when the addon is absent, use `foil seat peek`" in master
 
 
 SCHEDULE_RULES = (
