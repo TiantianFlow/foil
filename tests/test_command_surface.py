@@ -473,6 +473,19 @@ def test_command_surface_matches_requirements_section_6() -> None:
     assert problems == [], "CLI surface != requirements section 6.1:\n" + "\n".join(problems)
 
 
+def test_bridge_and_doctor_help_describe_the_optional_preview() -> None:
+    parser = _build_parser()
+    subparsers = _subparsers(parser)
+    assert subparsers is not None
+    bridge_help = subparsers.choices["bridge"].format_help()
+    doctor_help = subparsers.choices["doctor"].format_help()
+    assert "optional" in bridge_help.lower()
+    assert "preview" in bridge_help.lower()
+    assert "read-only" not in bridge_help.lower()
+    assert "if installed" in doctor_help.lower()
+    assert "always" not in doctor_help.lower()
+
+
 def test_skill_text_matches_section_6_and_the_settings_lookup(tmp_path: Path) -> None:
     """Fail when skill text leaves section 6 or states another settings lookup."""
 

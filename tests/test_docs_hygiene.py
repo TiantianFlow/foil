@@ -271,3 +271,56 @@ def test_docs_index_lists_every_document() -> None:
         if path.relative_to(docs).as_posix() != "README.md"
     }
     assert sorted(documents - linked) == []
+
+
+def test_public_bridge_description_is_optional_preview_not_read_only() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert "read-only local viewer" not in project["description"]
+    assert "local viewer" not in project["description"]
+
+    for name in ("README.md", "README.zh-CN.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        limits = text.split("## Limits", 1)[-1].split("## ", 1)[0]
+        assert "Bridge" not in limits and "桥" not in limits, name
+    english = (ROOT / "README.md").read_text(encoding="utf-8")
+    chinese = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+    assert "The Bridge binds to `127.0.0.1`" not in english
+    assert "桥只监听 `127.0.0.1`" not in chinese
+
+    bridge = (ROOT / "addons" / "bridge" / "README.md").read_text(encoding="utf-8")
+    assert "read-only page" not in bridge
+
+    facts = {
+        "docs/operating.md": (
+            "optional separate package",
+            "not published on PyPI",
+            "addons/bridge",
+            "127.0.0.1",
+            "automated browser tests",
+        ),
+        "docs/operating.zh-CN.md": (
+            "可选的独立软件包",
+            "不在 PyPI 上发布",
+            "addons/bridge",
+            "127.0.0.1",
+            "自动化浏览器测试",
+        ),
+    }
+    for relative, phrases in facts.items():
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        heading = "## 桥预览" if relative.endswith(".zh-CN.md") else "## Bridge preview"
+        assert text.count("## Bridge preview") + text.count("## 桥预览") == 1, relative
+        assert "## Bridge\n" not in text and "## 桥\n" not in text, relative
+        section = text.split(heading, 1)[1].split("\n## ", 1)[0].strip()
+        assert "\n\n" not in section, relative
+        for phrase in phrases:
+            assert phrase in section, (relative, phrase)
+
+
+def test_readme_names_the_default_mapping_file() -> None:
+    for relative in ("README.md", "README.zh-CN.md"):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        section = text.split("## Get started", 1)[-1].split("## ", 1)[0]
+        if relative.endswith("zh-CN.md"):
+            section = text.split("## 开始使用", 1)[1].split("## ", 1)[0]
+        assert "mapping.toml" in section, relative

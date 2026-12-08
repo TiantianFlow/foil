@@ -290,10 +290,18 @@ def _build_parser() -> argparse.ArgumentParser:
     master_mode.add_argument("MODE")
     _shared(master_mode)
 
-    doctor = sub.add_parser("doctor", help="Check the Bridge, the runners, and push")
+    doctor = sub.add_parser(
+        "doctor",
+        help="Check the Bridge if installed, the runners, and push",
+        description="Check the Bridge if installed, the runners, and push.",
+    )
     _shared(doctor)
 
-    bridge = sub.add_parser("bridge", help="The local Bridge")
+    bridge = sub.add_parser(
+        "bridge",
+        help="The optional Bridge preview page",
+        description="The optional Bridge preview page.",
+    )
     bridge.add_argument("--for", dest="lifetime", metavar="SECONDS")
     _shared(bridge)
     bridge_sub = bridge.add_subparsers(dest="bridge_command", required=False)

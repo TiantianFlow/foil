@@ -17,7 +17,7 @@ flowchart TB
 
   subgraph fleet["舰队 · 不同的 harness"]
     direction LR
-    arch["<b>架构师</b><br/>Cursor"]
+    arch["<b>架构师</b><br/>Antigravity"]
     work["<b>工人</b><br/>Claude Code · Codex · Grok"]
     reviewer["<b>审查者</b><br/>Codex"]
   end
@@ -48,7 +48,7 @@ flowchart TB
 ```text
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
-它会安装运筹，启动主座 `lead`，并按 `roles.toml` 派出 `implementer` 和 `reviewer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
+它会安装运筹，启动主座 `lead`，并按 `mapping.toml` 中的默认映射和 `roles.toml` 中的角色模板派出 `implementer` 和 `reviewer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
 ### 手动操作
 
 运行 `uv tool install --upgrade foil-ai`、`foil init` 和 `foil roster list`。如果已经有 `board/status.md`，先记下它的 `updated` 值，再运行 `foil seat spawn lead --task "the goal"` 和 `foil mail wait`。
@@ -61,7 +61,6 @@ Install Foil from https://github.com/TiantianFlow/foil, onboard this repository 
 ## 限制
 运筹保护的是遵守说明的席位，不是把恶意进程隔离开。席位以你的权限运行；省略 permission 时无人值守，auto 可能关掉该 harness 自己的沙箱。Git 钩子对私有文本和工作树边界的检查只是尽力而为。
 运筹从不解读、抓取或往席位屏幕里打字；只有需要会话 id 的预设才从输出里读取会话 id。
-桥只监听 `127.0.0.1`，没有令牌时回答 401，凭据遮蔽只是尽力而为。
 ## 进一步了解
 [操作指南](https://github.com/TiantianFlow/foil/blob/main/docs/operating.zh-CN.md) · [架构](https://github.com/TiantianFlow/foil/blob/main/docs/architecture.md) · [MCP](https://github.com/TiantianFlow/foil/blob/main/docs/mcp.md) · [文档索引](https://github.com/TiantianFlow/foil/blob/main/docs/README.md)
 [贡献指南](https://github.com/TiantianFlow/foil/blob/main/CONTRIBUTING.md) · [变更日志](https://github.com/TiantianFlow/foil/blob/main/CHANGELOG.md)
