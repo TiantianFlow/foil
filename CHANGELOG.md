@@ -4,6 +4,12 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-07
+
+`foil --version` prints 0.7.3.
+
+This release adds the personal-agent README and diagram, `foil seat model`, and the Playwright channel override; corrects the public descriptions and the README flow; updates the lead, master, and worker model and handoff behavior and the instruction command lists; and fixes Bridge Home reads plus the Bridge pairing, offline, and Home behavior.
+
 ### Added
 
 - The README describes the designed use: a person drives the fleet from a personal agent such as Grok Bot, which spawns the lead, sets the mandate, and receives webhook events. The diagram shows that agent as the interface, mixed-harness seats, and the path a decision takes back to the person. The Chinese README says the same.
@@ -639,6 +645,7 @@ with mail and status kept in files on disk.
   CLI's own session, then a fresh start), plus `doctor`, `dispatch`,
   `set-state`, and `catalog-list`/`catalog-map` for local persona files.
 
+[0.7.3]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.3
 [0.7.2]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.2
 [0.7.1]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.1
 [0.7.0]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.0
