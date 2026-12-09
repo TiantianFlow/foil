@@ -7,6 +7,8 @@ For a developer with a Git repo and a coding agent, Foil turns a failing test in
 
 The [demo](https://github.com/TiantianFlow/foil/blob/main/docs/demo.md) follows one such run: you tell your agent to fix subtraction where the test expects addition. It starts a lead, the lead gives the fix to a worker, and a reviewer checks the branch before the lead merges. A decision that needs you comes back through the same agent.
 
+The cycle is built to converge. After two failed rounds on one piece of work, the lead sends no third fix of the same kind: it has a seat test what the fixes assumed, removes the whole class of failure, or asks you. A reviewer blocks on what the change broke, such as an unmet requirement, a bug a user would hit, or a failing check, not on taste or on a problem the base already had unless the change copies or newly reaches it. A scheduled job first checks its tools, sign-ins, and inputs and names what is missing, and one that fails twice the same way stops until you say what would fix it.
+
 ## A person, one agent, a fleet
 
 ```mermaid
@@ -58,7 +60,7 @@ Run `foil seat list`; [the recovery guide](https://github.com/TiantianFlow/foil/
 ## Watching from outside
 Pick the interval from the work's phase. Use a frequent check only for a few hours of active work, never more than a day; once the work waits on something long, back off, and give the schedule an end condition, and delete it once that holds. For example, replace the placeholders and schedule this line:
 `0 * * * * cd REPO && PATH=YOUR_PATH foil mail wait --all-fleets --timeout 0 >> HOME_DIR/foil-inbox.log 2>&1`
-To see how a fleet's work went, run `python3 scripts/board_audit.py BOARD` from a Foil checkout: outcomes, pass rate by role, and repeated failures on one subject. The packaged `role-designer` can turn that into a proposed role change, or draft a new role when the work needs one; [the operating guide](https://github.com/TiantianFlow/foil/blob/main/docs/operating.md#watching-from-outside) has both.
+To see where a fleet's loop wastes rounds, such as which piece of work keeps failing or which role rarely passes, run `python3 scripts/board_audit.py BOARD` from a Foil checkout, and run it again after you change a role to compare. The packaged `role-designer` turns that evidence into a proposed role change, or drafts a new role when the work needs one; [the operating guide](https://github.com/TiantianFlow/foil/blob/main/docs/operating.md#watching-from-outside) has both.
 ## Limits
 Foil is cooperative protection for seats that follow instructions, not isolation from a hostile process. Seats run with your authority; an omitted permission runs unattended, and `auto` may disable its harness sandbox. Git hooks check private text and worktree boundaries on a best-effort basis.
 Screens are never interpreted, scraped, or typed into; only a preset's session id is read from output.
