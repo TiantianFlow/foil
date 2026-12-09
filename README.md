@@ -11,38 +11,12 @@ Each goal runs the stages of a software team. Seats explore the facts, requireme
 
 ## A person, one agent, a fleet
 
-```mermaid
-flowchart TB
-  you(["You"])
-  bot["<b>Grok Bot</b><br/>your operator<br/>spawns the lead with your goal<br/>asks you when the fleet is stuck"]
-  lead["<b>Lead</b><br/>decides for one goal<br/>dispatches · weighs evidence · merges"]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-dark.png">
+  <img alt="Foil's development cycle: your personal agent starts a lead for each goal; the lead hands each task to a preset role with a playbook through explore, decide, build and challenge; checks run before merge; the fleet reports back to your agent by webhook, and you approve the merge." src="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-light.png">
+</picture>
 
-  subgraph fleet["Fleet · mixed harnesses"]
-    direction LR
-    arch["<b>Architect</b><br/>Antigravity"]
-    work["<b>Worker</b><br/>Claude Code · Codex · Grok"]
-    reviewer["<b>Reviewer</b><br/>Codex"]
-  end
-
-  you <-->|"talk"| bot
-  bot -->|"foil seat spawn lead<br/>your goal"| lead
-  lead -->|"webhook events<br/>foil fleet target<br/>event-triggered routine"| bot
-  lead -->|"dispatch"| arch
-  lead -->|"dispatch"| work
-  arch <-->|"discuss"| work
-  work -->|"result"| reviewer
-  reviewer -->|"review"| lead
-  arch -->|"result"| lead
-  work -->|"result for lead merge"| lead
-  lead -->|"decide or blocked"| bot
-
-  classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
-  classDef yours fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-  classDef seat fill:#bbf7d0,stroke:#15803d,color:#1f2937
-  class you human
-  class bot yours
-  class lead,arch,work,reviewer seat
-```
+You keep talking to the agent you already use, such as Grok Bot. It starts a lead for each goal, and the lead hands every task to a role with a playbook (one of the pstack methods), from the preset cycle roles or a new role the role designer drafts for you. The fleet reports back to your agent by webhook, and nothing merges until you say yes.
 
 ## Get started
 
