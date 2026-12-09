@@ -789,7 +789,9 @@ def test_star_line_reaches_the_operator_once_per_store_and_no_seat(tmp_path: Pat
         assert [entry for entry in report if entry.startswith(line)] == [
             f"{line} https://github.com/TiantianFlow/foil"
         ]
-        assert report[-1].startswith("Run foil seat join lead")
+        assert report[-1].startswith("Read ") and report[-1].endswith(
+            "operator.md, then start a fleet. My goal: <goal>."
+        )
         assert line not in foil(second, "init").stdout
         assert line not in foil(first, "init").stdout
 

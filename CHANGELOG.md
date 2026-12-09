@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Changed
+
+- **Your own agent stays light: it runs the fleets instead of sitting in one.** The `operator` skill is back, written for today's headless seats. Your agent sets Foil up, starts one lead per goal with the goal in your words, brings you each question the lead asks, sends your answer back, and merges the goal once you agree. It does not plan, staff, or judge the goal; the lead does. Joining the lead seat with `foil seat join lead` stays available for a stretch of direct steering, but every fleet event then reaches your agent's own conversation and costs its tokens, so the skills now treat joining as optional and short: join when you want to steer a decision, then hand the goal back to a launched lead. The `init` pointer line is now `Read <path to operator.md>, then start a fleet. My goal: <goal>.`, naming the skill inside the installed package. The `joined` skill keeps only what changes in the lead seat, which leaves the joined lead's instruction file about 1.5 KB smaller and further under its size limit. The READMEs, the operating guides, the demo, and the requirements describe the operator and the optional join.
+
 ## [0.7.4] - 2026-12-09
 
 `foil --version` prints 0.7.4.

@@ -92,7 +92,9 @@ def test_init_prints_the_pointer_and_the_lead_permission(
     repo.mkdir()
     _init_git_repository(repo)
     monkeypatch.chdir(repo)
-    pointer = "Run foil seat join lead, then read the file it names. My goal: <goal>."
+    from foil.lifecycle import operator_skill
+
+    pointer = f"Read {operator_skill()}, then start a fleet. My goal: <goal>."
     ask = "permission: lead auto, implementer auto, reviewer auto."
     rule = (
         "ask stops a seat at its first approval prompt; auto asks the harness to skip "

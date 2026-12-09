@@ -491,7 +491,7 @@ def test_the_joined_instruction_lets_it_add_a_role_and_keeps_the_persona_guard(
     assert "You do not add a role." not in text
     assert "You add a role, write a persona, or set `permission` only when the human asks" in text
     assert "A persona file is outside the board" in text
-    assert "do not widen the setting in Setup for it" in text
+    assert "do not widen the setting from the operator skill's Setup for it" in text
 
 
 def test_mail_list_takes_the_sender_from_the_name_and_skips_other_files(

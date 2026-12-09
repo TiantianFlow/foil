@@ -14,7 +14,7 @@ Each role is a template with an ordered list of harness entries. Each entry is a
 
 A seat can change model mid-goal: `foil seat model NAME MODEL` moves that seat, the lead included, to another model of the same CLI on the same session, from its next turn. The role list and fleet overrides are not written. Each seat uses its own CLI's login, so work spreads across subscriptions you already pay for. Foil never stores keys or logins. When a model is out of quota and another serves the same CLI, swap before `foil seat resume`; to change harness, write a handoff and use `foil seat renew NAME --harness ID/MODEL`.
 
-The task file `board/tasks/<id>.md` is the brief, and the mail is the pointer to it. `foil seat spawn --task` writes that mail and does not write the task file. Your own agent is the lead, so you talk to the one that does the managing.
+The task file `board/tasks/<id>.md` is the brief, and the mail is the pointer to it. `foil seat spawn --task` writes that mail and does not write the task file. You talk to your own agent, the operator. Each goal's lead does the managing, and the operator carries its questions to you.
 
 When the work needs a role the roster does not have, such as a device operator or a scout, add the packaged `role-designer` with `foil roster add role-designer` and have the lead brief it with the need. Through the lead, it asks you a few preference questions, starts from the nearest existing role, and hands back a draft persona: one job, its voice, what it must not do, and only the tools it uses. Have a reviewer try to break the draft. Once you approve it, write it to `<root>/personas/<role>.md` and run `foil roster add <role>`. The designer never adds a role, and the lead adds one only when you ask.
 
@@ -31,17 +31,19 @@ The agent then:
 - Sets `foil` to run outside its sandbox without a prompt, and lets its file tools write the fleet's board folder and nothing else in the store. This is a one-time setting you approve. `tmux` is not allowed that way, and no step needs it: nothing types into a seat. `foil mail wait --wake` runs only a global or packaged preset command. A spawn still runs what a project harness file names; that file is outside the board, and the skill also tells the agent not to write it. It installs Foil and runs `foil init`. If that command prints `foil: no harness installed`, it wrote nothing; install one of the CLIs above and run `foil init` again.
 - Reads the report, runs `foil roster list`, and asks you to run each harness id once and accept its update, first-run, and opt-in prompts, or to confirm that is done. It sets each template's harness list and `permission` with `foil roster`. The shared lists are `<root>/harnesses.toml`, `<root>/roles.toml`, and `<root>/mapping.toml`. `init` writes no project `roles.toml`, `mapping.toml`, or `harnesses.toml`, and it deletes those paths. `init` writes one mapping entry per role and `permission = "auto"`. Every fleet shares those lists. `FOIL_FLEET` selects a fleet and defaults to `main`. `roster update ROLE harness=ID/MODEL,ID/MODEL` sets a role's whole list, and `model` edits a one-entry list. From inside the fleet, both write that fleet's `overrides.toml` instead, and the next spawn applies it. Each spawn of a role takes the next entry, and an edited list starts at its first entry. `auto` on the lead alone does not let the workers run unattended; [Limits](#limits) says what `auto` still does.
 - Commits or sets aside its own work in progress, because workers branch from `HEAD`.
-- Runs `foil seat join lead` and reads the instruction file the brief names. From then on it is the lead. It does not implement the goal itself. Work you give it outside the goal is its own.
-- Hears from the fleet with `foil mail wait`, in the background where its harness allows. Foil mails it when a seat dies, pauses after failed turns, or ends a turn without a report.
-- When you are done, or before its context fills, writes `board/handoffs/lead.md` and runs `foil seat leave`.
+- Spawns a lead with your goal in your words, `foil seat spawn lead --task "..."`. From then on it is the operator: it does not plan, staff, implement, or judge the goal. The lead does that on its own goal branch.
+- Hears from the fleet with `foil mail wait`, in the background where its harness allows, and reads `board/status.md` for the lead's questions. It brings each question to you and sends your answer with `foil send lead`.
+- Merges the goal with `foil fleet merge` once its `status.md` says `state: done` and you agree.
+
+Joining the lead seat is optional. When you ask, the agent runs `foil seat join lead` and becomes the lead for a while; every fleet event then lands in its own conversation and costs its tokens. It writes `board/handoffs/lead.md`, runs `foil seat leave`, and spawns a launched lead to continue once the decision you wanted to steer is made.
 
 An agent that was started without that sentence uses the pointer `init` prints:
 
 ```text
-Run foil seat join lead, then read the file it names. My goal: <goal>.
+Read <path to the packaged operator skill>, then start a fleet. My goal: <goal>.
 ```
 
-Nothing is installed in your harness. The skill arrives in the instruction file the join writes.
+Nothing is installed in your harness. The pointer names the operator skill inside the installed package, and a join writes the lead's instruction file.
 
 ## Run it by hand
 
@@ -69,10 +71,10 @@ When you are done, `foil seat kill --all` stops every seat and leaves branches a
 
 ## Several goals
 
-Each goal is its own fleet on the same checkout, named with `FOIL_FLEET`. A lead spawned from outside a fleet works on a new goal branch, `foil/goal-<fleet>`, and its workers branch from it. Your agent can supervise several such leads, or one joined lead and launched ones beside it:
+Each goal is its own fleet on the same checkout, named with `FOIL_FLEET`. A lead spawned from outside a fleet works on a new goal branch, `foil/goal-<fleet>`, and its workers branch from it. Your agent, as the operator, can supervise several such leads, or one joined lead and launched ones beside it:
 
 ```sh
-FOIL_FLEET=docs foil seat spawn lead --task "board/tasks/goal.md"
+FOIL_FLEET=docs foil seat spawn lead --task "the goal for the docs fleet"
 foil mail wait --all-fleets
 foil seat list --all-fleets
 FOIL_FLEET=docs foil send lead "the answer"
@@ -88,7 +90,7 @@ To check on the fleets while nobody is in a conversation, schedule `foil mail wa
 0 * * * * cd REPO && PATH=YOUR_PATH foil mail wait --all-fleets --timeout 0 >> HOME_DIR/foil-inbox.log 2>&1
 ```
 
-Read that log, or give it to your agent, when you come back. An agent that schedules its own checks follows the same rule, as the joined skill ([../skills/joined.md](../skills/joined.md)) says.
+Read that log, or give it to your agent, when you come back. An agent that schedules its own checks follows the same rule, as the operator skill ([../skills/operator.md](../skills/operator.md)) says.
 
 To see how a fleet's work went, run `python3 scripts/board_audit.py BOARD` from a Foil checkout, where `BOARD` is the fleet's board folder, the one that holds `status.md`. It reads only task, result, and status front matter, and prints the outcomes, the pass rate of each role, the subjects that failed three or more times, the longest run of failures on one subject and on one role, and the open questions. A subject is counted only when the lead wrote `subject` on its tasks. Run it again after a change to the skills or personas and compare. Every few weeks, give the role designer the script's output and the boards it read, and ask for a review: which roles overlap, which failure happened twice, and what to merge, narrow, retire, or turn into a check. It proposes; you decide.
 
@@ -104,18 +106,18 @@ When you spawn a fleet and a webhook can wake you, set the target to your own wa
 
 Kill first, then upgrade, then run `foil init`. From 0.4 to 0.5.4, do not resume a seat started on 0.4. `foil init` moves a project-root `board/` and `run/` under `fleets/main/` when that fleet's copies are absent or empty, and it does not read `templates/<role>.toml`. `init` writes each missing default role in `<root>/roles.toml` and one mapping row per missing role in `<root>/mapping.toml`. It writes no project `roles.toml`, `mapping.toml`, or `harnesses.toml`, and it deletes those paths. A new list uses `permission = "auto"` and omits `model`. Lessons in `memory/` and seat worktrees stay. `FOIL_FLEET` defaults to `main`.
 
-Run `foil seat kill --all` and `foil seat leave` once the goal is done, run the install line again, run `foil init` in each project, then join again. A project that still has an in-repo `.foil/` from 0.3.x is killed with that old `foil` before the install line runs. A stale seat whose tmux window is already gone also counts. If that old `foil` is no longer on `PATH`, install 0.3.4 beside the current one, which does not replace it: `UV_TOOL_DIR=DIR UV_TOOL_BIN_DIR=DIR/bin uv tool install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`, then run `DIR/bin/foil seat kill --all`. With pipx: `PIPX_HOME=DIR PIPX_BIN_DIR=DIR/bin pipx install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`, then run `DIR/bin/foil seat kill --all`. Do not run `foil init` while those seats remain, and do not move that directory aside.
+Run `foil seat kill --all` and `foil seat leave` once the goal is done, run the install line again, run `foil init` in each project, then start the next fleet. A project that still has an in-repo `.foil/` from 0.3.x is killed with that old `foil` before the install line runs. A stale seat whose tmux window is already gone also counts. If that old `foil` is no longer on `PATH`, install 0.3.4 beside the current one, which does not replace it: `UV_TOOL_DIR=DIR UV_TOOL_BIN_DIR=DIR/bin uv tool install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`, then run `DIR/bin/foil seat kill --all`. With pipx: `PIPX_HOME=DIR PIPX_BIN_DIR=DIR/bin pipx install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`, then run `DIR/bin/foil seat kill --all`. Do not run `foil init` while those seats remain, and do not move that directory aside.
 
 The previous goal's `board/status.md`, in the project folder the report prints, already says `state: done`, so note its `updated` line before the next goal starts and wait for it to change. After `foil seat kill --all`, either case can occur, so run `tmux ls`. If it lists a session, a named preset `env` variable comes from that server and is set with `tmux set-environment -g NAME VALUE` before spawn. If it says no server is running, the next spawn starts a server from your shell.
 
 ## How seats and the board work
 
-- **You talk only to your personal agent.** The agent is the interface. It spawns the lead with `foil seat spawn lead`, sets the mandate and the project strategy, and hears the fleet back through webhook events, which `foil fleet target` points at an event-triggered routine. You do not sit in the fleet's chat. When the lead is blocked, or a choice needs a decision, it comes back through that same agent, and the agent asks you. Foil does not launch the personal agent or type into it.
-- **The lead plans, dispatches, and merges.** `foil seat spawn lead` starts a lead in tmux. It hears from the other seats through mail and rooms, and it sends a decision or a blocked state back to the personal agent.
+- **You talk only to your personal agent, the operator.** The agent is the interface. It spawns the lead with `foil seat spawn lead`, sets the mandate and the project strategy, and hears the fleet back through webhook events, which `foil fleet target` points at an event-triggered routine. You do not sit in the fleet's chat. When the lead is blocked, or a choice needs a decision, it comes back through that same agent, and the agent asks you. Foil does not launch the personal agent or type into it.
+- **The lead decides for one goal.** It runs the goal through the development cycle: it frames each decision, gives each piece of work to a seat, chooses among the results by their evidence, and integrates them on its goal branch. It writes no design, code, or research itself. `foil seat spawn lead` starts a lead in tmux. It hears from the other seats through mail and rooms, and it sends a decision or a blocked state back to the personal agent.
 - **Implementers and reviewers run headless.** Agent CLIs run in tmux windows, one process per turn, each started with its role's instructions. A launched lead always gets a goal worktree and branch; another seat gets its own worktree and branch only when its template has `worktree` set, as the default implementer template does. Every seat starts clean and sees only its role and its task; the reviewer never saw the implementer's reasoning, only the result, so it checks the work instead of the story.
 - **The board is plain files.** Mail, room threads, notes, and `status.md` live in the project folder `foil init` prints. That folder is outside the repository. Seats read mail with `foil mail` and other board files, including room threads, with `foil board`.
 - **Messages are files.** `foil send` writes one mail file for one recipient. `foil post` writes one room file for that room's members and the seats it names as `@name`, except a member whose last file there is a decline. The lead opens a room, changes its members, and closes it; a worker only replies. A seat's runner starts its next turn when mail or a post for it arrives, and that turn's prompt lists the new files. `foil fleet pause` stops every runner in that fleet from starting a turn, including a new seat's first turn, and queues the mail until `foil fleet resume`. A turn already running finishes.
-- **Launched and joined leads are two ways in.** A lead Foil launches in tmux answers you with `foil send user`, which you read with `foil mail list` or `foil mail wait`. A joined lead is your own agent session; `foil seat join lead` makes it the lead without a separate conversation. In both cases, nothing is typed into a window.
+- **Launched and joined leads are two ways in.** A lead Foil launches in tmux answers you with `foil send user`, which you read with `foil mail list` or `foil mail wait`. A joined lead is your own agent session; `foil seat join lead` makes it the lead without a separate conversation, and every fleet event then costs that session's tokens, so it joins only when you want to steer and leaves afterwards. In both cases, nothing is typed into a window.
 - **The master and the Bridge sit above the fleet.** `foil master start` runs one master for this machine, above every fleet. You and a lead mail it with `foil send master`. It proposes; it does not merge, kill, or archive. It runs no daemon of its own and never interprets what is on a seat's screen. The Bridge is the page described below.
 - **Sessions and files persist.** Mail, tasks, status, and lessons are plain files, and the work lands on ordinary Git branches. They survive a dead tmux session or a reboot, and `foil seat resume` brings the seats back. A seat near a full context, or at 25 turns of one session, writes a handoff, and `foil seat renew` continues it in a fresh session with the same name, worktree, and branch. Close your terminal and the fleet keeps working; reattach with tmux. This works on Linux or macOS, locally or over SSH on a remote machine.
 
@@ -141,7 +143,7 @@ A seat's turn runs with no one to answer it. A harness that wants a person mid-t
 - [architecture.md](architecture.md) — components, data flow, and module boundaries
 - [mcp.md](mcp.md) — add an MCP client on this machine or from another machine, and wake it with a webhook
 - [mcp-client.md](mcp-client.md) — the client skill: speak as the human to the master, not as the master
-- [../skills/joined.md](../skills/joined.md), [../skills/lead.md](../skills/lead.md), [../skills/worker.md](../skills/worker.md), and [../skills/master.md](../skills/master.md) — what each role runs
+- [../skills/operator.md](../skills/operator.md), [../skills/joined.md](../skills/joined.md), [../skills/lead.md](../skills/lead.md), [../skills/worker.md](../skills/worker.md), and [../skills/master.md](../skills/master.md) — what each role runs
 - [live-runs.md](live-runs.md) — the latest live-tier result for each harness CLI
 - [requirements.md](requirements.md) — the normative description of what Foil must do
 - [README.md](README.md) — the documentation index

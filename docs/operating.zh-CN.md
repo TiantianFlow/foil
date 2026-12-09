@@ -14,7 +14,7 @@
 
 席位可以在目标进行中换模型：`foil seat model NAME MODEL` 会把那个席位（包括主座）换到同一个 CLI 的另一个模型上，会话不变，从它的下一轮开始生效。角色列表和舰队覆盖设置不会被改写。每个席位各自使用自己 CLI 的登录，工作因此分摊到你已经付费的多个订阅上。运筹从不保存密钥或登录信息。某个模型额度用完，而同一个 CLI 还能用另一个模型时，先换模型再运行 `foil seat resume`；要换 harness，先写交接，再运行 `foil seat renew NAME --harness ID/MODEL`。
 
-任务文件 `board/tasks/<id>.md` 是任务说明，邮件是指向它的指针。`foil seat spawn --task` 写成那封邮件，并不写任务文件。你自己的 Agent 就是主座，所以你直接和负责管理的那一个对话。
+任务文件 `board/tasks/<id>.md` 是任务说明，邮件是指向它的指针。`foil seat spawn --task` 写成那封邮件，并不写任务文件。你只和自己的 Agent 对话，它是你的操作员。每个目标的主座负责管理，操作员把主座的问题带给你。
 
 工作需要一个名册里没有的角色时，比如设备操作员或侦察员，用 `foil roster add role-designer` 加入打包好的 `role-designer`，再让主座把需求交给它。它通过主座问你几个偏好问题，从最接近的现有角色出发，交回一份人设草稿：一项工作、它的语气、它不能做的事，以及它只用到的工具。让审查者设法挑出草稿的问题。你批准后把它写到 `<root>/personas/<role>.md`，再运行 `foil roster add <role>`。设计者从不自己加角色，主座只在你要求时才加。
 
@@ -31,17 +31,19 @@ Agent 随后会：
 - 把 `foil` 设为在沙箱外、不经提示运行，并让自己的文件工具只能写这个舰队的看板目录，存储里的其他目录都不行。这是一次性设置，由你批准。`tmux` 不这样放行，也没有哪一步需要它：没有什么会往席位里打字。`foil mail wait --wake` 只运行全局或内置预设里的命令。启动席位时仍会运行项目目录里 harness 文件指定的命令；那个文件在看板目录之外，技能文件也要求 Agent 不要写它。然后安装运筹并运行 `foil init`。如果命令打印 `foil: no harness installed`，它什么都没写；先安装上面的某个 CLI，再运行一次 `foil init`。
 - 读报告，运行 `foil roster list`，并请你把每个 harness id 运行一次，接受它的更新、首次运行和意见征集对话框，或者请你确认已经完成。它用 `foil roster` 设置每个模板的 harness 列表和 `permission`。共用清单是 `<root>/harnesses.toml`、`<root>/roles.toml` 和 `<root>/mapping.toml`。`init` 不写项目里的 `roles.toml`、`mapping.toml` 或 `harnesses.toml`，并且删掉这些路径。`init` 为每个角色写入一条映射，并且 `permission = "auto"`。每个舰队共用这三份清单。`FOIL_FLEET` 选择舰队，默认是 `main`。`roster update ROLE harness=ID/MODEL,ID/MODEL` 一次设置角色的整个列表，`model` 只改只有一项的列表。在舰队里，两者都改写该舰队的 `overrides.toml`，下一次启动会带上它。角色每启动一次就取下一项，列表改过之后从第一项重新开始。只把主座改成 `auto` 不会让工人席位无人值守；[限制](#限制) 说明 `auto` 仍会带来什么。
 - 先提交或收起自己手上未完成的改动，因为工人席位从 `HEAD` 开分支。
-- 运行 `foil seat join lead`，读简报里点名的指令文件。从这时起它就是主座。它自己不实现目标。你在目标之外交给它的工作，归它自己。
-- 用 `foil mail wait` 接收舰队的消息，harness 允许时放在后台运行。席位死掉、多轮失败后暂停，或者一轮结束却没有报告时，运筹会给它发邮件。
-- 你结束时，或它的上下文快满时，它写好 `board/handoffs/lead.md`，再运行 `foil seat leave`。
+- 用你的原话把目标交给一个主座：`foil seat spawn lead --task "..."`。从这时起它是操作员：它不规划、不配人、不实现，也不评判这个目标。这些由主座在自己的目标分支上完成。
+- 用 `foil mail wait` 接收舰队的消息，harness 允许时放在后台运行，并读 `board/status.md` 里主座的问题。它把每个问题带给你，再用 `foil send lead` 发回你的回答。
+- 目标的 `status.md` 写着 `state: done` 并且你同意后，用 `foil fleet merge` 合并。
+
+加入主座是可选的。你要求时，Agent 运行 `foil seat join lead`，暂时成为主座；这时每个舰队事件都落在它自己的对话里，消耗它的 token。你想把握的那个决定做完后，它写好 `board/handoffs/lead.md`，运行 `foil seat leave`，再启动一个主座接着做。
 
 没有拿到那句话就启动的 Agent，改用 `init` 打印的指针：
 
 ```text
-Run foil seat join lead, then read the file it names. My goal: <goal>.
+Read <path to the packaged operator skill>, then start a fleet. My goal: <goal>.
 ```
 
-你的 harness 里不用安装任何东西。技能随加入时写出的指令文件一起到达。
+你的 harness 里不用安装任何东西。指针指向已安装包里的操作员技能，加入时才会写出主座的指令文件。
 
 ## 手动操作
 
@@ -69,10 +71,10 @@ foil seat peek lead
 
 ## 同时进行几个目标
 
-每个目标是同一个检出目录上的一个舰队，用 `FOIL_FLEET` 命名。从舰队外启动的主座在一个新的目标分支 `foil/goal-<fleet>` 上工作，它的工人从这个分支开分支。你的 Agent 可以同时看管几个这样的主座，或者一个加入的主座加上旁边几个启动的主座：
+每个目标是同一个检出目录上的一个舰队，用 `FOIL_FLEET` 命名。从舰队外启动的主座在一个新的目标分支 `foil/goal-<fleet>` 上工作，它的工人从这个分支开分支。你的 Agent 作为操作员，可以同时看管几个这样的主座，或者一个加入的主座加上旁边几个启动的主座：
 
 ```sh
-FOIL_FLEET=docs foil seat spawn lead --task "board/tasks/goal.md"
+FOIL_FLEET=docs foil seat spawn lead --task "the goal for the docs fleet"
 foil mail wait --all-fleets
 foil seat list --all-fleets
 FOIL_FLEET=docs foil send lead "the answer"
@@ -88,7 +90,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 0 * * * * cd REPO && PATH=YOUR_PATH foil mail wait --all-fleets --timeout 0 >> HOME_DIR/foil-inbox.log 2>&1
 ```
 
-回来时读那个日志，或者交给你的 Agent。Agent 自己安排的定时查看也按同样的规则，加入主座的技能（[../skills/joined.md](../skills/joined.md)）里写明了。
+回来时读那个日志，或者交给你的 Agent。Agent 自己安排的定时查看也按同样的规则，操作员技能（[../skills/operator.md](../skills/operator.md)）里写明了。
 
 要看一个舰队的工作进行得怎样，在 Foil 检出目录里运行 `python3 scripts/board_audit.py BOARD`，`BOARD` 是这个舰队的看板目录，也就是放 `status.md` 的那个。它只读任务、结果和状态文件的 front matter，打印各种结果的数量、每个角色的通过率、失败三次以上的 subject、同一个 subject 和同一个角色上最长的连续失败，以及未答复的问题。只有主座在任务里写了 `subject`，才会按 subject 计数。改过技能或人设之后再跑一次，对比前后的数字。每隔几周，把脚本的输出和它读过的看板交给角色设计者，请它复盘：哪些角色有重叠，哪种失败出现了两次，哪些应该合并、收窄、退役或变成一项检查。它只提建议，由你决定。
 
@@ -104,18 +106,18 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 顺序是先停掉、再升级、最后运行 `foil init`。要从 0.4 升到 0.5.4，不要恢复 0.4 启动的席位。`foil init` 会在 `fleets/main/` 里还没有对应目录、或目录是空的时候，把项目根上的 `board/` 和 `run/` 移进去。它不读取 `templates/<role>.toml`。`init` 把每个还没有的默认角色写进 `<root>/roles.toml`，并在 `<root>/mapping.toml` 里为每个还没有的角色写一行映射。它不写项目里的 `roles.toml`、`mapping.toml` 或 `harnesses.toml`，并且删掉这些路径。新写的清单是 `permission = "auto"`，并且不写 `model`。`memory/` 里的教训和席位工作树都留着。`FOIL_FLEET` 默认是 `main`。
 
-目标完成后运行 `foil seat kill --all` 和 `foil seat leave`，再运行一次安装命令，然后在每个项目里运行 `foil init`，再重新加入。还留着 0.3.x 仓库内 `.foil/` 的项目，要在运行安装命令之前用那个旧的 `foil` 停掉。tmux 窗口已经不在的过期席位同样算在内。如果 `PATH` 上已经没有那个旧的 `foil`，就在旁边安装 0.3.4，这不会替换当前的 `foil`：`UV_TOOL_DIR=DIR UV_TOOL_BIN_DIR=DIR/bin uv tool install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。用 pipx 则是：`PIPX_HOME=DIR PIPX_BIN_DIR=DIR/bin pipx install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。那些席位还在时不要运行 `foil init`，也不要把那个目录挪走。
+目标完成后运行 `foil seat kill --all` 和 `foil seat leave`，再运行一次安装命令，然后在每个项目里运行 `foil init`，再启动下一个舰队。还留着 0.3.x 仓库内 `.foil/` 的项目，要在运行安装命令之前用那个旧的 `foil` 停掉。tmux 窗口已经不在的过期席位同样算在内。如果 `PATH` 上已经没有那个旧的 `foil`，就在旁边安装 0.3.4，这不会替换当前的 `foil`：`UV_TOOL_DIR=DIR UV_TOOL_BIN_DIR=DIR/bin uv tool install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。用 pipx 则是：`PIPX_HOME=DIR PIPX_BIN_DIR=DIR/bin pipx install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。那些席位还在时不要运行 `foil init`，也不要把那个目录挪走。
 
 上一个目标留在报告打印的项目目录里的 `board/status.md` 已经写着 `state: done`，所以下一个目标开始前先记下它的 `updated` 行，等它变化。`foil seat kill --all` 之后两种情况都可能出现，所以要运行 `tmux ls`。如果列出了任何会话，预设里点名的 `env` 变量来自该服务器，启动前用 `tmux set-environment -g NAME VALUE` 设置。如果它说没有服务器在运行，下一次启动会从你的 shell 拉起服务器。
 
 ## 席位和看板如何工作
 
-- **你只和自己的私人 Agent 对话。** 这个 Agent 就是界面：它用 `foil seat spawn lead` 启动主座，定下任务和项目策略，再通过 webhook 事件听舰队回话。`foil fleet target` 把这些事件指到一个由事件触发的例程。你不坐在舰队的对话里。主座卡住了，或者有个选择需要拍板，它就沿着同一个 Agent 回来，由这个 Agent 来问你。运筹不启动这个私人 Agent，也不往它里面打字。
-- **主座负责规划、分派和合并。** `foil seat spawn lead` 在 tmux 里启动主座。它通过邮件和房间听其他席位回话，并把决定或卡住的状态发回给那个私人 Agent。
+- **你只和自己的私人 Agent，也就是操作员对话。** 这个 Agent 就是界面：它用 `foil seat spawn lead` 启动主座，定下任务和项目策略，再通过 webhook 事件听舰队回话。`foil fleet target` 把这些事件指到一个由事件触发的例程。你不坐在舰队的对话里。主座卡住了，或者有个选择需要拍板，它就沿着同一个 Agent 回来，由这个 Agent 来问你。运筹不启动这个私人 Agent，也不往它里面打字。
+- **主座为一个目标做决定。** 它带着目标走完开发周期：把每个决定讲清楚，把每份工作交给一个席位，按证据在结果之间做选择，并在目标分支上整合。它自己不写设计、代码或调研。`foil seat spawn lead` 在 tmux 里启动主座。它通过邮件和房间听其他席位回话，并把决定或卡住的状态发回给那个私人 Agent。
 - **实现者和审查者无界面运行。** Agent CLI 跑在 tmux 窗口里，一轮一个进程，启动时带上它的角色说明。启动的主座总会得到目标 worktree 和分支；其他席位只有在模板设置了 `worktree` 时才有自己的 worktree 和分支，默认的实现者模板就是这样。每个席位都从干净的上下文开始，只看到自己的角色和任务；审查者从没看过实现者的思路，只看结果，所以它检查的是工作本身，而不是那套说法。
 - **看板是普通文件。** 邮件、房间帖子、笔记和 `status.md` 都在 `foil init` 打印的项目目录里。那个目录在仓库之外。席位用 `foil mail` 读邮件，用 `foil board` 读其他看板文件，包括房间帖子。
 - **消息都是文件。** `foil send` 为一位收件人写一封邮件文件。`foil post` 为该房间的成员和它点名 `@name` 的席位写一个房间文件；最后在那里写的是 decline 的成员除外。主座开房间、改成员、关房间；工人只回复。席位收到邮件或帖子时，它的运行器启动下一轮，那一轮的提示列出新文件。`foil fleet pause` 阻止该舰队的所有运行器启动新一轮，包括新席位的第一轮，并把邮件排到 `foil fleet resume`。已经在跑的一轮会跑完。
-- **启动的主座和加入的主座是两条入口。** 运筹在 tmux 里启动的主座用 `foil send user` 回你，你用 `foil mail list` 或 `foil mail wait` 读。加入的主座就是你自己的 Agent 会话；`foil seat join lead` 让它成为主座，不用另开对话。两种情况下都不会往窗口里打字。
+- **启动的主座和加入的主座是两条入口。** 运筹在 tmux 里启动的主座用 `foil send user` 回你，你用 `foil mail list` 或 `foil mail wait` 读。加入的主座就是你自己的 Agent 会话；`foil seat join lead` 让它成为主座，不用另开对话；这时每个舰队事件都消耗那个会话的 token，所以只在你想亲自把握时加入，之后离开。两种情况下都不会往窗口里打字。
 - **主领和桥在舰队之上。** `foil master start` 为这台机器启动一个主领，管理所有舰队。你和主座都用 `foil send master` 给它写信。它只提议；不合并、不杀死、不归档。它没有自己的守护进程，也从不解读席位屏幕上的内容。桥就是下面介绍的网页。
 - **会话和文件会留存。** 邮件、任务、状态和教训都是普通文件，工作成果落在普通的 Git 分支上。它们经得住 tmux 会话被杀或机器重启，`foil seat resume` 会把席位重新拉起来。上下文快满，或同一会话到了 25 轮的席位，写一份交接，`foil seat renew` 用新会话接着做，名字、工作树和分支都不变。关掉终端，舰队照样工作；用 tmux 重新连上即可。Linux 或 macOS 都可以，本机或通过 SSH 连到远程机器也都行。
 
@@ -141,7 +143,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 - [architecture.md](architecture.md) — 组件、数据流和模块边界
 - [mcp.md](mcp.md) — 在本机或另一台机器接入 MCP 客户端，并用 webhook 唤醒它
 - [mcp-client.md](mcp-client.md) — 客户端技能：以人的身份对主领说话，但不要充当主领
-- [../skills/joined.md](../skills/joined.md)、[../skills/lead.md](../skills/lead.md)、[../skills/worker.md](../skills/worker.md)、[../skills/master.md](../skills/master.md) — 每个角色运行哪些命令
+- [../skills/operator.md](../skills/operator.md)、[../skills/joined.md](../skills/joined.md)、[../skills/lead.md](../skills/lead.md)、[../skills/worker.md](../skills/worker.md)、[../skills/master.md](../skills/master.md) — 每个角色运行哪些命令
 - [live-runs.md](live-runs.md) — 每个 harness CLI 最新的真实运行结果
 - [requirements.md](requirements.md) — 运筹必须做什么的规范说明
 - [README.md](README.md) — 文档索引

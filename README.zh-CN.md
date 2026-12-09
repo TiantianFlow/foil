@@ -14,8 +14,8 @@
 ```mermaid
 flowchart TB
   you(["你"])
-  bot["<b>Grok Bot</b><br/>你的界面<br/>启动主座 · 定下任务<br/>舰队卡住时来问你"]
-  lead["<b>主座</b><br/>规划 · 分派 · 合并"]
+  bot["<b>Grok Bot</b><br/>你的操作员<br/>启动主座 · 定下任务<br/>舰队卡住时来问你"]
+  lead["<b>主座</b><br/>为一个目标做决定<br/>分派 · 按证据选择 · 合并"]
 
   subgraph fleet["舰队 · 不同的 harness"]
     direction LR
@@ -51,6 +51,8 @@ flowchart TB
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
 它会安装运筹，启动主座 `lead`，并按 `mapping.toml` 中的默认映射和 `roles.toml` 中的角色模板派出 `implementer` 和 `reviewer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
+
+你的 Agent 始终是你的操作员：它为每个目标启动一个主座，把主座的问题带给你，你同意后再合并；目标由主座推进，具体工作由席位完成。你想亲自把握某个决定时，Agent 可以暂时加入主座，但这时每个舰队事件都消耗它自己的 token，所以加入是可选的，那个决定做完它就离开。
 ### 手动操作
 
 运行 `uv tool install --upgrade foil-ai`、`foil init` 和 `foil roster list`。如果已经有 `board/status.md`，先记下它的 `updated` 值，再运行 `foil seat spawn lead --task "the goal"` 和 `foil mail wait`。

@@ -32,14 +32,15 @@ foil init
 foil 0.7.4
 ...
 Project folder: /var/foil/projects/your-repo-1a2b3c
-Run foil seat join lead, then read the file it names. My goal: <goal>.
+Read .../site-packages/foil/defaults/skills/operator.md, then start a fleet. My goal: <goal>.
 ```
 
 `foil init` writes that project folder outside the repository and writes
 nothing into the working tree, so `git status` stays clean. The first
 line is the version `foil --version` prints. The report in between
-(trimmed here) names the installed harnesses and what init wrote. Paste
-the last line into your own agent, with your goal in place of `<goal>`.
+(trimmed here) names the installed harnesses and what init wrote. The
+last line names the operator skill in your installed package, shortened
+here. Paste it into your own agent, with your goal in place of `<goal>`.
 
 ## 2. Choose a harness and a permission for each role
 
@@ -79,13 +80,15 @@ In your own agent (Claude Code, Codex, or any other), in the repository,
 paste the last line from `foil init`, with your goal filled in:
 
 ```text
-Run foil seat join lead, then read the file it names. My goal: make the tests pass.
+Read .../site-packages/foil/defaults/skills/operator.md, then start a fleet. My goal: make the tests pass.
 ```
 
-That agent joins as the lead, a seat with no window, and plans the goal in
-your conversation. It hears from the fleet with `foil mail wait`. This
-demo replays the other way in, a lead Foil launches in tmux, which is
-what you type by hand:
+That agent reads the operator skill the line names and becomes your
+operator: it starts a lead for the goal, hears from it with
+`foil mail wait`, and brings you its questions. It can also join as the
+lead for a stretch when you ask, though that spends its own tokens on
+every fleet event. This demo replays the launched lead, which is what you
+type by hand:
 
 ```sh
 foil seat spawn lead --task "Make the tests pass."
