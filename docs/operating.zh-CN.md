@@ -32,6 +32,7 @@ Agent 随后会：
 
 - 把 `foil` 设为在沙箱外、不经提示运行，并让自己的文件工具只能写这个舰队的看板目录，存储里的其他目录都不行。这是一次性设置，由你批准。`tmux` 不这样放行，也没有哪一步需要它：没有什么会往席位里打字。`foil mail wait --wake` 只运行全局或内置预设里的命令。启动席位时仍会运行项目目录里 harness 文件指定的命令；那个文件在看板目录之外，技能文件也要求 Agent 不要写它。然后安装运筹并运行 `foil init`。如果命令打印 `foil: no harness installed`，它什么都没写；先安装上面的某个 CLI，再运行一次 `foil init`。
 - 读报告，运行 `foil roster list`，并请你把每个 harness id 运行一次，接受它的更新、首次运行和意见征集对话框，或者请你确认已经完成。它用 `foil roster` 设置每个模板的 harness 列表和 `permission`。共用清单是 `<root>/harnesses.toml`、`<root>/roles.toml` 和 `<root>/mapping.toml`。`init` 不写项目里的 `roles.toml`、`mapping.toml` 或 `harnesses.toml`，并且删掉这些路径。`init` 为每个角色写入一条映射，并且 `permission = "auto"`。每个舰队共用这三份清单。`FOIL_FLEET` 选择舰队，默认是 `main`。`roster update ROLE harness=ID/MODEL,ID/MODEL` 一次设置角色的整个列表，`model` 只改只有一项的列表。在舰队里，两者都改写该舰队的 `overrides.toml`，下一次启动会带上它。角色每启动一次就取下一项，列表改过之后从第一项重新开始。只把主座改成 `auto` 不会让工人席位无人值守；[限制](#限制) 说明 `auto` 仍会带来什么。
+- 提议为名册用到的每个 harness 安装 pstack 方法（一套以 MIT 许可发布、用于严谨开发的技能），你同意后只安装缺少的部分。主座在任务说明里点名一个方法，比如对抗式审查或先写测试的修复，席位照着做。
 - 先提交或收起自己手上未完成的改动，因为工人席位从 `HEAD` 开分支。
 - 用你的原话把目标交给一个主座：`foil seat spawn lead --task "..."`。从这时起它是操作员：它不规划、不配人、不实现，也不评判这个目标。这些由主座在自己的目标分支上完成。
 - 用 `foil mail wait` 接收舰队的消息，harness 允许时放在后台运行，并读 `board/status.md` 里主座的问题。它把每个问题带给你，再用 `foil send lead` 发回你的回答。
@@ -45,7 +46,7 @@ Agent 随后会：
 Read <path to the packaged operator skill>, then start a fleet. My goal: <goal>.
 ```
 
-你的 harness 里不用安装任何东西。指针指向已安装包里的操作员技能，加入时才会写出主座的指令文件。
+运筹本身不会在你的 harness 里安装任何东西；唯一的安装是可选的 pstack 方法，由你的 Agent 在你同意后运行。指针指向已安装包里的操作员技能，加入时才会写出主座的指令文件。
 
 ## 手动操作
 

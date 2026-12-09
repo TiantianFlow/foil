@@ -43,6 +43,26 @@ Read the whole report before you staff the fleet. It lists every installed harne
 
 4. Run `foil roster list`. Name each distinct harness id the roster uses, and ask the human once per id to run it and accept its update, first-run, and opt-in dialogs, or to confirm that is done. Ask again when a role moves to a new harness id.
 5. Set `permission` per template in `roles.toml`, with `foil roster update ROLE permission=VALUE`. It defaults to `auto` on `lead`, `implementer`, and `reviewer`. `auto` on the lead alone does not let the workers run unattended. Pair `auto` with a worktree. `ask` makes a seat stop at its first approval prompt. A change applies to the next spawn of that template.
+6. Install the pstack methods once per machine, when the human agrees. pstack is an MIT-licensed set of agent skills for rigorous development, in the `pstack` folder of `https://github.com/cursor/plugins`. Foil's lead names its methods in briefs, and the worker skill says how a seat runs one. For each harness the roster uses, check first and install only what is missing. When you ask, tell the human that about sixty skills, some with short generic names such as `how` and `tdd`, land in a folder every session of that harness reads. Show the human the commands, then run them, or let the human run them:
+
+| Harness | Installed when | Install |
+|---|---|---|
+| Claude Code | `claude plugin list` shows `pstack@cursor-plugins` | `claude plugin marketplace add cursor/plugins`, then `claude plugin install pstack@cursor-plugins` |
+| Grok | the Claude Code row holds, since Grok's documentation says it reads Claude Code plugins | as Claude Code; without the `claude` command, tell the human and skip |
+| Codex, OpenCode | `~/.agents/skills/principle-attack-the-premise/SKILL.md` exists | clone once, then link the skills into `~/.agents/skills` |
+| Antigravity | `~/.gemini/skills/principle-attack-the-premise/SKILL.md` exists | clone once, then link the skills into `~/.gemini/skills` |
+
+The clone, skipped when `~/.local/share/pstack` already exists, then the links, with `SKILLS` set to that harness's folder. The links are safe to run again and skip a folder of the same name that is already there:
+
+```text
+git clone --depth 1 --filter=blob:none --sparse https://github.com/cursor/plugins.git ~/.local/share/pstack
+git -C ~/.local/share/pstack sparse-checkout set pstack
+SKILLS=~/.agents/skills    # ~/.gemini/skills for Antigravity
+mkdir -p "$SKILLS"
+for d in ~/.local/share/pstack/pstack/skills/*/; do t="$SKILLS/$(basename "$d")"; [ -e "$t" ] && [ ! -L "$t" ] || ln -sfn "${d%/}" "$t"; done
+```
+
+Update with `claude plugin marketplace update cursor-plugins` and `claude plugin update pstack@cursor-plugins`, or with `git -C ~/.local/share/pstack pull` followed by the link loop again. These folders were read from each harness's documentation and not tested on every version. On Codex, OpenCode, and Antigravity, each session may list every linked skill's description, which adds to every seat's context. When the human declines, skip this step: seats work without the methods.
 
 ## Roster
 

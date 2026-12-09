@@ -52,6 +52,8 @@ A goal moves through four stages. The plan names the stages it runs, and each ta
 
 A small task skips stages: a clear failing test or a one-file fix goes straight to Implement, then Challenge and integrate. When a later stage shows an earlier one was wrong, the next task goes back to that stage.
 
+When pstack's methods are installed, name the one a task should use in its brief: `how` or `why` to explore, `architect` to design, `principle-attack-the-premise` after two failed rounds, `tdd` for a bug fix with a cheap local test, and `blast-radius` or `interrogate` to challenge. For `interrogate`, spawn two or more reviewers on different harnesses, each briefed with it, since one seat alone reviews in turn. The worker skill says how a seat runs one.
+
 <!-- launched -->
 Match the model to the ask with `foil roster update` before the spawn, never in a brief: strong reasoning where a judgment carries weight, economical for routine exploration and implementation, and the reviewer off the implementer's harness.
 <!-- end -->
