@@ -76,9 +76,9 @@ A launched lead mails `user` for an acknowledgement or a pointer, and writes eac
 
 - When a webhook can wake you, set the target to your own wake URL, as Lifecycle target says.
 - A background `foil mail wait --all-fleets`, when your harness wakes you on a finished background command.
-- `foil mail wait --wake`, for a harness that does not resume on a finished command and whose preset has a `wake` command.
+- Otherwise a scheduled check, as below.
 
-Each line `foil mail wait --all-fleets` prints starts with its fleet. On each wake, read the item, run `foil inbox --all-fleets` for what needs the human, act, then re-arm the wait. Stop re-arming the wait after three quiet timeouts in a row, and tell the human the fleets are quiet.
+Each line `foil mail wait --all-fleets` prints starts with its fleet. A background wait prints what is new but leaves it new. On each wake, run `foil mail wait --all-fleets --timeout 0`, which prints the items and marks them seen, run `foil inbox --all-fleets` for what needs the human, act, then re-arm the wait. A wait re-armed before that returns at once. Stop re-arming the wait after three quiet timeouts in a row, and tell the human the fleets are quiet.
 
 A scheduled check is for when no session of yours is running: your harness's scheduler or cron runs `foil mail wait --all-fleets --timeout 0`, which prints what is new, marks it seen, and exits. A cron line appends its output to a log file, and your next session reads that log before anything else. Each check that starts a session resends your whole context, so pick the interval from the work's phase:
 
@@ -106,6 +106,7 @@ When a fleet's `status.md` says `state: done`, tell the human what changed, the 
 
 ```text
 foil fleet merge
+FOIL_FLEET=docs foil fleet merge
 ```
 
 `foil seat list --all-fleets` shows every fleet's seats. `foil inbox --all-fleets` lists what needs the human across them, including two fleets that change the same files.
@@ -114,9 +115,14 @@ foil fleet merge
 
 You may take the lead seat yourself for a stretch of direct steering, then hand it back. A joined lead hears every fleet event in your own session, so it costs your tokens on every wake. Join only when the human asks, and leave once the decision is made.
 
+A running launched lead must hand over first: ask it with `foil send lead` to write `board/handoffs/lead.md`, wait for that file, run `foil seat kill lead`, then join and read the handoff. Until then the join refuses with `foil: lead is alive`.
+
 ```text
+foil seat kill lead
 foil seat join lead
 ```
+
+A joined lead's workers branch from your checkout's `HEAD`, not from the goal branch, and a lead spawned after you leave starts a new goal branch from `HEAD`. So join a running fleet only when its goal branch is merged or has nothing on it yet; otherwise steer through `foil send lead`.
 
 The brief names the lead's instruction file, which carries the lead skill and the joined skill. Before your first spawn as lead, write `board/status.md` with your file tool; if your harness asks or refuses, fix the setting in Setup first. When you are done, leave as the joined skill says, and spawn a lead from the handoff to keep the fleet moving.
 
@@ -132,7 +138,7 @@ If `foil init` printed the `For the human:` star line, tell the human that line 
 
 ## Teardown and upgrading
 
-`foil seat kill --all` stops every seat in the fleet. It does not delete branches or worktrees. `foil seat archive NAME` frees a killed seat's name.
+`foil seat kill --all` stops every seat in the fleet `FOIL_FLEET` names, `main` by default. It does not delete branches or worktrees. `foil seat archive NAME` frees a killed seat's name.
 
 ```text
 foil seat kill --all

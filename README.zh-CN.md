@@ -14,7 +14,7 @@
 ```mermaid
 flowchart TB
   you(["你"])
-  bot["<b>Grok Bot</b><br/>你的操作员<br/>启动主座 · 定下任务<br/>舰队卡住时来问你"]
+  bot["<b>Grok Bot</b><br/>你的操作员<br/>带着你的目标启动主座<br/>舰队卡住时来问你"]
   lead["<b>主座</b><br/>为一个目标做决定<br/>分派 · 按证据选择 · 合并"]
 
   subgraph fleet["舰队 · 不同的 harness"]
@@ -25,7 +25,7 @@ flowchart TB
   end
 
   you <-->|"对话"| bot
-  bot -->|"foil seat spawn lead<br/>任务和策略"| lead
+  bot -->|"foil seat spawn lead<br/>你的目标"| lead
   lead -->|"webhook 事件<br/>foil fleet target<br/>由事件触发的例程"| bot
   lead -->|"分派"| arch
   lead -->|"分派"| work

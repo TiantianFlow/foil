@@ -14,7 +14,7 @@ The cycle is built to converge. After two failed rounds on one piece of work, th
 ```mermaid
 flowchart TB
   you(["You"])
-  bot["<b>Grok Bot</b><br/>your operator<br/>spawns the lead · sets the mandate<br/>asks you when the fleet is stuck"]
+  bot["<b>Grok Bot</b><br/>your operator<br/>spawns the lead with your goal<br/>asks you when the fleet is stuck"]
   lead["<b>Lead</b><br/>decides for one goal<br/>dispatches · weighs evidence · merges"]
 
   subgraph fleet["Fleet · mixed harnesses"]
@@ -25,7 +25,7 @@ flowchart TB
   end
 
   you <-->|"talk"| bot
-  bot -->|"foil seat spawn lead<br/>mandate and strategy"| lead
+  bot -->|"foil seat spawn lead<br/>your goal"| lead
   lead -->|"webhook events<br/>foil fleet target<br/>event-triggered routine"| bot
   lead -->|"dispatch"| arch
   lead -->|"dispatch"| work

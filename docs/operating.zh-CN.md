@@ -56,7 +56,7 @@ foil init
 foil roster list
 ```
 
-读报告，用 `foil roster` 设置那三个模板。没有可以加入的 Agent 会话时，运筹在 tmux 里启动一个主座。如果项目目录里已经有 `board/status.md`，先记下它的 `updated` 值，供下一个目标使用。然后带着目标启动主座：
+读报告，用 `foil roster` 设置那三个模板。运筹在 tmux 里启动主座。如果项目目录里已经有 `board/status.md`，先记下它的 `updated` 值，供下一个目标使用。然后带着目标启动主座：
 
 ```sh
 foil seat spawn lead --task "the goal"
@@ -106,13 +106,13 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 顺序是先停掉、再升级、最后运行 `foil init`。要从 0.4 升到 0.5.4，不要恢复 0.4 启动的席位。`foil init` 会在 `fleets/main/` 里还没有对应目录、或目录是空的时候，把项目根上的 `board/` 和 `run/` 移进去。它不读取 `templates/<role>.toml`。`init` 把每个还没有的默认角色写进 `<root>/roles.toml`，并在 `<root>/mapping.toml` 里为每个还没有的角色写一行映射。它不写项目里的 `roles.toml`、`mapping.toml` 或 `harnesses.toml`，并且删掉这些路径。新写的清单是 `permission = "auto"`，并且不写 `model`。`memory/` 里的教训和席位工作树都留着。`FOIL_FLEET` 默认是 `main`。
 
-目标完成后运行 `foil seat kill --all` 和 `foil seat leave`，再运行一次安装命令，然后在每个项目里运行 `foil init`，再启动下一个舰队。还留着 0.3.x 仓库内 `.foil/` 的项目，要在运行安装命令之前用那个旧的 `foil` 停掉。tmux 窗口已经不在的过期席位同样算在内。如果 `PATH` 上已经没有那个旧的 `foil`，就在旁边安装 0.3.4，这不会替换当前的 `foil`：`UV_TOOL_DIR=DIR UV_TOOL_BIN_DIR=DIR/bin uv tool install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。用 pipx 则是：`PIPX_HOME=DIR PIPX_BIN_DIR=DIR/bin pipx install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。那些席位还在时不要运行 `foil init`，也不要把那个目录挪走。
+目标完成后运行 `foil seat kill --all`；如果你的 Agent 加入了主座，再运行 `foil seat leave`。接着再运行一次安装命令，然后在每个项目里运行 `foil init`，再启动下一个舰队。还留着 0.3.x 仓库内 `.foil/` 的项目，要在运行安装命令之前用那个旧的 `foil` 停掉。tmux 窗口已经不在的过期席位同样算在内。如果 `PATH` 上已经没有那个旧的 `foil`，就在旁边安装 0.3.4，这不会替换当前的 `foil`：`UV_TOOL_DIR=DIR UV_TOOL_BIN_DIR=DIR/bin uv tool install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。用 pipx 则是：`PIPX_HOME=DIR PIPX_BIN_DIR=DIR/bin pipx install "git+https://github.com/TiantianFlow/foil.git@v0.3.4"`，然后运行 `DIR/bin/foil seat kill --all`。那些席位还在时不要运行 `foil init`，也不要把那个目录挪走。
 
 上一个目标留在报告打印的项目目录里的 `board/status.md` 已经写着 `state: done`，所以下一个目标开始前先记下它的 `updated` 行，等它变化。`foil seat kill --all` 之后两种情况都可能出现，所以要运行 `tmux ls`。如果列出了任何会话，预设里点名的 `env` 变量来自该服务器，启动前用 `tmux set-environment -g NAME VALUE` 设置。如果它说没有服务器在运行，下一次启动会从你的 shell 拉起服务器。
 
 ## 席位和看板如何工作
 
-- **你只和自己的私人 Agent，也就是操作员对话。** 这个 Agent 就是界面：它用 `foil seat spawn lead` 启动主座，定下任务和项目策略，再通过 webhook 事件听舰队回话。`foil fleet target` 把这些事件指到一个由事件触发的例程。你不坐在舰队的对话里。主座卡住了，或者有个选择需要拍板，它就沿着同一个 Agent 回来，由这个 Agent 来问你。运筹不启动这个私人 Agent，也不往它里面打字。
+- **你只和自己的私人 Agent，也就是操作员对话。** 这个 Agent 就是界面：它用 `foil seat spawn lead` 带着你的目标启动主座，由主座据此写下任务，再通过 webhook 事件听舰队回话。`foil fleet target` 把这些事件指到一个由事件触发的例程。你不坐在舰队的对话里。主座卡住了，或者有个选择需要拍板，它就沿着同一个 Agent 回来，由这个 Agent 来问你。运筹不启动这个私人 Agent，也不往它里面打字。
 - **主座为一个目标做决定。** 它带着目标走完开发周期：把每个决定讲清楚，把每份工作交给一个席位，按证据在结果之间做选择，并在目标分支上整合。它自己不写设计、代码或调研。`foil seat spawn lead` 在 tmux 里启动主座。它通过邮件和房间听其他席位回话，并把决定或卡住的状态发回给那个私人 Agent。
 - **实现者和审查者无界面运行。** Agent CLI 跑在 tmux 窗口里，一轮一个进程，启动时带上它的角色说明。启动的主座总会得到目标 worktree 和分支；其他席位只有在模板设置了 `worktree` 时才有自己的 worktree 和分支，默认的实现者模板就是这样。每个席位都从干净的上下文开始，只看到自己的角色和任务；审查者从没看过实现者的思路，只看结果，所以它检查的是工作本身，而不是那套说法。
 - **看板是普通文件。** 邮件、房间帖子、笔记和 `status.md` 都在 `foil init` 打印的项目目录里。那个目录在仓库之外。席位用 `foil mail` 读邮件，用 `foil board` 读其他看板文件，包括房间帖子。
