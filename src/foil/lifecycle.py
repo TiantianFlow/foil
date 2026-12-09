@@ -562,6 +562,8 @@ _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
 # The token is the seat's, so prose that says `lessons-json:` is not the line.
 _LESSONS_PREFIX = b"lessons-json-"
 _TOKEN = re.compile(r"^[0-9a-f]{16}$")
+
+
 def _for_lead(text: str, *, joined: bool) -> str:
     """The lead skill as one kind of lead reads it, without the other kind's paragraphs."""
 

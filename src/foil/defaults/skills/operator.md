@@ -109,13 +109,15 @@ foil fleet merge
 FOIL_FLEET=docs foil fleet merge
 ```
 
+Merge before you kill that fleet's lead. Once the lead is killed, `foil fleet merge` takes the branch `foil/goal-<fleet>`, not a later `foil/goal-<fleet>-2` the lead may be on.
+
 `foil seat list --all-fleets` shows every fleet's seats. `foil inbox --all-fleets` lists what needs the human across them, including two fleets that change the same files.
 
 ## Join as lead, when the human asks
 
 You may take the lead seat yourself for a stretch of direct steering, then hand it back. A joined lead hears every fleet event in your own session, so it costs your tokens on every wake. Join only when the human asks, and leave once the decision is made.
 
-A running launched lead must hand over first: ask it with `foil send lead` to write `board/handoffs/lead.md`, wait for that file, run `foil seat kill lead`, then join and read the handoff. Until then the join refuses with `foil: lead is alive`.
+A running launched lead must hand over first: ask it with `foil send lead` to write `board/handoffs/lead.md` and not renew itself, wait for that file and for `foil seat list` to show the lead no longer working, run `foil seat kill lead`, then join and read the handoff. Until then the join refuses with `foil: lead is alive`.
 
 ```text
 foil seat kill lead
@@ -138,7 +140,7 @@ If `foil init` printed the `For the human:` star line, tell the human that line 
 
 ## Teardown and upgrading
 
-`foil seat kill --all` stops every seat in the fleet `FOIL_FLEET` names, `main` by default. It does not delete branches or worktrees. `foil seat archive NAME` frees a killed seat's name.
+After the merge, `foil seat kill --all` stops every seat in the fleet `FOIL_FLEET` names, `main` by default. It does not delete branches or worktrees. `foil seat archive NAME` frees a killed seat's name.
 
 ```text
 foil seat kill --all
