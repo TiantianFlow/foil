@@ -46,7 +46,7 @@ Agent 随后会：
 Read <path to the packaged operator skill>, then start a fleet. My goal: <goal>.
 ```
 
-你的 harness 里不用安装任何东西。指针指向已安装包里的操作员技能，加入时才会写出主座的指令文件。
+运筹不会在你的 harness 里安装任何东西；可选的 pstack 方法是唯一的安装，而且要你同意。指针指向已安装包里的操作员技能，加入时才会写出主座的指令文件。
 
 ## 手动操作
 

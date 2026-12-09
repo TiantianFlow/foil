@@ -77,11 +77,11 @@ foil decide "the choice" --why "why this one"
 
 ## Methods
 
-A brief may name a pstack method, such as `interrogate` or `tdd`. Read that skill's `SKILL.md` and follow it inside your task. pstack is written for another harness:
+A brief may name a pstack method, such as `interrogate` or `blast-radius`. Read that skill's `SKILL.md` and follow it inside your task. In Claude Code and Grok it is `~/.claude/plugins/cache/cursor-plugins/pstack/<version>/skills/<name>/SKILL.md`, where `<version>` is the one `claude plugin list` shows; elsewhere it is `<name>/SKILL.md` in your harness's skills folder. A method that names another pstack skill means that skill's `SKILL.md` in the same folder. pstack is written for another harness:
 
 - In Claude Code, read pstack's Claude Code adapter once for its names: `harness/claude-code.md` in pstack's docs folder. Elsewhere, do a step with the tool you have that does the same job, or skip it with one line in your result.
 - You are one seat. Where a method spawns subagents or parallel workers, run the steps yourself in turn, and say in your result when independent seats would have given a better answer, so the lead can spawn them.
-- A step that asks the human becomes a question in your result. Ignore the method's model settings; the roster chose your model. Skip a step that needs a feature your harness lacks, with one line.
+- A step that asks the human: state your assumption and go on when you can, and list the question in your result. Ignore the method's model settings; the roster chose your model. Skip a step that needs a feature your harness lacks, with one line.
 - Your brief and this skill win where a method differs. When the named method is not installed, say so in your result and do the task without it.
 
 ## What you may not do

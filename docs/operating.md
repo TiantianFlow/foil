@@ -46,7 +46,7 @@ An agent that was started without that sentence uses the pointer `init` prints:
 Read <path to the packaged operator skill>, then start a fleet. My goal: <goal>.
 ```
 
-Nothing is installed in your harness. The pointer names the operator skill inside the installed package, and a join writes the lead's instruction file.
+Foil installs nothing in your harness; the optional pstack methods are the one install, and only with your agreement. The pointer names the operator skill inside the installed package, and a join writes the lead's instruction file.
 
 ## Run it by hand
 
