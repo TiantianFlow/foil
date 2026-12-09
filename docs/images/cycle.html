@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<!-- Source of cycle-light.png and cycle-dark.png in this folder. To update, edit this page, then screenshot it full-page at 1500 px wide and device scale 2, once in a light and once in a dark color scheme, with the Copy button hidden. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foil development cycle</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work poster: one map a developer reads left to right
+   IDEA an annotated factory-floor poster: numbered columns, cards per station, a shared strip, a prompt strip
+   PICTURE the five columns themselves, with the lead's four stages and the trust layers drawn as cards
+   COLOUR paper white, ink, one fill per column (orange, violet, green, gold, blue), rose for decisions
+   TYPE Inter Tight 700 + Inter
+   LAYOUT five columns over 1100px, two or three at 720px, one on a phone; strips full width beneath */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#17151c);--ink:light-dark(#1b1a1f,#f3f0f7);--soft:light-dark(#5c5866,#bdb6c8);--edge:light-dark(#2a2830,#8d86a0);--paper:light-dark(#fff,#211e29);
+--c1:light-dark(#ffe2c7,#4a2e17);--c2:light-dark(#ece3ff,#33284d);--c3:light-dark(#dcf5df,#1d3a24);--c4:light-dark(#fff1bd,#3f3412);--c5:light-dark(#dcebff,#192e4a);--rose:light-dark(#c2185b,#ff8fb8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1500px;margin:0 auto;padding:28px max(3vw,16px) 40px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 32px;align-items:end;border-bottom:2px solid var(--edge);padding-bottom:14px}
+h1{font:700 clamp(30px,3.6vw,44px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+header p{margin:0;color:var(--soft);font-size:16px;max-width:70ch}
+.tag{font-size:14px;color:var(--soft);white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:18px}
+.col{display:flex;flex-direction:column;gap:10px}
+.col>h2{font:700 21px/1.1 "Inter Tight",Inter,sans-serif;margin:0}
+.col>h2 b{font-weight:700;margin-right:6px}
+.col>.sub{color:var(--soft);font-size:13.5px;margin:-6px 0 2px}
+.card{background:var(--paper);border:1.5px solid var(--edge);border-radius:10px;padding:10px 12px}
+.card h3{font:700 15.5px/1.25 "Inter Tight",Inter,sans-serif;margin:0 0 4px}
+.card p{margin:0;font-size:13.5px;color:var(--soft)}
+.card ul{margin:4px 0 0;padding-left:17px;font-size:13.5px}
+.card li{margin:1px 0}
+.f1{background:var(--c1)}.f2{background:var(--c2)}.f3{background:var(--c3)}.f4{background:var(--c4)}.f5{background:var(--c5)}
+.key{border-color:var(--rose);border-width:2px}
+.note{border-style:dashed;background:transparent}
+.spec{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;font-size:13px;margin-top:4px}
+.spec dt{font-weight:600;font-size:12px;letter-spacing:.02em}
+.spec dd{margin:0;color:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chip{font-size:12.5px;border:1.2px solid var(--edge);border-radius:99px;padding:1px 8px;background:var(--paper);white-space:nowrap}
+.chip.r{border-color:var(--rose);color:var(--rose)}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 8px;align-items:start}
+.n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--edge);font-size:12px;font-weight:600;background:var(--paper)}
+.down{text-align:center;color:var(--soft);font-size:13px;line-height:1}
+.dia{align-self:center;width:118px;height:118px;display:grid;place-items:center;margin:4px auto}
+.dia div{width:84px;height:84px;transform:rotate(45deg);border:2px solid var(--rose);background:var(--paper);display:grid;place-items:center}
+.dia span{transform:rotate(-45deg);font-weight:600;font-size:14px}
+.yes{color:var(--rose);font-size:13px;font-weight:600;text-align:center}
+.back{margin-top:12px;border:2px dashed var(--rose);border-radius:10px;padding:8px 14px;color:var(--rose);font-size:14px;text-align:center}
+.strip{display:grid;grid-template-columns:150px repeat(6,minmax(0,1fr));gap:10px;margin-top:18px;border-top:2px solid var(--edge);padding-top:14px}
+.strip>h2{font:700 21px/1.1 "Inter Tight",Inter,sans-serif;margin:0}
+.strip>h2 small{display:block;font:400 13px Inter,sans-serif;color:var(--soft);margin-top:4px}
+.prompt{margin-top:18px;border:2px solid var(--edge);border-radius:12px;padding:14px 18px;background:var(--paper)}
+.prompt h2{font:700 19px "Inter Tight",Inter,sans-serif;margin:0 0 8px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.prompt pre{margin:0;white-space:pre-wrap;font:14.5px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+button{font:600 13px Inter,sans-serif;border:1.5px solid var(--edge);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+code{font:12.5px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.foot{color:var(--soft);font-size:12.5px;margin-top:14px}
+@media(max-width:1180px){.cols{grid-template-columns:repeat(3,minmax(0,1fr))}.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.strip>h2{grid-column:1/-1}}
+@media(max-width:760px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.cols,.strip{grid-template-columns:minmax(0,1fr)}}
+</style><style>
+.big{font:700 18px/1.25 "Inter Tight",Inter,sans-serif;margin:0}
+.card .one{font-size:14px;color:var(--soft);margin:2px 0 0}
+.grp{font-size:12px;font-weight:600;letter-spacing:.02em;margin:8px 0 0}
+.grp:first-of-type{margin-top:2px}
+.col .chip{border-radius:4px;background:var(--paper)}
+.col .chip.pb{border-radius:99px;border-color:var(--rose);background:color-mix(in srgb,var(--rose) 12%,var(--paper));color:var(--rose)}
+.key2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--soft);margin-top:6px}
+.nob{margin-top:8px;color:var(--rose);font-size:13px;text-align:center}
+.strip{grid-template-columns:150px repeat(4,minmax(0,1fr))}
+@media(max-width:1180px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.strip{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><div class="wrap">
+<header>
+<div><h1>A software team for every goal</h1>
+<p>Keep talking to your own agent, such as Grok Bot. It starts a lead for your goal, the lead hands each task to a role with a playbook, and the fleet reports back to your agent by webhook. You approve the merge.</p></div>
+<div class="tag">every seat: one job, one voice</div>
+</header>
+
+<div class="cols">
+<section class="col">
+<h2><b>1</b>Your agent</h2><p class="sub">the only chat you need</p>
+<div class="card f1 key"><p class="big">“Start a fleet. My goal: …”</p></div>
+<div class="card f1"><h3>Your personal agent</h3><p class="one">Grok Bot, Claude Code, Codex or another agent you already use; it stays with you across every goal</p></div>
+<div class="card"><h3>Starts a lead per goal</h3><p class="one">your goal, in your words</p></div>
+<div class="card"><h3>Hears back by webhook</h3><p class="one">done, failed, or a decision for you; it asks only when it needs you</p></div>
+</section>
+
+<section class="col">
+<h2><b>2</b>Your team</h2><p class="sub">packaged with Foil, one command each</p>
+<div class="card f2 key"><h3>Packaged cycle roles</h3>
+<p class="grp">EXPLORE</p><div class="chips"><span class="chip">researcher</span><span class="chip">requirements-analyst</span><span class="chip">ux-designer</span></div>
+<p class="grp">DECIDE</p><div class="chips"><span class="chip">domain-designer</span><span class="chip">reviewer</span></div>
+<p class="grp">BUILD</p><div class="chips"><span class="chip">implementer</span></div>
+<p class="grp">CHALLENGE</p><div class="chips"><span class="chip">reviewer</span><span class="chip">verifier</span></div></div>
+<div class="card f2"><h3>New roles on demand</h3><p class="one">no match? the role designer drafts one; you approve it</p></div>
+</section>
+
+<section class="col">
+<h2><b>3</b>Lead &amp; cycle</h2><p class="sub">the lead decides; seats do the work</p>
+<div class="card f3 key"><h3>Lead</h3><p class="one">dispatches each task as a <b>role</b> + a <b>playbook</b>, chooses on evidence, writes no code</p><div class="key2">key: <span class="chip">role</span><span class="chip pb">playbook</span> pstack, installed with your OK</div></div>
+<div class="card stage"><span class="n">1</span><div><h3>Explore</h3><p class="one">facts, requirements, options</p><div class="chips"><span class="chip">researcher</span><span class="chip">requirements-analyst</span><span class="chip pb">how</span><span class="chip pb">why</span></div></div></div>
+<div class="card stage"><span class="n">2</span><div><h3>Decide</h3><p class="one">a design someone tried to break</p><div class="chips"><span class="chip">domain-designer</span><span class="chip">reviewer</span><span class="chip pb">architect</span></div></div></div>
+<div class="card stage"><span class="n">3</span><div><h3>Build</h3><p class="one">tested against the design</p><div class="chips"><span class="chip">implementer</span><span class="chip pb">tdd</span></div></div></div>
+<div class="card stage"><span class="n">4</span><div><h3>Challenge</h3><p class="one">attack the result, then integrate</p><div class="chips"><span class="chip">reviewer</span><span class="chip">verifier</span><span class="chip pb">interrogate</span><span class="chip pb">blast-radius</span></div></div></div>
+</section>
+
+<section class="col">
+<h2><b>4</b>Proven first</h2><p class="sub">nothing merges on a seat's word</p>
+<div class="card f4"><h3>Design attacked before it's built</h3></div>
+<div class="card f4"><h3>Tests on every change</h3></div>
+<div class="card f4"><h3>Review on a different model</h3></div>
+<div class="card f4"><h3>Requirements checked with evidence</h3></div>
+<div class="dia"><div><span>passes?</span></div></div>
+<div class="nob">no → back, with the failing repro</div>
+</section>
+
+<section class="col">
+<h2><b>5</b>Ship</h2><p class="sub">you stay in charge</p>
+<div class="card f5"><h3>Webhook to your agent</h3><p class="one">the goal is done, or needs you</p></div>
+<div class="card f5 key"><h3>You say yes</h3><p class="one">your agent shows the changes, tests and risks, then merges</p></div>
+<div class="card"><h3>Learns from repeats</h3><p class="one">repeat failures become checks</p></div>
+</section>
+</div>
+
+<div class="strip">
+<h2>Shared<small>by every seat</small></h2>
+<div class="card"><h3>One board</h3><p class="one">tasks, results, decisions</p></div>
+<div class="card"><h3>Project memory</h3><p class="one">lessons that carry to the next goal</p></div>
+<div class="card"><h3>Right model per role</h3><p class="one">strong where it counts, cheap where it doesn't</p></div>
+<div class="card"><h3>Mix your agents</h3><p class="one">Claude Code, Codex, Grok, OpenCode, Antigravity</p></div>
+</div>
+
+<div class="prompt">
+<h2>Try it · give this to your agent <button id="cp" type="button">Copy</button></h2>
+<pre id="pt">Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: &lt;goal&gt;.</pre>
+</div>
+</div>
+<script>{const b=document.getElementById('cp');b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('pt').textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>{b.textContent='Copy'},1800)})}</script>
+</body></html>

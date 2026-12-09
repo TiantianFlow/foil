@@ -11,38 +11,12 @@
 
 ## 一个人、一个 Agent、一支舰队
 
-```mermaid
-flowchart TB
-  you(["你"])
-  bot["<b>Grok Bot</b><br/>你的操作员<br/>带着你的目标启动主座<br/>舰队卡住时来问你"]
-  lead["<b>主座</b><br/>为一个目标做决定<br/>分派 · 按证据选择 · 合并"]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-dark.png">
+  <img alt="Foil 的开发循环：你的个人 Agent 为每个目标启动主座；主座把每个任务交给 Foil 附带的角色（安装 pstack 后附上方法），依次经过探索、决定、构建和挑战；合并前先通过检查；舰队通过 webhook 回报你的 Agent，由你批准合并。" src="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-light.png">
+</picture>
 
-  subgraph fleet["舰队 · 不同的 harness"]
-    direction LR
-    arch["<b>架构师</b><br/>Antigravity"]
-    work["<b>工人</b><br/>Claude Code · Codex · Grok"]
-    reviewer["<b>审查者</b><br/>Codex"]
-  end
-
-  you <-->|"对话"| bot
-  bot -->|"foil seat spawn lead<br/>你的目标"| lead
-  lead -->|"webhook 事件<br/>foil fleet target<br/>由事件触发的例程"| bot
-  lead -->|"分派"| arch
-  lead -->|"分派"| work
-  arch <-->|"讨论"| work
-  work -->|"结果"| reviewer
-  reviewer -->|"审查"| lead
-  arch -->|"结果"| lead
-  work -->|"结果，供主座合并"| lead
-  lead -->|"决定或卡住"| bot
-
-  classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
-  classDef yours fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-  classDef seat fill:#bbf7d0,stroke:#15803d,color:#1f2937
-  class you human
-  class bot yours
-  class lead,arch,work,reviewer seat
-```
+你继续和自己常用的 Agent 对话，比如 Grok Bot。它为每个目标启动一个主座；主座把每个任务交给一个角色，角色来自 Foil 附带的循环角色，或由角色设计者为你起草的新角色；你同意安装 pstack 后，还会附上它的一个方法。舰队通过 webhook 回报你的 Agent，你点头之前什么都不会合并。
 
 ## 开始使用
 
