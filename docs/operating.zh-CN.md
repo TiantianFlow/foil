@@ -16,6 +16,8 @@
 
 任务文件 `board/tasks/<id>.md` 是任务说明，邮件是指向它的指针。`foil seat spawn --task` 写成那封邮件，并不写任务文件。你只和自己的 Agent 对话，它是你的操作员。每个目标的主座负责管理，操作员把主座的问题带给你。
 
+有两个打包好的候选角色负责软件团队在动手构建之前的工作。`requirements-analyst` 把目标变成可以用测试检查的需求、范围和待定问题；`ux-designer` 设计用户要走的每条流程、流程中的每个状态，以及用户看到的确切文字。目标会改变人们的使用方式时，用 `foil roster add requirements-analyst` 和 `foil roster add ux-designer` 加入它们，以便主座在探索阶段把任务交给它们。小修复用不上它们。
+
 工作需要一个名册里没有的角色时，比如设备操作员或侦察员，用 `foil roster add role-designer` 加入打包好的 `role-designer`，再让主座把需求交给它。它通过主座问你几个偏好问题，从最接近的现有角色出发，交回一份人设草稿：一项工作、它的语气、它不能做的事，以及它只用到的工具。让审查者设法挑出草稿的问题。你批准后把它写到 `<root>/personas/<role>.md`，再运行 `foil roster add <role>`。设计者从不自己加角色，主座只在你要求时才加。
 
 ## 把目标交给你的 Agent
