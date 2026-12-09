@@ -6,7 +6,7 @@ Notable changes to Foil, newest first.
 
 ### Added
 
-- **Requirements and user experience get their own specialists.** Two packaged candidate roles cover the work a software team does before it builds. `requirements-analyst` turns a goal into requirements a test can check, each traced to the goal or a source, with the scope and the open questions spelled out. `ux-designer` designs each flow a person follows, every state along it (empty, loading, error, partial), and the exact words on the screen or in the terminal. Add them with `foil roster add` for a goal that changes what people do; the lead gives them the Explore stage, and a small fix skips them.
+- **Requirements and user experience get their own specialists.** The work a software team does before it builds now has an owner, instead of falling to a researcher or an implementer, or being skipped. `requirements-analyst` turns a goal into requirements a test can check, each traced to the goal or a source, with the scope and the open questions spelled out. `ux-designer` designs each flow a person follows, every state along it, such as empty, loading, and error, and the exact words on the screen or in the terminal. Add them with `foil roster add` for a goal that changes what people do, so the lead can brief them in the Explore stage; a small fix skips them.
 
 ### Changed
 
