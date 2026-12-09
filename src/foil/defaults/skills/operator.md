@@ -48,18 +48,18 @@ Read the whole report before you staff the fleet. It lists every installed harne
 | Harness | Installed when | Install |
 |---|---|---|
 | Claude Code | `claude plugin list` shows `pstack@cursor-plugins` | `claude plugin marketplace add cursor/plugins`, then `claude plugin install pstack@cursor-plugins` |
-| Grok | the Claude Code row holds, since Grok's documentation says it reads Claude Code plugins | as Claude Code |
+| Grok | the Claude Code row holds, since Grok's documentation says it reads Claude Code plugins | as Claude Code; without the `claude` command, tell the human and skip |
 | Codex, OpenCode | `~/.agents/skills/principle-attack-the-premise/SKILL.md` exists | clone once, then link the skills into `~/.agents/skills` |
 | Antigravity | `~/.gemini/skills/principle-attack-the-premise/SKILL.md` exists | clone once, then link the skills into `~/.gemini/skills` |
 
-The clone, skipped when `~/.local/share/pstack` already exists, then the links, with `SKILLS` set to that harness's folder. The links are safe to run again and never replace a real folder:
+The clone, skipped when `~/.local/share/pstack` already exists, then the links, with `SKILLS` set to that harness's folder. The links are safe to run again and skip a folder of the same name that is already there:
 
 ```text
 git clone --depth 1 --filter=blob:none --sparse https://github.com/cursor/plugins.git ~/.local/share/pstack
 git -C ~/.local/share/pstack sparse-checkout set pstack
-SKILLS=~/.agents/skills
+SKILLS=~/.agents/skills    # ~/.gemini/skills for Antigravity
 mkdir -p "$SKILLS"
-for d in ~/.local/share/pstack/pstack/skills/*/; do ln -sfn "${d%/}" "$SKILLS/$(basename "$d")"; done
+for d in ~/.local/share/pstack/pstack/skills/*/; do t="$SKILLS/$(basename "$d")"; [ -e "$t" ] && [ ! -L "$t" ] || ln -sfn "${d%/}" "$t"; done
 ```
 
 Update with `claude plugin marketplace update cursor-plugins` and `claude plugin update pstack@cursor-plugins`, or with `git -C ~/.local/share/pstack pull` followed by the link loop again. These folders were read from each harness's documentation and not tested on every version. On Codex, OpenCode, and Antigravity, each session may list every linked skill's description, which adds to every seat's context. When the human declines, skip this step: seats work without the methods.
