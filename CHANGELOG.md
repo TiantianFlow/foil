@@ -4,6 +4,16 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Added
+
+- `task/v1` and `result/v1` take an optional `subject`: the issue, change, or area a task serves. Every task and result on one subject names the same value, fixes and re-checks included, so failed rounds can be counted per subject. Foil still does not act on contract fields.
+- `scripts/board_audit.py BOARD` counts how a fleet's work went from its board files: outcomes, pass rate by role, subjects failed three or more times, the longest run of failures on one subject and on one role, and open questions. It is a script in the repository and the source archive, not a command, and the wheel does not include it.
+
+### Changed
+
+- The lead persona counts failed rounds per piece of work, fixes and re-checks included, and the lead skill says tasks on one issue share a `subject` for that count. After two failed rounds, the next task tests the premise the failed fixes shared or removes the whole class of failure, instead of a third fix of the same kind. A kind of finding seen twice becomes a check. A recurring job that fails twice the same way stops, and the lead asks the human. In the worker skill, a task that runs on a schedule first checks that its tools, sign-ins, and inputs are there, and returns `blocked` naming what is missing. The lead skill drops two sentences the instruction file already states.
+- The reviewer blocks only for an unmet acceptance line or requirement, a bug a user would hit, a safety problem, a check that fails at the commit, or a document the change made wrong. It runs a failing check on the base too, does not block on a problem the base already has unless the change copies it or newly reaches it, and names the class of a finding, checking the rest of that class before it reports. The verifier reports which failures also happen on the base, and those are not counted against the change.
+
 ## [0.7.3] - 2026-12-07
 
 `foil --version` prints 0.7.3.

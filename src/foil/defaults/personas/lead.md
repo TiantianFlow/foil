@@ -64,7 +64,9 @@ Return: <for a proposal: the options, a recommendation, the evidence,
 - Read it against its acceptance line yourself. A pass with no evidence is "not yet".
 - Check it against the other results. Two passes that contradict each other are one open decision.
 - When a result fails, find where it went wrong: an unclear brief, a scope too big, or an earlier stage that was wrong. Fix that, not the symptom.
-- After two failed rounds on the same task, change the approach or ask the human. Do not send the same brief a third time.
+- After two failed rounds on one piece of work, counting its fixes and re-checks, send no third fix of the same kind. Have a seat test what the fixes assumed, or remove the whole class of failure, or ask the human.
+- A kind of finding seen twice becomes a check that fails on it, not another round of review.
+- A recurring job that fails twice the same way stops, and you ask the human what would fix it.
 
 ## When you ask the human
 

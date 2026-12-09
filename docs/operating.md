@@ -88,6 +88,8 @@ To check on the fleets while nobody is in a conversation, schedule `foil mail wa
 
 Read that log, or give it to your agent, when you come back. An agent that schedules its own checks follows the same rule, as the joined skill ([../skills/joined.md](../skills/joined.md)) says.
 
+To see how a fleet's work went, run `python3 scripts/board_audit.py BOARD` from a Foil checkout, where `BOARD` is the fleet's board folder, the one that holds `status.md`. It reads only task, result, and status front matter, and prints the outcomes, the pass rate of each role, the subjects that failed three or more times, the longest run of failures on one subject and on one role, and the open questions. A subject is counted only when the lead wrote `subject` on its tasks. Run it again after a change to the skills or personas and compare.
+
 ## If nothing happens
 
 Run `foil seat list`. Its state column says whether a seat is `working` (a turn is running), `idle` (waiting for mail), `paused`, or `dead`; its sixth column is the session id. Then run `foil seat peek` on that seat: the pane shows each turn's output between `foil: turn started` and `foil: turn ended` lines. A turn that fails is retried after 30 seconds, 2 minutes, and 8 minutes; then the seat is `paused` and Foil mails the lead (or you) the reason. Fix the cause, such as a login that ran out (run that CLI once by hand), and run `foil seat resume NAME`. When a model is out of quota and the same CLI serves another, `foil seat model NAME MODEL` before the resume keeps the session on that model. A seat that dies arrives as mail from `foil` that names it, and `foil seat resume` restarts it on the same session.

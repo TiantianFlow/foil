@@ -88,6 +88,8 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 回来时读那个日志，或者交给你的 Agent。Agent 自己安排的定时查看也按同样的规则，加入主座的技能（[../skills/joined.md](../skills/joined.md)）里写明了。
 
+要看一个舰队的工作进行得怎样，在 Foil 检出目录里运行 `python3 scripts/board_audit.py BOARD`，`BOARD` 是这个舰队的看板目录，也就是放 `status.md` 的那个。它只读任务、结果和状态文件的 front matter，打印各种结果的数量、每个角色的通过率、失败三次以上的 subject、同一个 subject 和同一个角色上最长的连续失败，以及未答复的问题。只有主座在任务里写了 `subject`，才会按 subject 计数。改过技能或人设之后再跑一次，对比前后的数字。
+
 ## 如果什么都没发生
 
 运行 `foil seat list`。状态一列说明席位是 `working`（一轮正在运行）、`idle`（在等邮件）、`paused` 还是 `dead`；第六列是它的会话 id。然后对那个席位运行 `foil seat peek`：窗格里，每一轮的输出夹在 `foil: turn started` 和 `foil: turn ended` 两行之间。失败的一轮会在 30 秒、2 分钟和 8 分钟后重试；之后席位变成 `paused`，运筹把原因发邮件给主座（或你）。修好原因，比如过期的登录（手动运行一次那个 CLI），再运行 `foil seat resume NAME`。如果是某个模型的额度用完了，而同一个 CLI 还能用另一个模型，先运行 `foil seat model NAME MODEL` 再恢复，会话就在那个模型上继续。死掉的席位会变成一封来自 `foil`、写明席位名字的邮件，`foil seat resume` 在同一个会话上重启它。
