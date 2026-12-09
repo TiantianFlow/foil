@@ -86,6 +86,18 @@ def test_a_result_subject_wins_over_its_task(tmp_path: Path) -> None:
     assert report["longest_fail_streak"] == ("from-result", 1)
 
 
+def test_questions_count_at_either_indent_and_with_crlf(tmp_path: Path) -> None:
+    board = tmp_path / "board"
+    (board / "tasks").mkdir(parents=True)
+    (board / "status.md").write_bytes(
+        b"---\r\nstate: blocked\r\nquestions:\r\n- id: a\r\n  ask: one?\r\n"
+        b"- id: b\r\n  ask: two?\r\n  answer: no\r\n---\r\n"
+    )
+    report = _load().audit(board)
+    assert report["state"] == "blocked"
+    assert report["open_questions"] == 1
+
+
 def test_a_folder_that_is_not_a_board_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

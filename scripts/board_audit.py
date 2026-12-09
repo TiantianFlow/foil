@@ -13,13 +13,13 @@ For each board it reports:
 - results by outcome, and the pass rate of each role (a seat name with its
   trailing ``-N`` removed);
 - failed rounds per subject: the ``subject`` of a result, else of its task;
-  a subject at 3 or more is listed, because the lead skill asks for a
+  a subject at 3 or more is listed, because the lead persona asks for a
   different approach after the second;
 - the longest run of consecutive failed results on one subject, and on one
   role, ordered by file modification time, which shows a recurring job that
   keeps failing the same way;
 - results with no subject, since those cannot be counted per subject;
-- the status ``state`` and the number of open questions.
+- the status ``state`` and the number of questions with no ``answer`` key.
 """
 
 from __future__ import annotations
@@ -60,20 +60,28 @@ def front(path: Path) -> dict[str, str]:
 def open_questions(path: Path) -> int:
     """Questions in ``status.md`` that carry no ``answer``."""
 
+    if path.is_symlink() or not path.is_file():
+        return 0
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return 0
-    match = re.match(r"---\n(.*?)\n---", text, re.S)
-    if not match:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
         return 0
     items: list[bool] = []
     inside = False
-    for line in match.group(1).splitlines():
-        if re.match(r"^\S", line):
-            inside = line.startswith("questions:")
-        elif inside and re.match(r"^  - ", line):
+    indent = -1
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        item = re.match(r"^(\s*)- ", line)
+        if inside and item and (indent < 0 or len(item.group(1)) == indent):
+            indent = len(item.group(1))
             items.append(False)
+        elif re.match(r"^\S", line):
+            inside = line.startswith("questions:")
+            indent = -1
         elif inside and items and re.match(r"^\s+answer:", line):
             items[-1] = True
     return items.count(False)
@@ -86,6 +94,8 @@ def role(author: str) -> str:
 def audit(board: Path) -> dict:
     tasks: dict[str, dict[str, str]] = {}
     for path in sorted((board / "tasks").glob("*.md")):
+        if path.is_symlink() or not path.is_file():
+            continue
         fields = front(path)
         tasks[fields.get("id") or path.stem] = fields
     results = []
@@ -128,7 +138,8 @@ def audit(board: Path) -> dict:
         elif outcome == "pass":
             streak[subject] = 0
 
-    status = front(board / "status.md")
+    status_path = board / "status.md"
+    status = {} if status_path.is_symlink() or not status_path.is_file() else front(status_path)
     return {
         "board": str(board),
         "tasks": len(tasks),

@@ -237,7 +237,7 @@ Spawn applies the harness and model from `overrides.toml` when it has rows for t
 
 Keep `board/status.md` current. Contract `status/v1`: `state` is `working`, `blocked`, or `done`, plus `updated`, `questions`, and `decisions`. The body starts with `## Mandate`.
 
-Write tasks at `board/tasks/<id>.md`. Contract `task/v1`: `id`, `owner`, `state` of `open`, `doing`, or `done`, `acceptance`, and an optional `source`.
+Write tasks at `board/tasks/<id>.md`. Contract `task/v1`: `id`, `owner`, `state` of `open`, `doing`, or `done`, `acceptance`, and an optional `source` and `subject`.
 
 Read results at `board/results/<id>.md`. Contract `result/v1`: `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why.
 
