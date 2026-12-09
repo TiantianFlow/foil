@@ -16,6 +16,8 @@
 
 任务文件 `board/tasks/<id>.md` 是任务说明，邮件是指向它的指针。`foil seat spawn --task` 写成那封邮件，并不写任务文件。你自己的 Agent 就是主座，所以你直接和负责管理的那一个对话。
 
+工作需要一个名册里没有的角色时，比如设备操作员或侦察员，用 `foil roster add role-designer` 加入打包好的 `role-designer`，再让主座把需求交给它。它通过主座问你几个偏好问题，从最接近的现有角色出发，交回一份人设草稿：一项工作、它的语气、它不能做的事，以及它只用到的工具。让审查者设法挑出草稿的问题。你批准后把它写到 `<root>/personas/<role>.md`，再运行 `foil roster add <role>`。设计者从不自己加角色，主座只在你要求时才加。
+
 ## 把目标交给你的 Agent
 
 人要做的只有一句话。在仓库里，把它交给你已经在用的编程 Agent：
@@ -88,7 +90,7 @@ FOIL_FLEET=docs foil send lead "the answer"
 
 回来时读那个日志，或者交给你的 Agent。Agent 自己安排的定时查看也按同样的规则，加入主座的技能（[../skills/joined.md](../skills/joined.md)）里写明了。
 
-要看一个舰队的工作进行得怎样，在 Foil 检出目录里运行 `python3 scripts/board_audit.py BOARD`，`BOARD` 是这个舰队的看板目录，也就是放 `status.md` 的那个。它只读任务、结果和状态文件的 front matter，打印各种结果的数量、每个角色的通过率、失败三次以上的 subject、同一个 subject 和同一个角色上最长的连续失败，以及未答复的问题。只有主座在任务里写了 `subject`，才会按 subject 计数。改过技能或人设之后再跑一次，对比前后的数字。
+要看一个舰队的工作进行得怎样，在 Foil 检出目录里运行 `python3 scripts/board_audit.py BOARD`，`BOARD` 是这个舰队的看板目录，也就是放 `status.md` 的那个。它只读任务、结果和状态文件的 front matter，打印各种结果的数量、每个角色的通过率、失败三次以上的 subject、同一个 subject 和同一个角色上最长的连续失败，以及未答复的问题。只有主座在任务里写了 `subject`，才会按 subject 计数。改过技能或人设之后再跑一次，对比前后的数字。每隔几周，把脚本的输出和它读过的看板交给角色设计者，请它复盘：哪些角色有重叠，哪种失败出现了两次，哪些应该合并、收窄、退役或变成一项检查。它只提建议，由你决定。
 
 ## 如果什么都没发生
 
