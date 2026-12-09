@@ -166,6 +166,12 @@ def _names(items: list[str]) -> str:
     return ", ".join(items) if items else "none"
 
 
+def operator_skill() -> str:
+    """The packaged operator skill's path, which the init pointer line names."""
+
+    return str(files("foil").joinpath("defaults", "skills", "operator.md"))
+
+
 def _overridden_builtins(toplevel: Path) -> list[str]:
     del toplevel
     directory = store_root() / "harnesses"
@@ -261,7 +267,7 @@ def _print_init_report(
     sys.stdout.flush()
     if _star_saved(_star_due()):
         print(f"For the human: if Foil helps, a GitHub star helps others find it: {STAR_URL}")
-    print("Run foil seat join lead, then read the file it names. My goal: <goal>.")
+    print(f"Read {operator_skill()}, then start a fleet. My goal: <goal>.")
 
 
 def _unlink_project_settings(root: Path) -> list[Path]:
@@ -556,8 +562,6 @@ _MARK = re.compile(r"^<!-- (launched|joined|end) -->$")
 # The token is the seat's, so prose that says `lessons-json:` is not the line.
 _LESSONS_PREFIX = b"lessons-json-"
 _TOKEN = re.compile(r"^[0-9a-f]{16}$")
-# A joined lead has done the setup, and the README carries the rest (F24).
-_JOINED_DROPPED = ("Setup", "Roster", "The viewer", "Teardown and upgrading")
 
 
 def _for_lead(text: str, *, joined: bool) -> str:
@@ -570,16 +574,6 @@ def _for_lead(text: str, *, joined: bool) -> str:
             block = None if mark.group(1) == "end" else mark.group(1)
             continue
         if block is None or (block == "joined") == joined:
-            keep.append(line)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).strip()
-
-
-def _joined_sections(text: str) -> str:
-    keep, dropping = [], False
-    for line in text.splitlines():
-        if line.startswith("## "):
-            dropping = line[3:].strip() in _JOINED_DROPPED
-        if not dropping:
             keep.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).strip()
 
@@ -669,7 +663,7 @@ def _instruction(
         f"Worktree: {work}",
         f"Persona:\n{_persona_line(template)}",
         skill_text,
-        *([_joined_sections(_builtin("skills", "joined.md"))] if joined else []),
+        *([_builtin("skills", "joined.md").strip()] if joined else []),
         _lessons_line(root, token).decode("utf-8"),
         "",
     ]

@@ -65,16 +65,14 @@ FLAGS = {
 }
 
 ROLE_COMMANDS = {
-    "joined.md": {
+    "operator.md": {
         ("--version",),
         ("init",),
-        ("seat", "join"),
-        ("seat", "leave"),
         ("seat", "spawn"),
+        ("seat", "join"),
         ("seat", "list"),
         ("seat", "kill"),
         ("seat", "archive"),
-        ("seat", "renew"),
         ("send",),
         ("mail", "wait"),
         ("roster", "list"),
@@ -85,6 +83,15 @@ ROLE_COMMANDS = {
         ("fleet", "merge"),
         ("fleet", "target"),
         ("inbox",),
+    },
+    "joined.md": {
+        ("seat", "join"),
+        ("seat", "leave"),
+        ("seat", "spawn"),
+        ("seat", "kill"),
+        ("seat", "renew"),
+        ("send",),
+        ("mail", "wait"),
     },
     "lead.md": {
         # The roster-before-init sentence names `foil init`.
@@ -235,7 +242,8 @@ def _follows_lookup(order: tuple[str, ...]) -> bool:
 def _layering_problems(label: str, text: str) -> list[str]:
     problems: list[str] = []
     orders = _layer_orders(text)
-    if _LOOKUP not in orders:
+    # A text that never touches the roster (the joined skill) need not restate it.
+    if _LOOKUP not in orders and "roster" in text:
         problems.append(
             f"{label}: does not describe the lookup "
             "packaged, then global, then project, then fleet"
@@ -290,7 +298,7 @@ def _settings_texts(root: Path) -> list[tuple[str, str]]:
 
     packaged = ROOT / "src" / "foil" / "defaults" / "skills"
     texts: list[tuple[str, str]] = []
-    for name in ("joined.md", "lead.md", "worker.md", "master.md"):
+    for name in ("operator.md", "joined.md", "lead.md", "worker.md", "master.md"):
         texts.append(
             (
                 f"src/foil/defaults/skills/{name}",
@@ -328,19 +336,20 @@ def settings_surface_problems(root: Path) -> list[str]:
     return problems
 
 
-def test_only_the_three_skills_remain() -> None:
+def test_only_the_five_skills_remain() -> None:
     assert SKILLS.is_dir()
     assert sorted(path.name for path in SKILLS.glob("*.md")) == [
         "joined.md",
         "lead.md",
         "master.md",
+        "operator.md",
         "worker.md",
     ]
 
 
 def test_skill_links_point_at_the_packaged_files() -> None:
     packaged = ROOT / "src" / "foil" / "defaults" / "skills"
-    for name in ("joined.md", "lead.md", "master.md", "worker.md"):
+    for name in ("joined.md", "lead.md", "master.md", "operator.md", "worker.md"):
         link = SKILLS / name
         assert link.is_symlink()
         assert link.resolve() == (packaged / name).resolve()
@@ -354,13 +363,21 @@ def test_joined_skill_spawns_a_lead_only_from_the_handoff() -> None:
         if tokens[:3] == ["foil", "seat", "spawn"] and "lead" in tokens:
             spawns.append(invocation)
     assert spawns == [
-        "foil seat spawn lead",
         'foil seat spawn lead --task "Read board/handoffs/lead.md, then continue the goal."',
     ]
-    assert 'FOIL_FLEET=docs foil seat spawn lead --task "board/tasks/goal.md"' in text
     assert "foil seat join lead" in text
     assert "`foil send user`" in text.split("## What differs", 1)[1].split("\n## ", 1)[0]
     assert "three quiet timeouts in a row" in text
+
+
+def test_operator_starts_a_fleet_with_the_humans_goal() -> None:
+    text = (SKILLS / "operator.md").read_text(encoding="utf-8")
+    assert 'foil seat spawn lead --task "the human\'s goal"' in text
+    assert "FOIL_FLEET=docs foil seat spawn lead --task" in text
+    assert "foil seat join lead" in text
+    join = text.split("## Join as lead, when the human asks", 1)[1].split("\n## ", 1)[0]
+    assert "tokens" in join and "only when the human asks" in join
+    assert "You do not plan the goal" in text
 
 
 def test_onboarding_sentence_names_the_install_source() -> None:
@@ -375,17 +392,17 @@ def test_onboarding_sentence_names_the_install_source() -> None:
 
 
 def test_permission_is_per_template_in_the_onboarding_docs() -> None:
-    for relative in ("README.md", "README.zh-CN.md", "skills/joined.md"):
+    for relative in ("README.md", "README.zh-CN.md", "skills/operator.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         assert "roles.toml" in text, relative
     for relative in ("README.md", "README.zh-CN.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         assert "mapping.toml" in text, relative
-    for relative in ("README.md", "skills/joined.md"):
+    for relative in ("README.md", "skills/operator.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         for name in ("lead", "implementer", "reviewer"):
             assert name in text, relative
-    for relative in ("README.md", "skills/joined.md"):
+    for relative in ("README.md", "skills/operator.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         assert "on the lead alone does not" in text
     chinese = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
@@ -431,13 +448,13 @@ def test_lead_skill_keeps_a_checklist() -> None:
 def test_onboarding_says_who_answers_a_dialog() -> None:
     """Issue 24: the pages a new user follows agree on the dialog rule."""
 
-    for relative in ("README.md", "skills/joined.md", "docs/demo.md"):
+    for relative in ("README.md", "skills/operator.md", "docs/demo.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
         assert "folder-trust" not in text, relative
         assert "approval dialog" not in text, relative
         assert "opt-in" in text, relative
         assert "reports any prompt it sees rather than answering it" not in text
-    skill = (SKILLS / "joined.md").read_text(encoding="utf-8")
+    skill = (SKILLS / "operator.md").read_text(encoding="utf-8")
     assert "Write board/status.md with state: done" not in skill
     assert "no installed eligible harness" in skill
     assert "foil: no harness installed" in skill
@@ -587,8 +604,8 @@ def test_joined_lead_stops_waiting_after_quiet_timeouts() -> None:
 
 
 def test_bridge_skill_install_and_transcript_fallback() -> None:
-    joined = (SKILLS / "joined.md").read_text(encoding="utf-8")
-    viewer = joined.split("## The viewer", 1)[1].split("\n## ", 1)[0]
+    operator = (SKILLS / "operator.md").read_text(encoding="utf-8")
+    viewer = operator.split("## The viewer", 1)[1].split("\n## ", 1)[0]
     assert "`foil-bridge` is on `PATH` and the human agrees" in viewer
     assert "do not push it" in viewer
 
@@ -729,10 +746,10 @@ _ROSTER_BEFORE_INIT = (
 )
 
 
-def test_joined_and_lead_skills_state_roster_before_init() -> None:
-    """Section 8: joined and lead say an unflagged roster command works before init."""
+def test_operator_and_lead_skills_state_roster_before_init() -> None:
+    """Section 8: operator and lead say an unflagged roster command works before init."""
     packaged = ROOT / "src" / "foil" / "defaults" / "skills"
-    for name in ("joined.md", "lead.md"):
+    for name in ("operator.md", "lead.md"):
         assert _ROSTER_BEFORE_INIT in (packaged / name).read_text(encoding="utf-8")
     assert _ROSTER_BEFORE_INIT not in (packaged / "worker.md").read_text(encoding="utf-8")
 
@@ -1105,7 +1122,7 @@ def test_joined_instruction_adds_the_joined_skill_and_outside_commands(
 def test_each_lead_reads_only_its_own_paragraphs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """F24: the joined file drops the launched-only lines and four sections; and the reverse."""
+    """F24: the joined file drops the launched-only lines; the launched file drops the joined."""
     from foil.lifecycle import _instruction, init_project
 
     repo = tmp_path.resolve()
@@ -1130,7 +1147,6 @@ def test_each_lead_reads_only_its_own_paragraphs(
     for line in (
         "Nothing starts a turn for you",
         "The human reads your chat",
-        "## Several goals",
         "## Leaving",
         "You do not type into a pane",
     ):

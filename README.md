@@ -14,8 +14,8 @@ The cycle is built to converge. After two failed rounds on one piece of work, th
 ```mermaid
 flowchart TB
   you(["You"])
-  bot["<b>Grok Bot</b><br/>your interface<br/>spawns the lead · sets the mandate<br/>asks you when the fleet is stuck"]
-  lead["<b>Lead</b><br/>plans · dispatches · merges"]
+  bot["<b>Grok Bot</b><br/>your operator<br/>spawns the lead with your goal<br/>asks you when the fleet is stuck"]
+  lead["<b>Lead</b><br/>decides for one goal<br/>dispatches · weighs evidence · merges"]
 
   subgraph fleet["Fleet · mixed harnesses"]
     direction LR
@@ -25,7 +25,7 @@ flowchart TB
   end
 
   you <-->|"talk"| bot
-  bot -->|"foil seat spawn lead<br/>mandate and strategy"| lead
+  bot -->|"foil seat spawn lead<br/>your goal"| lead
   lead -->|"webhook events<br/>foil fleet target<br/>event-triggered routine"| bot
   lead -->|"dispatch"| arch
   lead -->|"dispatch"| work
@@ -51,6 +51,8 @@ You need Python 3.11+, Git, tmux 3.2+, and one supported, logged-in agent CLI. G
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
 It installs Foil, starts the `lead`, and staffs the `implementer` and `reviewer` roles from the default mapping in `mapping.toml` and the role templates in `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
+
+Your agent stays your operator: it starts a lead for each goal, brings you the lead's questions, and merges when you agree, while the lead runs the goal and its seats do the work. Your agent can join the lead seat for a while when you want to steer a decision yourself, but every fleet event then costs its own tokens, so joining is optional and it leaves once that decision is made.
 ### By hand
 
 Run `uv tool install --upgrade foil-ai`, `foil init`, and `foil roster list`. If `board/status.md` already exists, note its `updated` value, then run `foil seat spawn lead --task "the goal"` and `foil mail wait`.

@@ -30,12 +30,12 @@ foil init
 foil 0.7.4
 ...
 Project folder: /var/foil/projects/your-repo-1a2b3c
-Run foil seat join lead, then read the file it names. My goal: <goal>.
+Read .../site-packages/foil/defaults/skills/operator.md, then start a fleet. My goal: <goal>.
 ```
 
 `foil init` 把项目目录写在仓库之外，工作区里什么都不写，所以 `git status` 保持干净。
 输出的第一行是 `foil --version` 打印的版本号。中间的报告（这里有删节）列出已安装的
-harness 和 init 写了什么。最后一行是你稍后要粘贴给自己的 Agent 的那句话，把 `<goal>`
+harness 和 init 写了什么。最后一行指向你已安装的包里的操作员技能，这里把路径缩短了。它是你稍后要粘贴给自己的 Agent 的那句话，把 `<goal>`
 换成你的目标。
 
 ## 2. 给每个角色选 harness 和权限
@@ -70,11 +70,12 @@ harness = "codex"
 `foil init` 的最后一行，并把目标填进去：
 
 ```text
-Run foil seat join lead, then read the file it names. My goal: make the tests pass.
+Read .../site-packages/foil/defaults/skills/operator.md, then start a fleet. My goal: make the tests pass.
 ```
 
-这个 Agent 作为主座加入，成为一个没有窗口的席位，在你的对话里规划目标，并用 `foil mail wait`
-接收舰队的消息。这个演示重放的是另一种方式：由运筹在 tmux 里启动主座，也就是你手动输入的这一条：
+这个 Agent 读这一行指向的操作员技能，成为你的操作员：它为目标启动一个主座，用 `foil mail wait`
+接收主座的消息，把主座的问题带给你。你要求时它也可以暂时作为主座加入，但那样每个舰队事件都会消耗它自己的 token。
+这个演示重放的是由运筹启动的主座，也就是你手动输入的这一条：
 
 ```sh
 foil seat spawn lead --task "Make the tests pass."
