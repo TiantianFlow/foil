@@ -13,10 +13,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-dark.png">
-  <img alt="Foil 的开发循环：你的个人 Agent 为每个目标启动主座；主座把每个任务交给预置角色并附上方法，依次经过探索、决定、构建和挑战；合并前先通过检查；舰队通过 webhook 回报你的 Agent，由你批准合并。" src="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-light.png">
+  <img alt="Foil 的开发循环：你的个人 Agent 为每个目标启动主座；主座把每个任务交给 Foil 附带的角色（安装 pstack 后附上方法），依次经过探索、决定、构建和挑战；合并前先通过检查；舰队通过 webhook 回报你的 Agent，由你批准合并。" src="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-light.png">
 </picture>
 
-你继续和自己常用的 Agent 对话，比如 Grok Bot。它为每个目标启动一个主座；主座把每个任务交给一个角色并附上方法，角色来自预置的循环角色，或由角色设计者为你起草的新角色。舰队通过 webhook 回报你的 Agent，你点头之前什么都不会合并。
+你继续和自己常用的 Agent 对话，比如 Grok Bot。它为每个目标启动一个主座；主座把每个任务交给一个角色，角色来自 Foil 附带的循环角色，或由角色设计者为你起草的新角色；你同意安装 pstack 后，还会附上它的一个方法。舰队通过 webhook 回报你的 Agent，你点头之前什么都不会合并。
 
 ## 开始使用
 

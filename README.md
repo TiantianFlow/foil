@@ -13,10 +13,10 @@ Each goal runs the stages of a software team. Seats explore the facts, requireme
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-dark.png">
-  <img alt="Foil's development cycle: your personal agent starts a lead for each goal; the lead hands each task to a preset role with a playbook through explore, decide, build and challenge; checks run before merge; the fleet reports back to your agent by webhook, and you approve the merge." src="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-light.png">
+  <img alt="Foil's development cycle: your personal agent starts a lead for each goal; the lead hands each task to a packaged role, with a pstack playbook when installed, through explore, decide, build and challenge; checks run before merge; the fleet reports back to your agent by webhook, and you approve the merge." src="https://github.com/TiantianFlow/foil/raw/main/docs/images/cycle-light.png">
 </picture>
 
-You keep talking to the agent you already use, such as Grok Bot. It starts a lead for each goal, and the lead hands every task to a role with a playbook (one of the pstack methods), from the preset cycle roles or a new role the role designer drafts for you. The fleet reports back to your agent by webhook, and nothing merges until you say yes.
+You keep talking to the agent you already use, such as Grok Bot. It starts a lead for each goal, and the lead hands every task to a role, from the cycle roles Foil packages or a new one the role designer drafts for you, and, once you agree to install pstack, a playbook from its methods. The fleet reports back to your agent by webhook, and nothing merges until you say yes.
 
 ## Get started
 
