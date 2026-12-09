@@ -523,9 +523,11 @@ def test_init_copies_every_persona_and_keeps_an_edit(
         "implementer.md",
         "lead.md",
         "memory-curator.md",
+        "requirements-analyst.md",
         "researcher.md",
         "reviewer.md",
         "role-designer.md",
+        "ux-designer.md",
         "verifier.md",
     ]
     assert not (foil_root(repo) / "templates").exists()

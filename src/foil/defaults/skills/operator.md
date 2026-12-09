@@ -55,7 +55,7 @@ foil roster update implementer --project harness=ID/MODEL
 foil roster remove researcher
 ```
 
-The packaged candidates are `documentation-writer`, `domain-designer`, `memory-curator`, `researcher`, `role-designer`, and `verifier`. A changed persona is `<root>/personas/<role>.md`, or `<project>/personas/<role>.md` for one project. Add a role, change a persona, or set `permission` only when the human asks. Do not remove a template while a seat of that template is not killed.
+The packaged candidates are `documentation-writer`, `domain-designer`, `memory-curator`, `requirements-analyst`, `researcher`, `role-designer`, `ux-designer`, and `verifier`. A changed persona is `<root>/personas/<role>.md`, or `<project>/personas/<role>.md` for one project. Add a role, change a persona, or set `permission` only when the human asks. Do not remove a template while a seat of that template is not killed.
 
 Picking a harness and a model: describe each role by what it needs, and keep model names in the roster, not in a brief. Give the lead a strong reasoning model, because its choices carry the most weight. Give exploration and implementation an economical model that calls tools reliably. Keep the reviewer off the implementer's harness when two eligible harnesses are installed. Give a large context to roles that read a lot. Use a model id that harness lists.
 

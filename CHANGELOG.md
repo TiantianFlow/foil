@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Added
+
+- **Requirements and user experience get their own specialists.** Two packaged candidate roles cover the work a software team does before it builds. `requirements-analyst` turns a goal into requirements a test can check, each traced to the goal or a source, with the scope and the open questions spelled out. `ux-designer` designs each flow a person follows, every state along it (empty, loading, error, partial), and the exact words on the screen or in the terminal. Add them with `foil roster add` for a goal that changes what people do; the lead gives them the Explore stage, and a small fix skips them.
+
 ### Changed
 
 - **Each goal runs the stages of a software team, with the lead as its decider.** The lead now owns one goal's cycle: explore the facts, requirements, and options; decide on a design a reviewer has tried to break; implement against it; then challenge and integrate the whole result. Its plan names the stages a goal runs, a small, clear fix skips straight to implementing, and a finding that shows an earlier stage was wrong sends the work back there. A launched lead chooses the model for each ask from the roster (a joined lead recommends one to you); the lead writes no design, code, research, or review itself, and decides from the seats' evidence. This makes the lead's job one clear thing instead of a mix of planner, staffer, and messenger. The scheduled-check rule now lives in the operator skill, the agent that sets up schedules, which keeps the joined lead's instruction file under its size limit with the cycle added.
