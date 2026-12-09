@@ -43,6 +43,24 @@ Read the whole report before you staff the fleet. It lists every installed harne
 
 4. Run `foil roster list`. Name each distinct harness id the roster uses, and ask the human once per id to run it and accept its update, first-run, and opt-in dialogs, or to confirm that is done. Ask again when a role moves to a new harness id.
 5. Set `permission` per template in `roles.toml`, with `foil roster update ROLE permission=VALUE`. It defaults to `auto` on `lead`, `implementer`, and `reviewer`. `auto` on the lead alone does not let the workers run unattended. Pair `auto` with a worktree. `ask` makes a seat stop at its first approval prompt. A change applies to the next spawn of that template.
+6. Install the pstack methods once per machine, when the human agrees. pstack is an MIT-licensed set of agent skills for rigorous development, in the `pstack` folder of `https://github.com/cursor/plugins`. Foil's lead names its methods in briefs, and the worker skill says how a seat runs one. For each harness id the roster uses, check first and install only what is missing. Show the human the commands, then run them, or let the human run them:
+
+| Harness | Installed when | Install |
+|---|---|---|
+| Claude Code | `claude plugin list` shows `pstack@cursor-plugins` | `claude plugin marketplace add cursor/plugins`, then `claude plugin install pstack@cursor-plugins` |
+| Grok | the Claude Code row holds, because Grok reads Claude Code plugins | as Claude Code, or as Codex |
+| Codex, OpenCode | `~/.agents/skills/poteto-mode/SKILL.md` exists | clone once, then link the skills into `~/.agents/skills` |
+| Antigravity | `~/.gemini/skills/poteto-mode/SKILL.md` exists | clone once, then link the skills into `~/.gemini/skills` |
+
+The clone and the links, with `SKILLS` as that harness's folder:
+
+```text
+git clone --depth 1 --filter=blob:none --sparse https://github.com/cursor/plugins.git ~/.local/share/pstack
+git -C ~/.local/share/pstack sparse-checkout set pstack
+mkdir -p SKILLS && ln -s ~/.local/share/pstack/pstack/skills/* SKILLS/
+```
+
+Update with `claude plugin update pstack@cursor-plugins` or `git -C ~/.local/share/pstack pull`. These folders were read from each harness's documentation and not tested on every version. A harness lists every installed skill's description in each session, so the methods add to every seat's context. When the human declines, skip this step: seats work without the methods.
 
 ## Roster
 

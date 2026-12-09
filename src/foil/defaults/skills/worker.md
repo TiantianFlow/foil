@@ -75,6 +75,15 @@ foil decide "the choice" --why "why this one"
 
 `foil send` writes one mail file, and that seat's next turn reads it. Nothing is typed into a pane. A mail that names a path and a line range is a correction of those lines. Read that path and answer the sentence under the quote. `foil post --re` writes one room file and wakes the room's members and the seats it names as `@name`, such as `@lead`, except a member whose last file there is a decline. A closed room refuses the post. Only the lead opens a room, changes its members, and closes it. The file states how many files the directory has, and that count does not refuse the write. A decline writes the line `decline` and wakes nobody. `foil seat list` shows name, template, state, worktree, the harness and model the seat runs, the session id, how many turns this session has started, and the template's current description. `foil seat peek` prints the raw pane tail. Do not treat that text as a status report. `foil mail list --new` lists only the mail not yet delivered to you. `foil memory add` proposes a lesson and prints its id. `foil memory list` shows lessons the lead has already accepted.
 
+## Methods
+
+A brief may name a pstack method, such as `interrogate` or `tdd`. Read that skill's `SKILL.md` and follow it inside your task. pstack is written for another harness:
+
+- In Claude Code, read pstack's Claude Code adapter once for its names: `harness/claude-code.md` in pstack's docs folder. Elsewhere, do a step with the tool you have that does the same job, or skip it with one line in your result.
+- You are one seat. Where a method spawns subagents or parallel workers, run the steps yourself in turn, and say in your result when independent seats would have given a better answer, so the lead can spawn them.
+- A step that asks the human becomes a question in your result. Ignore the method's model settings; the roster chose your model. Skip a step that needs a feature your harness lacks, with one line.
+- Your brief and this skill win where a method differs. When the named method is not installed, say so in your result and do the task without it.
+
 ## What you may not do
 
 You may not spawn a seat, kill a seat, resume a seat, renew a seat, or swap a seat's model. You may not accept or reject a lesson. You may not edit the roster. Ask the lead when one of those is needed.
