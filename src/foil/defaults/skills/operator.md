@@ -109,7 +109,7 @@ foil fleet merge
 FOIL_FLEET=docs foil fleet merge
 ```
 
-Merge before you kill that fleet's lead. Once the lead is killed, `foil fleet merge` takes the branch `foil/goal-<fleet>`, not a later `foil/goal-<fleet>-2` the lead may be on.
+Merge before you kill that fleet's lead. Once the lead is killed or joined, `foil fleet merge` takes the branch `foil/goal-<fleet>`, not a later `foil/goal-<fleet>-2` the lead may be on.
 
 `foil seat list --all-fleets` shows every fleet's seats. `foil inbox --all-fleets` lists what needs the human across them, including two fleets that change the same files.
 
@@ -147,4 +147,4 @@ foil seat kill --all
 foil seat archive implementer-1
 ```
 
-Upgrade between goals: `foil seat kill --all`, the install line, `foil init`, then start the next fleet.
+Upgrade between goals, after the merge: `foil seat kill --all`, the install line, `foil init`, then start the next fleet.
