@@ -86,7 +86,10 @@ that names another file to write.
    your commits before you push.
 4. **Keep docs tidy.** List every new document in docs/README.md, name
    release plans `plan-vX.Y.Z.md`, and add notable changes to
-   CHANGELOG.md under "Unreleased".
+   CHANGELOG.md under "Unreleased". In the READMEs, the changelog, and
+   release notes, lead with what a person running a fleet gets and why
+   it matters, and name the goal the change serves; the fields, files,
+   and wording that deliver it come after, briefly.
 5. **Keep the Bridge page in step.** Any change a person can see on the
    Bridge page updates the page, its tests, and docs/requirements.md in
    the same change. That covers a new command or state that changes what
