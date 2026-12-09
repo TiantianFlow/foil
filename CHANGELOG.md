@@ -6,6 +6,7 @@ Notable changes to Foil, newest first.
 
 ### Added
 
+- A packaged `role-designer` candidate persona. It drafts a new role, or a change to one, from the work that needs it: a few preference questions first, the nearest existing role as the start, one job, an explicit list of what the role must not do, and only the tools it uses. A reviewer tries to break the draft, and a person approves and installs it. Asked to review, it reads board audits and names overlapping roles and failures seen twice. The operating guides describe both uses.
 - `task/v1` and `result/v1` take an optional `subject`: the issue, change, or area a task serves. Every task and result on one subject names the same value, fixes and re-checks included, so failed rounds can be counted per subject. Foil still does not act on contract fields.
 - `scripts/board_audit.py BOARD` counts how a fleet's work went from its board files: outcomes, pass rate by role, subjects failed three or more times, the longest run of failures on one subject and on one role, and open questions. It is a script in the repository and the source archive, not a command, and the wheel does not include it.
 

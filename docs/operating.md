@@ -16,6 +16,8 @@ A seat can change model mid-goal: `foil seat model NAME MODEL` moves that seat, 
 
 The task file `board/tasks/<id>.md` is the brief, and the mail is the pointer to it. `foil seat spawn --task` writes that mail and does not write the task file. Your own agent is the lead, so you talk to the one that does the managing.
 
+When the work needs a role the roster does not have, such as a device operator or a scout, add the packaged `role-designer` with `foil roster add role-designer` and have the lead brief it with the need. It asks you a few preference questions, starts from the nearest existing role, and hands back a draft persona: one job, its voice, what it must not do, and only the tools it uses. A reviewer tries to break the draft. You approve it, write it to `personas/<role>.md`, and add the role. The designer and the lead never add a role themselves.
+
 ## Give the goal to your agent
 
 The human's part is one sentence, typed into the coding agent they already use, in the repository:
@@ -88,7 +90,7 @@ To check on the fleets while nobody is in a conversation, schedule `foil mail wa
 
 Read that log, or give it to your agent, when you come back. An agent that schedules its own checks follows the same rule, as the joined skill ([../skills/joined.md](../skills/joined.md)) says.
 
-To see how a fleet's work went, run `python3 scripts/board_audit.py BOARD` from a Foil checkout, where `BOARD` is the fleet's board folder, the one that holds `status.md`. It reads only task, result, and status front matter, and prints the outcomes, the pass rate of each role, the subjects that failed three or more times, the longest run of failures on one subject and on one role, and the open questions. A subject is counted only when the lead wrote `subject` on its tasks. Run it again after a change to the skills or personas and compare.
+To see how a fleet's work went, run `python3 scripts/board_audit.py BOARD` from a Foil checkout, where `BOARD` is the fleet's board folder, the one that holds `status.md`. It reads only task, result, and status front matter, and prints the outcomes, the pass rate of each role, the subjects that failed three or more times, the longest run of failures on one subject and on one role, and the open questions. A subject is counted only when the lead wrote `subject` on its tasks. Run it again after a change to the skills or personas and compare. Every few weeks, give the role designer the script's output and the boards it read, and ask for a review: which roles overlap, which failure happened twice, and what to merge, narrow, retire, or turn into a check. It proposes; you decide.
 
 ## If nothing happens
 
