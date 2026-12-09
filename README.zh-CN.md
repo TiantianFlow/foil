@@ -58,6 +58,7 @@ Install Foil from https://github.com/TiantianFlow/foil, onboard this repository 
 ## 从外部查看
 间隔按工作所处的阶段来定。只有正在推进的几小时内才频繁检查，不要连续跑超过一天；工作进入长时间等待后就放宽，并给定时写明结束条件。条件满足后就删掉它。例如，替换占位符后定时运行这一行：
 `0 * * * * cd REPO && PATH=YOUR_PATH foil mail wait --all-fleets --timeout 0 >> HOME_DIR/foil-inbox.log 2>&1`
+要看一个舰队的工作进行得怎样，在 Foil 检出目录里运行 `python3 scripts/board_audit.py BOARD`：各种结果的数量、每个角色的通过率，以及同一个 subject 上反复的失败。打包好的 `role-designer` 可以据此提出角色调整，或在工作需要时起草新角色；[操作指南](https://github.com/TiantianFlow/foil/blob/main/docs/operating.zh-CN.md#从外部查看)两者都有说明。
 ## 限制
 运筹保护的是遵守说明的席位，不是把恶意进程隔离开。席位以你的权限运行；省略 permission 时无人值守，auto 可能关掉该 harness 自己的沙箱。Git 钩子对私有文本和工作树边界的检查只是尽力而为。
 运筹从不解读、抓取或往席位屏幕里打字；只有需要会话 id 的预设才从输出里读取会话 id。

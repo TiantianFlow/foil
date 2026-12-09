@@ -58,6 +58,7 @@ Run `foil seat list`; [the recovery guide](https://github.com/TiantianFlow/foil/
 ## Watching from outside
 Pick the interval from the work's phase. Use a frequent check only for a few hours of active work, never more than a day; once the work waits on something long, back off, and give the schedule an end condition, and delete it once that holds. For example, replace the placeholders and schedule this line:
 `0 * * * * cd REPO && PATH=YOUR_PATH foil mail wait --all-fleets --timeout 0 >> HOME_DIR/foil-inbox.log 2>&1`
+To see how a fleet's work went, run `python3 scripts/board_audit.py BOARD` from a Foil checkout: outcomes, pass rate by role, and repeated failures on one subject. The packaged `role-designer` can turn that into a proposed role change, or draft a new role when the work needs one; [the operating guide](https://github.com/TiantianFlow/foil/blob/main/docs/operating.md#watching-from-outside) has both.
 ## Limits
 Foil is cooperative protection for seats that follow instructions, not isolation from a hostile process. Seats run with your authority; an omitted permission runs unattended, and `auto` may disable its harness sandbox. Git hooks check private text and worktree boundaries on a best-effort basis.
 Screens are never interpreted, scraped, or typed into; only a preset's session id is read from output.

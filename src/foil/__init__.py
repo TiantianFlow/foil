@@ -1,3 +1,3 @@
 """Foil's headless CLI-agent coordination core."""
 
-__version__ = "0.7.3"
+__version__ = "0.7.4"
