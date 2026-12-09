@@ -16,7 +16,7 @@ A seat can change model mid-goal: `foil seat model NAME MODEL` moves that seat, 
 
 The task file `board/tasks/<id>.md` is the brief, and the mail is the pointer to it. `foil seat spawn --task` writes that mail and does not write the task file. Your own agent is the lead, so you talk to the one that does the managing.
 
-When the work needs a role the roster does not have, such as a device operator or a scout, add the packaged `role-designer` with `foil roster add role-designer` and have the lead brief it with the need. It asks you a few preference questions, starts from the nearest existing role, and hands back a draft persona: one job, its voice, what it must not do, and only the tools it uses. A reviewer tries to break the draft. You approve it, write it to `personas/<role>.md`, and add the role. The designer and the lead never add a role themselves.
+When the work needs a role the roster does not have, such as a device operator or a scout, add the packaged `role-designer` with `foil roster add role-designer` and have the lead brief it with the need. Through the lead, it asks you a few preference questions, starts from the nearest existing role, and hands back a draft persona: one job, its voice, what it must not do, and only the tools it uses. Have a reviewer try to break the draft. Once you approve it, write it to `<root>/personas/<role>.md` and run `foil roster add <role>`. The designer never adds a role, and the lead adds one only when you ask.
 
 ## Give the goal to your agent
 
