@@ -629,14 +629,17 @@ SCHEDULE_RULES = (
 )
 
 
-def test_joined_lead_reads_the_scheduled_check_rule(
+def test_the_operator_reads_the_scheduled_check_rule(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Issue 157: the rule is in the joined lead's own file, not only in the README."""
+    """Issue 157: the rule is in the scheduling agent's own skill, not only in the README.
+
+    The operator schedules checks; a joined lead is short-lived and points at that rule.
+    """
     from foil.lifecycle import init_project
 
-    text = (SKILLS / "joined.md").read_text(encoding="utf-8")
-    section = text.split("## Hearing from the fleet", 1)[1].split("\n## ", 1)[0]
+    text = (SKILLS / "operator.md").read_text(encoding="utf-8")
+    section = text.split("## Hearing from the fleets", 1)[1].split("\n## ", 1)[0]
     for phrase in SCHEDULE_RULES:
         assert phrase in section, phrase
     assert "foil mail wait --all-fleets --timeout 0" in section
@@ -646,8 +649,7 @@ def test_joined_lead_reads_the_scheduled_check_rule(
     monkeypatch.chdir(repo)
     init_project(str(repo))
     joined = _joined_instruction(repo)
-    for phrase in SCHEDULE_RULES:
-        assert phrase in joined, phrase
+    assert "operator skill's Hearing from the fleets" in joined
     lead = (SKILLS / "lead.md").read_text(encoding="utf-8")
     assert "end your turn instead of polling" in lead
     assert "double the wait" in lead
