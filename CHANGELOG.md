@@ -4,6 +4,12 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-09
+
+`foil --version` prints 0.7.4.
+
+This release counts failed rounds per subject with an optional `subject` on tasks and results, adds `scripts/board_audit.py` and the `role-designer` candidate persona, narrows what a reviewer blocks on, has the verifier separate failures the base already has, and has a scheduled task check its tools first. The READMEs and requirements describe the same.
+
 ### Added
 
 - A packaged `role-designer` candidate persona. It drafts a new role, or a change to one, from the work that needs it: a few preference questions first, the nearest existing role as the start, one job, an explicit list of what the role must not do, and only the tools it uses. A reviewer can try to break the draft, and the human approves and installs it. Asked to review, it reads board audits and names overlapping roles and failures seen twice. The operating guides describe both uses.
@@ -12,6 +18,7 @@ Notable changes to Foil, newest first.
 
 ### Changed
 
+- The English and Chinese READMEs point to `scripts/board_audit.py` and the `role-designer` from Watching from outside. Section 8 of the requirements states the lead's per-subject count, the worker copying `subject`, and the scheduled-task check.
 - The lead persona counts failed rounds per piece of work, fixes and re-checks included, and the lead skill says tasks on one issue share a `subject` for that count. After two failed rounds, the next task tests the premise the failed fixes shared or removes the whole class of failure, instead of a third fix of the same kind. A kind of finding seen twice becomes a check. A recurring job that fails twice the same way stops, and the lead asks the human. In the worker skill, a task that runs on a schedule first checks that its tools, sign-ins, and inputs are there, and returns `blocked` naming what is missing. The lead skill drops two sentences the instruction file already states.
 - The reviewer blocks only for an unmet acceptance line or requirement, a bug a user would hit, a safety problem, a check that fails at the commit, or a document the change made wrong. It runs a failing check on the base too, does not block on a problem the base already has unless the change copies it or newly reaches it, and names the class of a finding, checking the rest of that class before it reports. The verifier reports which failures also happen on the base, and those are not counted against the change.
 
@@ -656,6 +663,7 @@ with mail and status kept in files on disk.
   CLI's own session, then a fresh start), plus `doctor`, `dispatch`,
   `set-state`, and `catalog-list`/`catalog-map` for local persona files.
 
+[0.7.4]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.4
 [0.7.3]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.3
 [0.7.2]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.2
 [0.7.1]: https://github.com/TiantianFlow/foil/releases/tag/v0.7.1
