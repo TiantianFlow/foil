@@ -552,8 +552,8 @@ nobody.
 | Contract | Front matter |
 |---|---|
 | `status/v1` | `state: working \| blocked \| done`, `updated`, `questions` (list, may be empty: a plain string, or a flat mapping with `id`, `ask`, `options`, `recommended`, `why`, `evidence`, and `owner` of `human` or `master`), `decisions` (list, may be empty: one line per decision the lead made, `<choice>. Evidence: <evidence>. Undo: <how>.`) |
-| `task/v1` | `id`, `owner`, `state: open \| doing \| done`, `acceptance`, optional `source` (where the task came from: the goal, a result, or a question) |
-| `result/v1` | `task`, `author`, `branch` (if any), `outcome: pass \| fail \| blocked \| dropped`, optional `question` (what a `blocked` result needs answered) |
+| `task/v1` | `id`, `owner`, `state: open \| doing \| done`, `acceptance`, optional `source` (where the task came from: the goal, a result, or a question), optional `subject` (the issue, change, or area the task serves; every task and result on one subject names the same value, so failed rounds are counted per subject) |
+| `result/v1` | `task`, `author`, `branch` (if any), `outcome: pass \| fail \| blocked \| dropped`, optional `question` (what a `blocked` result needs answered), optional `subject` (copied from the task) |
 
 **Mandate.** The `status/v1` body starts with `## Mandate`: `May decide:`,
 `Must stop for:`, and `Done when:`, one line each, from the goal and the

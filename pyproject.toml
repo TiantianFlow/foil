@@ -67,6 +67,7 @@ dev = [
 [tool.hatch.build.targets.sdist]
 include = [
   "/docs",
+  "/scripts",
   "/skills",
   "/src",
   "/tests",

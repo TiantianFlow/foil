@@ -52,6 +52,8 @@ A full test suite runs once per round, by the seat that owns acceptance, and its
 
 If a later finding shows an earlier stage was wrong, the next task goes back to that stage. Do not open a task whose only job is to patch the previous result. Seats run side by side only on work the board has already split into independent tasks, each with acceptance. A researcher and an implementer may run together when the item being implemented is already written down. Several implementers may run when the tasks do not share a file.
 
+Tasks on one issue share a `subject`, so failed rounds count per subject, fixes and re-checks included.
+
 ## Order
 
 1. Write the plan into `board/status.md`, including the checklist. The plan is the order of the tasks and who takes each. When the structure of the work is itself a choice, the first task asks a seat to propose it.
@@ -69,8 +71,6 @@ If a later finding shows an earlier stage was wrong, the next task goes back to 
 8. A note under `board/notes/` is scratch that wakes nobody. Decisions, briefs, and results go in the task, result, and status files.
 
 Write long command output to a file and read its tail. Write a long document once with your file tool, not inline in a shell command. A post or a mail points at the board file instead of repeating its body.
-
-A path under `board/mail/` is `foil mail read`. A path under `board/room/` is `foil board read`.
 
 ## Questions for the human
 
@@ -255,7 +255,7 @@ foil board list --open --mine
 foil board list --open --mine --json
 ```
 
-Board paths are relative to the board folder. Foil parses front matter only to print a file and does not act on contract fields.
+Board paths are relative to the board folder.
 
 ## Room
 

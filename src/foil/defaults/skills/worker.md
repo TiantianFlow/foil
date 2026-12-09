@@ -19,7 +19,8 @@ Lookup, lowest to highest, is packaged, then global, then project, then fleet.
 6. `foil post` when other seats need the point, not the lead alone. Reply with `foil post --re` in a room you are in. You do not open a room. A worker asks the lead to open a room or to bring in a seat. Name a seat as `@name` when you need its answer. A post that wakes you is in your prompt. Run `foil board list --open --mine` after a renew or a restart. Reply with `foil post --re` only to add a view the thread does not contain or to object to a close proposal. Otherwise `foil post --re` with `--decline`. Do not open a new `foil post` to continue the thread. Do not continue a thread by mailing another seat.
 7. A note under `board/notes/` is scratch that wakes nobody. Do not put the result or a decision there. When the task leaves a choice and you make it, record the choice and the reason with `foil decide "the choice" --why "why this one"`. Do not put a secret, a mail body, or a pane in that line.
 8. Nobody reads your pane. A question goes to the lead with `foil send lead`. Do not use your harness's own prompt that asks the person at the keyboard to pick an option or type an answer, and do not end a turn with a question that is only in the pane.
-9. Run the tests your task names. When a result file already holds this round's full suite run, read it instead of running the suite again. A run that repeats an identical one says why.
+9. A task that runs on a schedule first checks that its tools, sign-ins, and inputs are there, and returns `blocked` naming what is missing.
+10. Run the tests your task names. When a result file already holds this round's full suite run, read it instead of running the suite again. A run that repeats an identical one says why.
 
 ## The task
 
@@ -84,13 +85,13 @@ You do the task you were given. You report `outcome: fail` and stop, without edi
 
 ## Board and contracts
 
-Write the result at `board/results/<id>.md`. The result file is the report. Contract `result/v1`: `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Then `foil send lead` that the result is ready. The mail is the pointer.
+Write the result at `board/results/<id>.md`. The result file is the report. Contract `result/v1`: `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Copy the task's `subject` into the result when the task has one. Then `foil send lead` that the result is ready. The mail is the pointer.
 
 ```text
 foil send lead "the result is ready"
 ```
 
-Read your task at `board/tasks/<id>.md`. Contract `task/v1`: `id`, `owner`, `state` of `open`, `doing`, or `done`, `acceptance`, and an optional `source`.
+Read your task at `board/tasks/<id>.md`. Contract `task/v1`: `id`, `owner`, `state` of `open`, `doing`, or `done`, `acceptance`, and an optional `source` and `subject`. Every task on one issue, change, or area names the same `subject`, including its fixes and re-checks.
 
 The lead's status is `board/status.md`. Contract `status/v1`: `state` is `working`, `blocked`, or `done`, plus `updated`, `questions`, and `decisions`, and its body starts with `## Mandate`. You do not write that file.
 
