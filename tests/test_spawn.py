@@ -696,7 +696,7 @@ def test_instruction_points_at_the_role_skill(
     )
     assert ".foil/skills/" not in lead
     assert ".foil/skills/" not in reader
-    assert "You plan the goal, staff the fleet" in lead
+    assert "You are the decider for one goal" in lead
     assert "You do the assigned task, stay in your own worktree" in reader
     # Claude carries its instructions as system instructions, so the file does not
     # tell the seat to re-read it.
