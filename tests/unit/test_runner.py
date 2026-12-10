@@ -40,6 +40,8 @@ def _plan(tmp_path: Path, **changes: object) -> dict:
     plan = {
         "start": [sys.executable, str(tmp_path / "probe.py"), "start", "{prompt}"],
         "turn": [sys.executable, str(tmp_path / "probe.py"), "turn", "{prompt}"],
+        "model": "",
+        "fallback": [],
         "session_key": "",
         "session_id": "s-1",
         "cwd": str(tmp_path),
@@ -1015,3 +1017,236 @@ def test_a_model_swap_runs_the_next_turn_on_the_same_session(tmp_path: Path) -> 
     finally:
         os.killpg(runner.pid, signal.SIGKILL)
         runner.wait()
+
+
+def _models(tmp_path: Path, fail: dict[str, int]) -> tuple[Path, Path]:
+    """A probe that logs its model and fails the first N calls on each model in ``fail``.
+
+    A count below 0 fails every call on that model.
+    """
+
+    log = tmp_path / "argv.log"
+    counts = tmp_path / "counts.json"
+    (tmp_path / "probe.py").write_text(
+        "import json, os, sys\n"
+        f"log, counts, fail = {str(log)!r}, {str(counts)!r}, {fail!r}\n"
+        "model = sys.argv[3]\n"
+        "open(log, 'a').write(json.dumps(sys.argv[1:4]) + '\\n')\n"
+        "seen = json.load(open(counts)) if os.path.exists(counts) else {}\n"
+        "seen[model] = seen.get(model, 0) + 1\n"
+        "json.dump(seen, open(counts, 'w'))\n"
+        "limit = fail.get(model, 0)\n"
+        "sys.exit(1 if limit < 0 or seen[model] <= limit else 0)\n",
+        encoding="utf-8",
+    )
+    return log, counts
+
+
+def _fallback_plan(tmp_path: Path, models: list[str], **changes: object) -> dict:
+    probe = str(tmp_path / "probe.py")
+
+    def argv(kind: str, model: str) -> list[str]:
+        return [sys.executable, probe, kind, "--model", model, "{session_id}", "{prompt}"]
+
+    return _plan(
+        tmp_path,
+        start=argv("start", models[0]),
+        turn=argv("turn", models[0]),
+        model=models[0],
+        fallback=[
+            {"model": model, "start": argv("start", model), "turn": argv("turn", model)}
+            for model in models[1:]
+        ],
+        **changes,
+    )
+
+
+def _calls(log: Path) -> list[list[str]]:
+    if not log.is_file():
+        return []
+    return [json.loads(line) for line in log.read_text().splitlines()]
+
+
+def test_a_plan_with_a_bad_fallback_entry_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(RunnerError):
+        load_plan(_write(tmp_path, _plan(tmp_path, fallback=[{"model": "b", "start": []}])))
+    with pytest.raises(RunnerError):
+        load_plan(_write(tmp_path, _plan(tmp_path, model=None)))
+
+
+def test_one_failure_retries_on_the_same_model(tmp_path: Path) -> None:
+    log, _ = _models(tmp_path, {"a": 1})
+    plan = _fallback_plan(tmp_path, ["a", "b"])
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+    try:
+        _until(lambda: load_record(board, "seat-1")["started"])
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+    assert [call[2] for call in _calls(log)] == ["a", "a"]
+    assert not any(item["event"] == "fallback" for item in _facts(board))
+
+
+def test_two_failures_move_the_turn_to_the_next_model_on_the_same_session(
+    tmp_path: Path,
+) -> None:
+    log, _ = _models(tmp_path, {"a": -1})
+    plan = _fallback_plan(tmp_path, ["a", "b"])
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+    try:
+        _until(lambda: load_record(board, "seat-1")["started"])
+        write_mail_at(board, "seat-1", "next", "lead")
+        _until(lambda: len(_calls(log)) == 4)
+        time.sleep(0.5)
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+    calls = _calls(log)
+    # Start fails twice on a, then runs on b. The next turn stays on b.
+    assert [call[2] for call in calls] == ["a", "a", "b", "b"]
+    assert [call[0] for call in calls] == ["start", "start", "start", "turn"]
+    record = load_record(board, "seat-1")
+    assert record["failures"] == 0 and not record["paused"]
+    facts = [item for item in _facts(board) if item["event"] == "fallback"]
+    assert [(item["model"], item["exit"]) for item in facts] == [("b", 1)]
+    output = runner.stdout.read().decode() if runner.stdout else ""
+    assert "foil: a failed 2 turns in a row (exit 1); retrying on b" in output
+
+
+def test_a_later_turn_falls_back_and_keeps_the_session(tmp_path: Path) -> None:
+    log, counts = _models(tmp_path, {})
+    plan = _fallback_plan(tmp_path, ["a", "b"])
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+    try:
+        _until(lambda: load_record(board, "seat-1")["started"])
+        # From now on a fails every call.
+        _models(tmp_path, {"a": -1})
+        write_mail_at(board, "seat-1", "next", "lead")
+        _until(lambda: len(_calls(log)) == 4)
+        _until(lambda: not load_record(board, "seat-1")["inflight"])
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+    calls = _calls(log)
+    assert [(call[0], call[2]) for call in calls] == [
+        ("start", "a"), ("turn", "a"), ("turn", "a"), ("turn", "b"),
+    ]
+    assert json.loads(counts.read_text())["b"] == 1
+
+
+def test_a_seat_goes_back_to_its_own_model_after_the_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After FALLBACK_HOLD the next turn tries the seat's own model, and one failure there
+    moves it straight back."""
+
+    log, _ = _models(tmp_path, {"a": -1})
+    plan = _fallback_plan(tmp_path, ["a", "b"])
+    board = Path(plan["board"])
+    runner = Runner(_write(tmp_path, plan))
+    monkeypatch.setattr("foil.runner.FALLBACK_HOLD", 0.5)
+    monkeypatch.setattr("foil.runner.POLL", 0.05)
+    monkeypatch.setattr("foil.runner.COALESCE", 0.05)
+    turns = {"n": 0}
+    real_turn = runner.turn
+
+    def counted(*args: object, **kwargs: object) -> int:
+        code = real_turn(*args, **kwargs)
+        turns["n"] += 1
+        if turns["n"] == 3:
+            time.sleep(0.6)
+            write_mail_at(board, "seat-1", "later", "lead")
+        if turns["n"] == 5:
+            raise KeyboardInterrupt
+        return code
+
+    runner.turn = counted  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        runner.loop()
+    # a, a, b (start); then a probe on a fails once and b runs the turn.
+    assert [call[2] for call in _calls(log)] == ["a", "a", "b", "a", "b"]
+
+
+def test_a_success_on_the_own_model_after_the_hold_stays_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log, counts = _models(tmp_path, {"a": 2})
+    plan = _fallback_plan(tmp_path, ["a", "b"])
+    board = Path(plan["board"])
+    runner = Runner(_write(tmp_path, plan))
+    monkeypatch.setattr("foil.runner.FALLBACK_HOLD", 0.5)
+    monkeypatch.setattr("foil.runner.POLL", 0.05)
+    monkeypatch.setattr("foil.runner.COALESCE", 0.05)
+    turns = {"n": 0}
+    real_turn = runner.turn
+
+    def counted(*args: object, **kwargs: object) -> int:
+        code = real_turn(*args, **kwargs)
+        turns["n"] += 1
+        if turns["n"] == 3:
+            time.sleep(0.6)
+            write_mail_at(board, "seat-1", "later", "lead")
+        if turns["n"] == 4:
+            write_mail_at(board, "seat-1", "again", "lead")
+        if turns["n"] == 5:
+            raise KeyboardInterrupt
+        return code
+
+    runner.turn = counted  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        runner.loop()
+    assert [call[2] for call in _calls(log)] == ["a", "a", "b", "a", "a"]
+
+
+def test_every_model_failing_pauses_once_and_names_how_many_were_tried(
+    tmp_path: Path,
+) -> None:
+    log, _ = _models(tmp_path, {"a": -1, "b": -1, "c": -1})
+    plan = _fallback_plan(tmp_path, ["a", "b", "c"])
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+    try:
+        _until(lambda: load_record(board, "seat-1")["paused"])
+        time.sleep(0.5)
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+    # Two tries on each model before the last; the last keeps the whole retry schedule.
+    assert [call[2] for call in _calls(log)] == ["a", "a", "b", "b", "c", "c", "c", "c"]
+    mail = [path.read_text() for path in (board / "mail" / "lead").glob("*.md")]
+    paused = [text for text in mail if "paused after" in text]
+    assert len(paused) == 1
+    assert "seat-1 paused after 8 failed turns on 3 models (exit 1)" in paused[0]
+
+
+def test_one_model_keeps_the_retry_schedule_and_pause_mail(tmp_path: Path) -> None:
+    log, _ = _models(tmp_path, {"a": -1})
+    plan = _fallback_plan(tmp_path, ["a"])
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+    try:
+        _until(lambda: load_record(board, "seat-1")["paused"])
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+    assert [call[2] for call in _calls(log)] == ["a"] * 4
+    mail = "".join(path.read_text() for path in (board / "mail" / "lead").glob("*.md"))
+    assert "seat-1 paused after 4 failed turns (exit 1)" in mail
+
+
+def test_a_resume_after_a_pause_starts_on_the_own_model(tmp_path: Path) -> None:
+    log, _ = _models(tmp_path, {"a": 2, "b": -1})
+    plan = _fallback_plan(tmp_path, ["a", "b"])
+    board = Path(plan["board"])
+    runner = _run(tmp_path, plan)
+    try:
+        _until(lambda: load_record(board, "seat-1")["paused"])
+        record_path(board, "seat-1", ".resume").write_text("", encoding="utf-8")
+        _until(lambda: load_record(board, "seat-1")["started"])
+    finally:
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+    assert [call[2] for call in _calls(log)] == ["a", "a", "b", "b", "b", "b", "a"]

@@ -181,6 +181,8 @@ def test_accept_rewrites_a_live_seat_and_the_runner_says_it_once(
     plan = {
         "start": [sys.executable, str(probe), "{prompt}"],
         "turn": [sys.executable, str(probe), "{prompt}"],
+        "model": "",
+        "fallback": [],
         "session_key": "",
         "session_id": "s-1",
         "cwd": str(tmp_path),
@@ -296,6 +298,8 @@ def test_the_lessons_flag_survives_a_runner_restart(tmp_path: Path) -> None:
     plan = {
         "start": [sys.executable, str(probe), "{prompt}"],
         "turn": [sys.executable, str(probe), "{prompt}"],
+        "model": "",
+        "fallback": [],
         "session_key": "",
         "session_id": "s-1",
         "cwd": str(tmp_path),
@@ -354,6 +358,8 @@ def test_learning_a_session_id_keeps_a_lesson_revision_written_during_the_turn(
     plan = {
         "start": [sys.executable, "-c", "import sys; sys.exit(0)", "{prompt}"],
         "turn": [sys.executable, "-c", "import sys; sys.exit(0)", "{prompt}"],
+        "model": "",
+        "fallback": [],
         "session_key": "thread_id",
         "session_id": "",
         "cwd": str(tmp_path.resolve()),
@@ -496,6 +502,8 @@ def test_a_failed_delivery_append_does_not_acknowledge_the_lesson(
     plan = {
         "start": [sys.executable, str(probe), "{prompt}"],
         "turn": [sys.executable, str(probe), "{prompt}"],
+        "model": "",
+        "fallback": [],
         "session_key": "",
         "session_id": "s-1",
         "cwd": str(tmp_path),

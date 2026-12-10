@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## [Unreleased]
 
+### Changed
+
+- **A seat keeps working when its model's plan runs out or its provider is unstable.** A role's list of models was only a spawn order, so a seat stayed on one model for life, retried a failing model for about 11 minutes, and then paused until someone swapped it by hand. Now the other models of the role's list on the seat's harness are its fallbacks: a model that fails two turns in a row is skipped, the turn runs again on the next one on the same session, and the seat tries its own model again 30 minutes later. One failure is still retried on the same model, so a dropped connection does not switch models. The seat pauses only once every model has failed, and the pause mail says how many were tried. Foil decides from the turn's exit status alone and reads none of its output. List a backup on the same harness, as in `foil roster update implementer harness=codex/MAIN,codex/BACKUP`, to get this; a one-model role works as before. Whether a provider accepts another provider's history on one session is checked in the live tier before release.
+
 ## [0.7.4] - 2026-12-09
 
 `foil --version` prints 0.7.4.

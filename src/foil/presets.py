@@ -637,6 +637,39 @@ def spawn_entry(
     return {"id": row["id"] or chosen["id"], "model": row["model"]}
 
 
+def fallback_models(
+    toplevel: Path,
+    role: str,
+    entries: list[dict[str, str]],
+    harness: str,
+    model: str,
+    fleet: str | None = None,
+) -> list[str]:
+    """The models a failed turn of a seat on ``harness``/``model`` moves to, in order (F48).
+
+    The role's list as spawn reads it, kept to the seat's harness, because a
+    session cannot move to another harness. The order starts after the seat's
+    own model and wraps, so each seat falls back through the rest of the list.
+    """
+
+    rows = [item for item in fleet_overrides(toplevel, fleet) if item["role"] == role]
+    if rows:
+        # A model-only row keeps the id of a one-entry list, as spawn does.
+        alone = entries[0]["id"] if len(entries) == 1 else ""
+        listed = [{"id": row["id"] or alone, "model": row["model"]} for row in rows]
+    else:
+        listed = entries
+    models = [item["model"] for item in listed if item["id"] == harness]
+    if model in models:
+        start = models.index(model)
+        models = models[start + 1 :] + models[:start]
+    found: list[str] = []
+    for item in models:
+        if item != model and item not in found:
+            found.append(item)
+    return found
+
+
 def rotation_key(
     toplevel: Path, role: str, entries: list[dict[str, str]], fleet: str | None = None
 ) -> str:

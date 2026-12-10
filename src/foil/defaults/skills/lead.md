@@ -183,7 +183,7 @@ A seat near a full context writes `board/handoffs/<name>.md`, with the goal, the
 foil seat renew implementer-1
 ```
 
-The lead decides that a harness is out of quota. Foil does not. Before renew, copy the session id and `last_exit` from `foil seat list` into the handoff, with the predecessor harness, the task, and the board refs. Prefer `foil seat renew NAME --harness ID/MODEL` when uncommitted work must be kept. Spawn only when a new worktree is acceptable, because spawn does not carry the dirty tree. Renew only when `foil seat list` does not show the seat as `working`.
+Foil moves a turn that fails twice in a row to the next model of the role's list on the seat's harness, on the same session. When every model has failed and the seat pauses, the lead decides that a harness is out of quota. Foil does not. Before renew, copy the session id and `last_exit` from `foil seat list` into the handoff, with the predecessor harness, the task, and the board refs. Prefer `foil seat renew NAME --harness ID/MODEL` when uncommitted work must be kept. Spawn only when a new worktree is acceptable, because spawn does not carry the dirty tree. Renew only when `foil seat list` does not show the seat as `working`.
 
 `foil seat model NAME MODEL` moves a seat, a launched lead included, to another model of its own harness on the same session, from its next turn, with no handoff. A paused seat takes it on resume. A model of another harness, or a session larger than the new model's context window, is a renew with `--harness`. A provider can reject history another provider wrote: when the seat pauses after the swap, swap back, resume it, and renew from its handoff.
 
