@@ -26,6 +26,7 @@ _FIELDS = {
     "mail_delivered": ("seat", "path"),
     "retry": ("seat", "exit", "wait"),
     "pause": ("seat", "exit"),
+    "fallback": ("seat", "model", "exit"),
     "resume": ("seat",),
     "renew": ("seat",),
     "model": ("seat", "model"),

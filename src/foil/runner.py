@@ -41,10 +41,19 @@ RESTARTED = "You were restarted. Check before you repeat a merge, push, post or 
 # One session resends its whole history each turn. 25 is where that cost is
 # worth a handoff, short of the 200-turn sessions the issue estimates.
 TURN_LIMIT = 25
+# A model that fails this many turns in a row is skipped for the retry (F48).
+# One failure is often a dropped connection; two in a row is the model.
+FALLBACK_AFTER = 2
+# How long a seat stays on a fallback before its own model is tried again. A
+# spent plan or an upstream outage usually lasts longer than a few turns, so a
+# return on every turn would cost a failed turn each time.
+FALLBACK_HOLD = 30 * 60
 _ENVIRONMENT_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _FIELDS = {
     "start",
     "turn",
+    "model",
+    "fallback",
     "session_key",
     "session_id",
     "cwd",
@@ -89,6 +98,16 @@ def load_plan(path: Path) -> dict[str, Any]:
     if (
         not _argv(plan["start"])
         or not _argv(plan["turn"])
+        or not isinstance(plan["model"], str)
+        or not isinstance(plan["fallback"], list)
+        or not all(
+            isinstance(item, dict)
+            and set(item) == {"model", "start", "turn"}
+            and isinstance(item["model"], str)
+            and _argv(item["start"])
+            and _argv(item["turn"])
+            for item in plan["fallback"]
+        )
         or not all(isinstance(plan[key], str) for key in ("session_key", "session_id"))
         or not all(
             isinstance(plan[key], str) and Path(plan[key]).is_absolute()
@@ -525,6 +544,13 @@ class Runner:
         self.environment = self._environment()
         self.child: subprocess.Popen | None = None
         self._lock = threading.Lock()
+        # 0 is the plan's own model; N is fallback entry N - 1 (F48).
+        self.active = 0
+        self.on_model = 0
+        # The fallback the seat held before it tried its own model again.
+        self.held = 0
+        self.since = 0.0
+        self.probing = False
 
     def _environment(self) -> dict[str, str]:
         environment = dict(self.plan["env"])
@@ -608,7 +634,8 @@ class Runner:
 
         session = self.record["session_id"] or self.plan["session_id"]
         values = {"{prompt}": prompt, "{session_id}": session}
-        template = list(self.plan[kind])
+        source = self.plan["fallback"][self.active - 1] if self.active else self.plan
+        template = list(source[kind])
         if any("{instruction_toml}" in token for token in template):
             text = self._instruction_toml()
             template = [token.replace("{instruction_toml}", text) for token in template]
@@ -731,11 +758,60 @@ class Runner:
             return
         self.plan = plan
         self.environment = self._environment()
+        self._own_model()
         with self._lock:
             session = self.record["session_id"] or self.plan["session_id"]
             swap_session_model(self.record, session, model)
             self._save_record()
         print(f"foil: model is now {model} on this session", flush=True)
+
+    def _model(self) -> str:
+        """The model this runner's next turn runs on."""
+
+        source = self.plan["fallback"][self.active - 1] if self.active else self.plan
+        return source["model"] or "the harness default"
+
+    def _own_model(self) -> None:
+        """Go back to the plan's own model, as a swap, a resume, or a renew does."""
+
+        self.active = 0
+        self.on_model = 0
+        self.probing = False
+        self.held = 0
+
+    def _fall_back(self, code: int) -> bool:
+        """Move a failing turn to the next model in the list, if any (F48)."""
+
+        threshold = 1 if self.probing else FALLBACK_AFTER
+        if self.on_model < threshold or self.active >= len(self.plan["fallback"]):
+            return False
+        failed = self._model()
+        # A failed try of the own model goes back to the fallback that worked.
+        self.active = self.held if self.probing and self.held else self.active + 1
+        self.on_model = 0
+        self.probing = False
+        self.since = time.monotonic()
+        print(
+            f"foil: {failed} failed {threshold} turn{'s' if threshold > 1 else ''} in a row "
+            f"(exit {code}); retrying on {self._model()}",
+            flush=True,
+        )
+        model = self.plan["fallback"][self.active - 1]["model"]
+        note(self.board.parent, "fallback", seat=self.seat, model=model, exit=code)
+        return True
+
+    def _try_own(self) -> None:
+        """Back to the plan's own model once a fallback has held long enough (F48)."""
+
+        if not self.active or self.record["failures"]:
+            return
+        if time.monotonic() - self.since < FALLBACK_HOLD:
+            return
+        held = self.active
+        self._own_model()
+        self.held = held
+        self.probing = True
+        print(f"foil: trying {self._model()} again", flush=True)
 
     def _paused(self) -> bool:
         if not self.record["paused"]:
@@ -746,6 +822,7 @@ class Runner:
         marker.unlink()
         self.record["paused"] = False
         self.record["failures"] = 0
+        self._own_model()
         self.save()
         return False
 
@@ -783,6 +860,7 @@ class Runner:
                 time.sleep(COALESCE)
                 items = self._new()
             batch = self._batch(items)
+            self._try_own()
             kind = first or "turn"
             if kind == "turn" and "{session_id}" in self.plan["turn"] and not (
                 self.record["session_id"] or self.plan["session_id"]
@@ -847,6 +925,8 @@ class Runner:
                 )
                 self.record["inflight"] = []
                 self.record["failures"] = 0
+                self.on_model = 0
+                self.probing = False
                 first, restarted = None, False
                 self.save()
                 for path in delivered:
@@ -858,6 +938,7 @@ class Runner:
                 self._after(code, started)
                 first = "start"
             self.record["failures"] += 1
+            self.on_model += 1
             if self.record["started"]:
                 first = "turn"
             elif (
@@ -869,11 +950,14 @@ class Runner:
                 self._remember_current()
                 first = "start"
             waits = self.plan["retry"]
-            if self.record["failures"] > len(waits):
+            moved = self._fall_back(code)
+            if not moved and self.on_model > len(waits):
+                tried = self.active + 1
+                models = f" on {tried} models" if tried > 1 else ""
                 # The notice is on disk before paused is visible.
                 self.mail(
                     self.plan["reader"],
-                    f"{self.seat} paused after {self.record['failures']} failed turns "
+                    f"{self.seat} paused after {self.record['failures']} failed turns{models} "
                     f"(exit {code}). See foil seat peek {self.seat} --lines 200. "
                     f"foil seat resume {self.seat} retries.",
                 )
@@ -883,7 +967,8 @@ class Runner:
                 paused = note(self.board.parent, "pause", seat=self.seat, exit=code)
                 self._lifecycle("pause", seat=self.seat, code=code, when=paused["time"])
                 continue
-            wait = waits[self.record["failures"] - 1]
+            # A move waits the first retry wait; the new model has not failed yet.
+            wait = (waits[0] if waits else 0) if moved else waits[self.on_model - 1]
             self.save()
             self._remind_turns()
             note(self.board.parent, "retry", seat=self.seat, exit=code, wait=wait)

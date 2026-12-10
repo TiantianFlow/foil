@@ -31,6 +31,7 @@ from foil.presets import (
     _init_check,
     entry_label,
     expand_argv,
+    fallback_models,
     fleet_overrides,
     harnesses_listing,
     installed_harness,
@@ -1034,6 +1035,34 @@ def _seat_cwd(root: Path, registry: dict, worktree: str) -> Path:
     return root
 
 
+def _model_argv(preset: dict, model: str, permission: str, instruction: str) -> dict:
+    """The start and turn argv on ``model``, with ``{prompt}`` left for the runner."""
+
+    return {
+        kind: expand_argv(
+            preset,
+            model=model or None,
+            session_id=None,
+            permission=permission,
+            turn=kind == "turn",
+            instruction=instruction,
+        )
+        for kind in ("start", "turn")
+    }
+
+
+def _fallback(
+    root: Path, template: dict, preset: dict, model: str, permission: str, instruction: str
+) -> list[dict]:
+    """The argv of each model a failed turn moves to, in order (F48)."""
+
+    models = fallback_models(root, template["name"], template["harness"], preset["id"], model)
+    return [
+        {"model": item, **_model_argv(preset, item, permission, instruction)}
+        for item in models
+    ]
+
+
 def _write_plan(
     root: Path,
     registry: dict,
@@ -1051,17 +1080,7 @@ def _write_plan(
     """The plan the runner runs, and the directory it runs in (F43)."""
 
     cwd = _seat_cwd(root, registry, worktree)
-    argv = {
-        kind: expand_argv(
-            preset,
-            model=model or None,
-            session_id=None,
-            permission=template["permission"],
-            turn=kind == "turn",
-            instruction=str(instruction),
-        )
-        for kind in ("start", "turn")
-    }
+    argv = _model_argv(preset, model, template["permission"], str(instruction))
     forward = list(preset["env"])
     for name in ("PATH", "HOME"):
         if name not in forward:
@@ -1079,6 +1098,10 @@ def _write_plan(
     environment.update(hook_environment(root, cwd, worktree))
     plan = {
         **argv,
+        "model": model,
+        "fallback": _fallback(
+            root, template, preset, model, template["permission"], str(instruction)
+        ),
         "session_key": preset["session_key"],
         "session_id": session_id,
         "cwd": str(cwd.resolve()),
@@ -1871,16 +1894,14 @@ def _swapped_plan(root: Path, name: str, record: dict, preset: dict, model: str)
     path = (fleet_dir(root) / "run" / "plans" / f"{name}.json").resolve()
     try:
         plan = load_plan(path)
-        permission = load_template(root, record["template"])["permission"]
-        for kind in ("start", "turn"):
-            plan[kind] = expand_argv(
-                preset,
-                model=model or None,
-                session_id=None,
-                permission=permission,
-                turn=kind == "turn",
-                instruction=str(plan["instruction"]),
-            )
+        template = load_template(root, record["template"])
+        permission = template["permission"]
+        plan.update(_model_argv(preset, model, permission, str(plan["instruction"])))
+        plan["model"] = model
+        # The new model is the seat's own. The rest of the list follows it.
+        plan["fallback"] = _fallback(
+            root, template, preset, model, permission, str(plan["instruction"])
+        )
         scan(plan)
     except (OSError, ValueError, FoilError) as exc:
         raise FoilError(f"foil: could not change the model of seat '{shown(name)}'") from exc
