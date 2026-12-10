@@ -226,10 +226,10 @@ foil roster update reviewer harness=codex/gpt-6.1-sol,claude/opus
 ```
 
 <!-- launched -->
-`add`, `add --from`, `remove`, `persona`, `worktree`, `permission`, and `--project` are for a caller outside the fleet. You do not run them. The CLI refuses them inside a fleet. The packaged candidates are `documentation-writer`, `domain-designer`, `memory-curator`, `requirements-analyst`, `researcher`, `role-designer`, `ux-designer`, and `verifier`. The packaged personas are read from the package. A changed persona is `<root>/personas/<role>.md`.
+`add`, `add --from`, `remove`, `persona`, `worktree`, `permission`, and `--project` are for a caller outside the fleet. You do not run them. The CLI refuses them inside a fleet. The roster starts with `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer` beside the three core roles. The packaged candidates are `documentation-writer`, `domain-designer`, and `memory-curator`. The packaged personas are read from the package. A changed persona is `<root>/personas/<role>.md`.
 <!-- end -->
 <!-- joined -->
-`add`, `add --from`, `remove`, `persona`, `worktree`, `permission`, and `--project` are open to you, as a caller outside the fleet, when the human asks. The packaged candidates are `documentation-writer`, `domain-designer`, `memory-curator`, `requirements-analyst`, `researcher`, `role-designer`, `ux-designer`, and `verifier`. The packaged personas are read from the package. A changed persona is `<root>/personas/<role>.md`.
+`add`, `add --from`, `remove`, `persona`, `worktree`, `permission`, and `--project` are open to you, as a caller outside the fleet, when the human asks. The roster starts with `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer` beside the three core roles. The packaged candidates are `documentation-writer`, `domain-designer`, and `memory-curator`. The packaged personas are read from the package. A changed persona is `<root>/personas/<role>.md`.
 <!-- end -->
 
 <!-- launched -->

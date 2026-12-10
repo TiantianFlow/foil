@@ -95,7 +95,10 @@ def test_init_prints_the_pointer_and_the_lead_permission(
     from foil.lifecycle import operator_skill
 
     pointer = f"Read {operator_skill()}, then start a fleet. My goal: <goal>."
-    ask = "permission: lead auto, implementer auto, reviewer auto."
+    ask = (
+        "permission: lead auto, implementer auto, reviewer auto, researcher auto, "
+        "requirements-analyst auto, ux-designer auto, verifier auto, role-designer auto."
+    )
     rule = (
         "ask stops a seat at its first approval prompt; auto asks the harness to skip "
         "approval prompts, though some harnesses still ask for some commands. "
@@ -104,7 +107,7 @@ def test_init_prints_the_pointer_and_the_lead_permission(
         "auto on the lead alone does not "
         "let the workers run unattended."
     )
-    auto = "permission: lead ask, implementer auto, reviewer auto."
+    auto = ask.replace("lead auto", "lead ask")
 
     assert main(["init"]) == 0
     first = capsys.readouterr()
@@ -122,7 +125,7 @@ def test_init_prints_the_pointer_and_the_lead_permission(
     assert "implementer: claude (first installed id)" in first.out
     assert "reviewer: codex (second installed id)" in first.out
     assert (
-        "The three default templates use two different harness ids. "
+        "The default templates use two different harness ids. "
         "Two ids can still run the same program or model; set model on a template to choose one."
     ) in first.out
     assert "Wrote templates: lead, implementer, reviewer" in first.out
@@ -176,7 +179,7 @@ def test_init_rerun_reports_the_harness_stored_after_an_edit(
     assert main(["init"]) == 0
     report = capsys.readouterr().out
     assert "reviewer: claude (left alone)" in report
-    assert "The three default templates use one harness id." in report
+    assert "The default templates use one harness id." in report
     assert "different" not in report
     assert "Two ids" not in report
     assert "guarantees two harness ids" not in report
@@ -208,7 +211,7 @@ def test_init_report_uses_three_for_three_stored_ids(
     assert main(["init"]) == 0
     report = capsys.readouterr().out
     assert (
-        "The three default templates use three different harness ids. "
+        "The default templates use three different harness ids. "
         "Two ids can still run the same program or model; set model on a template to choose one."
     ) in report
 

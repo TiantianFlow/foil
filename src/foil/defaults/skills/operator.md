@@ -69,13 +69,13 @@ Update with `claude plugin marketplace update cursor-plugins` and `claude plugin
 Lookup, lowest to highest, is packaged, then global, then project, then fleet. The global lists are `<root>/harnesses.toml`, `<root>/roles.toml`, and `<root>/mapping.toml`, shared by every fleet. The same names under the project folder are an optional override, written with `--project`. An unflagged roster command, outside a fleet, reads or writes the global layer and works in a git checkout before `foil init`. It does not print `foil: not initialized`.
 
 ```text
-foil roster add researcher
+foil roster add documentation-writer
 foil roster add reviewer --from /path/to/role.toml
 foil roster update implementer --project harness=ID/MODEL
-foil roster remove researcher
+foil roster remove documentation-writer
 ```
 
-The packaged candidates are `documentation-writer`, `domain-designer`, `memory-curator`, `requirements-analyst`, `researcher`, `role-designer`, `ux-designer`, and `verifier`. A changed persona is `<root>/personas/<role>.md`, or `<project>/personas/<role>.md` for one project. Add a role, change a persona, or set `permission` only when the human asks. Do not remove a template while a seat of that template is not killed.
+`init` writes the default roles: `lead`, `implementer`, `reviewer`, and the cycle roles `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer`. The packaged candidates are `documentation-writer`, `domain-designer`, and `memory-curator`. A changed persona is `<root>/personas/<role>.md`, or `<project>/personas/<role>.md` for one project. Add a role, change a persona, or set `permission` only when the human asks. Do not remove a template while a seat of that template is not killed.
 
 Picking a harness and a model: describe each role by what it needs, and keep model names in the roster, not in a brief. Give the lead a strong reasoning model, because its choices carry the most weight. Give exploration and implementation an economical model that calls tools reliably. Keep the reviewer off the implementer's harness when two eligible harnesses are installed. Give a large context to roles that read a lot. Use a model id that harness lists.
 
