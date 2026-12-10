@@ -1133,6 +1133,37 @@ def test_seat_list_shows_the_turn_count_and_renew_resets_it(
     assert found["turns"] == 0
 
 
+def test_seat_list_shows_the_fallback_a_seat_runs_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """F48: an alive seat on a fallback shows that model, marked, not its own."""
+
+    from foil.runner import load_record, save_record
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    _launch(monkeypatch)
+    assert main(["seat", "spawn", "lead"]) == 0
+    assert main(["seat", "spawn", "implementer", "--name", "worker"]) == 0
+    capsys.readouterr()
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    record = load_record(board, "worker")
+    record["fallback"] = "backup-model"
+    save_record(board, "worker", record)
+    monkeypatch.setattr(
+        "foil.lifecycle.TmuxController.matches_window", lambda *args, **kwargs: True
+    )
+
+    assert main(["seat", "list", "--json"]) == 0
+    found = next(row for row in json.loads(capsys.readouterr().out) if row["name"] == "worker")
+    assert found["fallback"] == "backup-model"
+    assert main(["seat", "list"]) == 0
+    worker = next(
+        line for line in capsys.readouterr().out.splitlines() if line.startswith("worker\t")
+    )
+    assert worker.split("\t")[4].endswith("/backup-model (fallback)")
+
+
 def test_spawn_refuses_a_model_only_row_on_a_longer_pair_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

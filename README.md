@@ -18,13 +18,15 @@ Each goal runs the stages of a software team. Seats explore the facts, requireme
 
 You keep talking to the agent you already use, such as Grok Bot. It starts a lead for each goal, and the lead hands every task to a role, from the cycle roles Foil packages or a new one the role designer drafts for you, and, once you agree to install pstack, a playbook from its methods. The fleet reports back to your agent by webhook, and nothing merges until you say yes.
 
+A spent plan or an unstable provider does not stall a goal. Give a role a backup model on the same CLI, and a seat whose model fails two turns in a row carries on with the backup in the same session, then tries its own model again 30 minutes later.
+
 ## Get started
 
 You need Python 3.11+, Git, tmux 3.2+, and one supported, logged-in agent CLI. Give your agent this sentence in this repository:
 ```text
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
-It installs Foil, starts the `lead`, and staffs the `implementer` and `reviewer` roles from the default mapping in `mapping.toml` and the role templates in `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
+It installs Foil and starts the `lead`. `foil init` writes a roster that can staff the whole cycle, `implementer`, `reviewer`, `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer`, into the default mapping in `mapping.toml` and the role templates in `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
 
 Your agent stays your operator: it starts a lead for each goal, brings you the lead's questions, and merges when you agree, while the lead runs the goal and its seats do the work. Your agent can join the lead seat for a while when you want to steer a decision yourself, but every fleet event then costs its own tokens, so joining is optional and it leaves once that decision is made.
 ### By hand

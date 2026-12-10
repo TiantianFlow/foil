@@ -162,6 +162,8 @@ def empty_record() -> dict[str, Any]:
         "lesson_rev": 0,
         "lesson_told": 0,
         "lesson_token": "",
+        # The fallback model the seat runs on now, or "" on its own model (F48).
+        "fallback": "",
     }
 
 
@@ -354,6 +356,8 @@ RENEW_FIELDS = frozenset(
         "delivered_through",
         "turns",
         "turns_reminded",
+        # A renewed seat starts on its own model (F48).
+        "fallback",
     }
 )
 
@@ -551,6 +555,8 @@ class Runner:
         self.held = 0
         self.since = 0.0
         self.probing = False
+        # A restarted runner starts on its own model.
+        self.record["fallback"] = ""
 
     def _environment(self) -> dict[str, str]:
         environment = dict(self.plan["env"])
@@ -778,6 +784,7 @@ class Runner:
         self.on_model = 0
         self.probing = False
         self.held = 0
+        self.record["fallback"] = ""
 
     def _fall_back(self, code: int) -> bool:
         """Move a failing turn to the next model in the list, if any (F48)."""
@@ -797,6 +804,8 @@ class Runner:
             flush=True,
         )
         model = self.plan["fallback"][self.active - 1]["model"]
+        # A model-less entry runs the harness default; show that, not "".
+        self.record["fallback"] = model or "default"
         note(self.board.parent, "fallback", seat=self.seat, model=model, exit=code)
         return True
 

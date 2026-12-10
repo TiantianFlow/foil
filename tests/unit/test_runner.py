@@ -1109,6 +1109,8 @@ def test_two_failures_move_the_turn_to_the_next_model_on_the_same_session(
     assert [call[0] for call in calls] == ["start", "start", "start", "turn"]
     record = load_record(board, "seat-1")
     assert record["failures"] == 0 and not record["paused"]
+    # seat list reads this to show the model the seat runs on now.
+    assert record["fallback"] == "b"
     facts = [item for item in _facts(board) if item["event"] == "fallback"]
     assert [(item["model"], item["exit"]) for item in facts] == [("b", 1)]
     output = runner.stdout.read().decode() if runner.stdout else ""
