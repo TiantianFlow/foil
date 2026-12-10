@@ -537,7 +537,16 @@ def test_init_copies_every_persona_and_keeps_an_edit(
             "role"
         ]
     ]
-    assert role_ids == ["lead", "implementer", "reviewer"]
+    assert role_ids == [
+        "lead",
+        "implementer",
+        "reviewer",
+        "researcher",
+        "requirements-analyst",
+        "ux-designer",
+        "verifier",
+        "role-designer",
+    ]
     for role in role_ids:
         template = load_template(repo, role)
         assert persona_text(template) == packaged.joinpath(f"{role}.md").read_text(encoding="utf-8")

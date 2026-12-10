@@ -16,9 +16,9 @@ A seat can change model mid-goal: `foil seat model NAME MODEL` moves that seat, 
 
 The task file `board/tasks/<id>.md` is the brief, and the mail is the pointer to it. `foil seat spawn --task` writes that mail and does not write the task file. You talk to your own agent, the operator. Each goal's lead does the managing, and the operator carries its questions to you.
 
-Two packaged candidates cover the work a software team does before it builds. `requirements-analyst` turns the goal into requirements a test can check, the scope, and the open questions, and `ux-designer` designs each flow a person follows, every state along it, and the exact words they see. Add them with `foil roster add requirements-analyst` and `foil roster add ux-designer` for a goal that changes what people do, so the lead can brief them in the Explore stage. A small fix does not need them.
+Every fleet can staff the whole cycle from the start: `foil init` writes `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer` into the global roster beside `lead`, `implementer`, and `reviewer`, and you cannot remove them. Two of them cover the work a software team does before it builds. `requirements-analyst` turns the goal into requirements a test can check, the scope, and the open questions, and `ux-designer` designs each flow a person follows, every state along it, and the exact words they see. The lead briefs them in the Explore stage for a goal that changes what people do. A small fix does not need them, and a role nobody staffs costs nothing.
 
-When the work needs a role the roster does not have, such as a device operator or a scout, add the packaged `role-designer` with `foil roster add role-designer` and have the lead brief it with the need. Through the lead, it asks you a few preference questions, starts from the nearest existing role, and hands back a draft persona: one job, its voice, what it must not do, and only the tools it uses. Have a reviewer try to break the draft. Once you approve it, write it to `<root>/personas/<role>.md` and run `foil roster add <role>`. The designer never adds a role, and the lead adds one only when you ask.
+When the work needs a role the roster does not have, such as a device operator or a scout, have the lead brief the `role-designer` with the need. Through the lead, it asks you a few preference questions, starts from the nearest existing role, looks for the role in an outside library of role definitions (one you name, or a published collection whose license allows reuse), adapts what fits instead of copying it, records the source and license, and hands back a draft persona: one job, its voice, what it must not do, and only the tools it uses. Have a reviewer try to break the draft. Once you approve it, write it to `<root>/personas/<role>.md` and run `foil roster add <role>`. The designer never adds a role, and the lead adds one only when you ask.
 
 ## Give the goal to your agent
 
@@ -59,7 +59,7 @@ foil init
 foil roster list
 ```
 
-Read the report and set the three templates with `foil roster`. Foil launches the lead in tmux. If `board/status.md` is already in the project folder, note its `updated` value before the next goal. Then spawn the lead with the goal:
+Read the report and set the default templates with `foil roster`. Foil launches the lead in tmux. If `board/status.md` is already in the project folder, note its `updated` value before the next goal. Then spawn the lead with the goal:
 
 ```sh
 foil seat spawn lead --task "the goal"

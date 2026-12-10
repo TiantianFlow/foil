@@ -42,7 +42,7 @@ foil init
 Read the whole report before you staff the fleet. It lists every installed harness in id order (a tiebreak, not a ranking), the harness each default role was given and why, what it wrote and left alone, the permission sentence, a `Project folder:` line outside the repository, and sometimes a `For the human:` star line. If `foil init` exits with `foil: no harness installed`, it wrote nothing. Stop and tell the human. If a later report lists no installed eligible harness, stop and do not spawn.
 
 4. Run `foil roster list`. Name each distinct harness id the roster uses, and ask the human once per id to run it and accept its update, first-run, and opt-in dialogs, or to confirm that is done. Ask again when a role moves to a new harness id.
-5. Set `permission` per template in `roles.toml`, with `foil roster update ROLE permission=VALUE`. It defaults to `auto` on `lead`, `implementer`, and `reviewer`. `auto` on the lead alone does not let the workers run unattended. Pair `auto` with a worktree. `ask` makes a seat stop at its first approval prompt. A change applies to the next spawn of that template.
+5. Set `permission` per template in `roles.toml`, with `foil roster update ROLE permission=VALUE`. It defaults to `auto` on every default role. `auto` on the lead alone does not let the workers run unattended. Pair `auto` with a worktree. `ask` makes a seat stop at its first approval prompt. A change applies to the next spawn of that template.
 6. Install the pstack methods once per machine, when the human agrees. pstack is an MIT-licensed set of agent skills for rigorous development, in the `pstack` folder of `https://github.com/cursor/plugins`. Foil's lead names its methods in briefs, and the worker skill says how a seat runs one. For each harness the roster uses, check first and install only what is missing. When you ask, tell the human that about sixty skills, some with short generic names such as `how` and `tdd`, land in a folder every session of that harness reads. Show the human the commands, then run them, or let the human run them:
 
 | Harness | Installed when | Install |
@@ -69,13 +69,13 @@ Update with `claude plugin marketplace update cursor-plugins` and `claude plugin
 Lookup, lowest to highest, is packaged, then global, then project, then fleet. The global lists are `<root>/harnesses.toml`, `<root>/roles.toml`, and `<root>/mapping.toml`, shared by every fleet. The same names under the project folder are an optional override, written with `--project`. An unflagged roster command, outside a fleet, reads or writes the global layer and works in a git checkout before `foil init`. It does not print `foil: not initialized`.
 
 ```text
-foil roster add researcher
+foil roster add documentation-writer
 foil roster add reviewer --from /path/to/role.toml
 foil roster update implementer --project harness=ID/MODEL
-foil roster remove researcher
+foil roster remove documentation-writer
 ```
 
-The packaged candidates are `documentation-writer`, `domain-designer`, `memory-curator`, `requirements-analyst`, `researcher`, `role-designer`, `ux-designer`, and `verifier`. A changed persona is `<root>/personas/<role>.md`, or `<project>/personas/<role>.md` for one project. Add a role, change a persona, or set `permission` only when the human asks. Do not remove a template while a seat of that template is not killed.
+`init` writes the default roles: `lead`, `implementer`, `reviewer`, and the cycle roles `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer`. The packaged candidates are `documentation-writer`, `domain-designer`, and `memory-curator`. A changed persona is `<root>/personas/<role>.md`, or `<project>/personas/<role>.md` for one project. Add a role, change a persona, or set `permission` only when the human asks. Do not remove a template while a seat of that template is not killed.
 
 Picking a harness and a model: describe each role by what it needs, and keep model names in the roster, not in a brief. Give the lead a strong reasoning model, because its choices carry the most weight. Give exploration and implementation an economical model that calls tools reliably. Keep the reviewer off the implementer's harness when two eligible harnesses are installed. Give a large context to roles that read a lot. Use a model id that harness lists.
 

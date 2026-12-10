@@ -25,6 +25,7 @@ from foil.guard import hook_environment
 from foil.journal import note, sent
 from foil.presets import (
     BUILTIN_IDS,
+    DEFAULT_ROLES,
     TURN_TIMEOUT,
     _builtin,
     _init_check,
@@ -204,7 +205,7 @@ def _print_init_report(
         print("Built-in presets overridden by harnesses: " + _names(overridden))
     for path, reason in skipped:
         print(f"Skipped {path}: {reason}")
-    roles = ("lead", "implementer", "reviewer")
+    roles = DEFAULT_ROLES
     stored: list[str] = []
     for role in roles:
         ids = [entry["id"] for entry in load_template(toplevel, role)["harness"]]
@@ -224,11 +225,11 @@ def _print_init_report(
         print("No eligible harness is installed.")
     distinct = len(set(stored))
     if distinct == 1:
-        print("The three default templates use one harness id.")
+        print("The default templates use one harness id.")
     else:
         word = {2: "two", 3: "three"}.get(distinct, str(distinct))
         print(
-            f"The three default templates use {word} different harness ids. "
+            f"The default templates use {word} different harness ids. "
             "Two ids can still run the same program or model; "
             "set model on a template to choose one."
         )
@@ -321,7 +322,7 @@ def init_project(directory: str | None) -> None:
     token = _init_check.set(True)
     try:
         present = {item["id"] for item in (read_roles(toplevel) or [])}
-        if any(role not in present for role in ("lead", "implementer", "reviewer")):
+        if any(role not in present for role in DEFAULT_ROLES):
             installed_harness(toplevel)
         root, previous, rewritten = prepare_project(toplevel)
         for relative in SKELETON:
@@ -338,7 +339,7 @@ def init_project(directory: str | None) -> None:
             rewrite_stored_paths(root, toplevel, previous=previous)
         ensure_board(toplevel)
         ensure_registry(toplevel)
-        roles = ("lead", "implementer", "reviewer")
+        roles = DEFAULT_ROLES
         had_templates = {
             role
             for role in roles

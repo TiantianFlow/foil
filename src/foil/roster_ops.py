@@ -10,6 +10,7 @@ from pathlib import Path
 
 from foil.errors import FoilError, shown
 from foil.presets import (
+    DEFAULT_ROLES,
     description_of,
     entry_label,
     fleet_list,
@@ -31,7 +32,7 @@ from foil.presets import (
 from foil.project import foil_root, store_root
 from foil.store import SAFE_ID, fleet_dir, in_seat, write_bytes
 
-_PROTECTED_ROLES = {"lead", "implementer", "reviewer"}
+_PROTECTED_ROLES = frozenset(DEFAULT_ROLES)
 _TEMPLATE_FIELDS = {"harness", "model", "persona", "worktree", "permission"}
 
 
