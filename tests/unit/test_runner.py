@@ -1250,3 +1250,33 @@ def test_a_resume_after_a_pause_starts_on_the_own_model(tmp_path: Path) -> None:
         os.killpg(runner.pid, signal.SIGKILL)
         runner.wait()
     assert [call[2] for call in _calls(log)] == ["a", "a", "b", "b", "b", "b", "a"]
+
+
+def test_a_failed_try_of_the_own_model_goes_back_to_the_fallback_that_worked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log, _ = _models(tmp_path, {"a": -1, "b": -1})
+    plan = _fallback_plan(tmp_path, ["a", "b", "c"])
+    board = Path(plan["board"])
+    runner = Runner(_write(tmp_path, plan))
+    monkeypatch.setattr("foil.runner.FALLBACK_HOLD", 0.5)
+    monkeypatch.setattr("foil.runner.POLL", 0.05)
+    monkeypatch.setattr("foil.runner.COALESCE", 0.05)
+    turns = {"n": 0}
+    real_turn = runner.turn
+
+    def counted(*args: object, **kwargs: object) -> int:
+        code = real_turn(*args, **kwargs)
+        turns["n"] += 1
+        if turns["n"] == 5:
+            time.sleep(0.6)
+            write_mail_at(board, "seat-1", "later", "lead")
+        if turns["n"] == 7:
+            raise KeyboardInterrupt
+        return code
+
+    runner.turn = counted  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        runner.loop()
+    # a, a, b, b, c; then the try of a fails once and the turn runs on c, not b.
+    assert [call[2] for call in _calls(log)] == ["a", "a", "b", "b", "c", "a", "c"]

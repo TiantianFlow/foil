@@ -546,8 +546,9 @@ class Runner:
         self._lock = threading.Lock()
         # 0 is the plan's own model; N is fallback entry N - 1 (F48).
         self.active = 0
-        # A runner started again mid-retry keeps the count it had.
-        self.on_model = self.record["failures"]
+        self.on_model = 0
+        # The fallback the seat held before it tried its own model again.
+        self.held = 0
         self.since = 0.0
         self.probing = False
 
@@ -776,6 +777,7 @@ class Runner:
         self.active = 0
         self.on_model = 0
         self.probing = False
+        self.held = 0
 
     def _fall_back(self, code: int) -> bool:
         """Move a failing turn to the next model in the list, if any (F48)."""
@@ -784,7 +786,8 @@ class Runner:
         if self.on_model < threshold or self.active >= len(self.plan["fallback"]):
             return False
         failed = self._model()
-        self.active += 1
+        # A failed try of the own model goes back to the fallback that worked.
+        self.active = self.held if self.probing and self.held else self.active + 1
         self.on_model = 0
         self.probing = False
         self.since = time.monotonic()
@@ -804,7 +807,9 @@ class Runner:
             return
         if time.monotonic() - self.since < FALLBACK_HOLD:
             return
+        held = self.active
         self._own_model()
+        self.held = held
         self.probing = True
         print(f"foil: trying {self._model()} again", flush=True)
 
