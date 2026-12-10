@@ -18,13 +18,15 @@
 
 你继续和自己常用的 Agent 对话，比如 Grok Bot。它为每个目标启动一个主座；主座把每个任务交给一个角色，角色来自 Foil 附带的循环角色，或由角色设计者为你起草的新角色；你同意安装 pstack 后，还会附上它的一个方法。舰队通过 webhook 回报你的 Agent，你点头之前什么都不会合并。
 
+套餐用完或上游不稳定，不会让目标停下来。给角色在同一个 CLI 上配一个备用模型，席位的模型连续两轮失败时，就在同一个会话里改用备用模型继续，30 分钟后再试回自己的模型。
+
 ## 开始使用
 
 你需要 Python 3.11+、Git、tmux 3.2+，以及一个已登录、受支持的 Agent CLI。在仓库里把这句话交给你的 Agent：
 ```text
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
-它会安装运筹，启动主座 `lead`，并按 `mapping.toml` 中的默认映射和 `roles.toml` 中的角色模板派出 `implementer` 和 `reviewer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
+它会安装运筹并启动主座 `lead`。`foil init` 会在 `mapping.toml` 的默认映射和 `roles.toml` 的角色模板里写好能覆盖整个循环的名册：`implementer`、`reviewer`、`researcher`、`requirements-analyst`、`ux-designer`、`verifier` 和 `role-designer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
 
 你的 Agent 始终是你的操作员：它为每个目标启动一个主座，把主座的问题带给你，你同意后再合并；目标由主座推进，具体工作由席位完成。你想亲自把握某个决定时，Agent 可以暂时加入主座，但这时每个舰队事件都消耗它自己的 token，所以加入是可选的，那个决定做完它就离开。
 ### 手动操作

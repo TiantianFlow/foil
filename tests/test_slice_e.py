@@ -423,6 +423,7 @@ def test_list_and_peek_report_owned_facts_only(
     rows = json.loads(capsys.readouterr().out)
     fields = {
         "description",
+        "fallback",
         "harness",
         "last_exit",
         "model",

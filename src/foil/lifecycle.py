@@ -1568,7 +1568,15 @@ def _restart(root: Path, registry: dict, name: str) -> None:
             record["session_id"] = str(uuid.uuid4())
     first = "turn" if started else "start"
     turns.update(
-        {"turn_started": None, "paused": False, "failures": 0, "pgid": 0, "started": started}
+        {
+            "turn_started": None,
+            "paused": False,
+            "failures": 0,
+            "pgid": 0,
+            "started": started,
+            # A restarted runner starts on the seat's own model (F48).
+            "fallback": "",
+        }
     )
     turns["session_id"] = record["session_id"]
     if pending_renew:
@@ -2061,6 +2069,8 @@ def seat_rows(
                 "worktree": record["worktree"],
                 "harness": record.get("harness", ""),
                 "model": record.get("model", ""),
+                # The model a failed turn moved the seat to, until it returns (F48).
+                "fallback": turns["fallback"] if state == "alive" else "",
                 "description": description,
                 "branch": record.get("branch", ""),
                 "window_id": record.get("window_id", ""),
@@ -2091,6 +2101,7 @@ def seat_list_rows(
         "worktree",
         "harness",
         "model",
+        "fallback",
         "session_id",
         "turn_started",
         "last_exit",
@@ -2122,6 +2133,8 @@ def show_seat_list(rows: list[dict], *, as_json: bool, archived: bool = False) -
         return
     for row in rows:
         launched = f"{row['harness']}/{row['model']}" if row["model"] else row["harness"]
+        if row.get("fallback"):
+            launched = f"{row['harness']}/{row['fallback']} (fallback)"
         lead = f"{row['fleet']}\t" if "fleet" in row else ""
         print(
             f"{lead}{row['name']}\t{row['template']}\t{row['state']}\t"

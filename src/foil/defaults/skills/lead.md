@@ -153,7 +153,7 @@ After you spawn or resume a seat, wait for its first mail or board file. If none
 
 When Foil mails that a seat died, paused, or ended a turn without a report, peek it. Then resume it, replace it, or set `state: blocked` with a question that names the seat, its harness, and what the pane shows.
 
-`foil seat list` adds the harness and model the seat runs, the session id, a turns column for how many turns this session has started, and the template's current description. Its state is `working`, `idle`, or `paused` for a seat whose window is alive.
+`foil seat list` adds the harness and model the seat runs, marked `(fallback)` while Foil has moved it off its own model, the session id, a turns column for how many turns this session has started, and the template's current description. Its state is `working`, `idle`, or `paused` for a seat whose window is alive.
 
 See the fleet and a pane without interpreting the pane:
 
