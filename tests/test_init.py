@@ -128,7 +128,10 @@ def test_init_prints_the_pointer_and_the_lead_permission(
         "The default templates use two different harness ids. "
         "Two ids can still run the same program or model; set model on a template to choose one."
     ) in first.out
-    assert "Wrote templates: lead, implementer, reviewer" in first.out
+    assert (
+        "Wrote templates: lead, implementer, reviewer, researcher, requirements-analyst, "
+        "ux-designer, verifier, role-designer\n"
+    ) in first.out
     assert "documentation-writer" in first.out
     lead = store_root() / "roles.toml"
     original = lead.read_text(encoding="utf-8")
@@ -136,7 +139,10 @@ def test_init_prints_the_pointer_and_the_lead_permission(
 
     assert main(["init"]) == 0
     second = capsys.readouterr()
-    assert "Left templates: lead, implementer, reviewer" in second.out
+    assert (
+        "Left templates: lead, implementer, reviewer, researcher, requirements-analyst, "
+        "ux-designer, verifier, role-designer\n"
+    ) in second.out
     assert "Wrote templates: none" in second.out
     assert second.out.startswith(f"foil {__version__}\n")
     assert "Skill:" not in second.out
@@ -373,3 +379,50 @@ def test_worker_cannot_init(
     assert main(["init"]) == 1
     captured = capsys.readouterr()
     assert captured.err == "foil: not allowed\n"
+
+
+def test_init_adds_the_cycle_roles_to_an_install_that_has_only_the_core_three(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from foil.presets import read_maps, read_roles, save_maps, save_roles
+
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _init_git_repository(repo)
+    monkeypatch.chdir(repo)
+    assert main(["init"]) == 0
+    core = ("lead", "implementer", "reviewer")
+    roles = [item for item in read_roles(repo) or [] if item["id"] in core]
+    for item in roles:
+        if item["id"] == "lead":
+            item["permission"] = "ask"
+    maps = [item for item in read_maps(repo) if item["role"] in core]
+    for item in maps:
+        if item["role"] == "reviewer":
+            item["model"] = "kept"
+    save_roles(repo, roles)
+    save_maps(repo, maps)
+    kept_roles = {item["id"]: dict(item) for item in roles}
+    kept_maps = [dict(item) for item in maps]
+    capsys.readouterr()
+
+    assert main(["init"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "Wrote templates: researcher, requirements-analyst, ux-designer, verifier, role-designer\n"
+    ) in out
+    assert "Left templates: lead, implementer, reviewer\n" in out
+    after = {item["id"]: item for item in read_roles(repo) or []}
+    assert list(after) == [
+        "lead",
+        "implementer",
+        "reviewer",
+        "researcher",
+        "requirements-analyst",
+        "ux-designer",
+        "verifier",
+        "role-designer",
+    ]
+    for role, item in kept_roles.items():
+        assert after[role] == item
+    assert [item for item in read_maps(repo) if item["role"] in core] == kept_maps

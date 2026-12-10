@@ -12,6 +12,7 @@ import pytest
 from foil.cli import main
 from foil.errors import FoilError
 from foil.lifecycle import init_project, list_seats
+from foil.presets import DEFAULT_ROLES
 from foil.project import foil_root, store_root
 from foil.roster_ops import (
     add_template,
@@ -293,8 +294,10 @@ def test_roster_remove_protected_fails(project: Path) -> None:
     with pytest.raises(FoilError, match="cannot remove protected"):
         remove_template(project, "implementer")
 
-    with pytest.raises(FoilError, match="cannot remove protected"):
-        remove_template(project, "reviewer")
+    for role in DEFAULT_ROLES:
+        with pytest.raises(FoilError, match="cannot remove protected"):
+            remove_template(project, role)
+    assert 'id = "researcher"' in (store_root() / "roles.toml").read_text(encoding="utf-8")
 
 
 def test_roster_remove_unknown_template_fails(project: Path) -> None:

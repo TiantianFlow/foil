@@ -59,7 +59,7 @@ foil init
 foil roster list
 ```
 
-读报告，用 `foil roster` 设置那三个模板。运筹在 tmux 里启动主座。如果项目目录里已经有 `board/status.md`，先记下它的 `updated` 值，供下一个目标使用。然后带着目标启动主座：
+读报告，用 `foil roster` 设置默认模板。运筹在 tmux 里启动主座。如果项目目录里已经有 `board/status.md`，先记下它的 `updated` 值，供下一个目标使用。然后带着目标启动主座：
 
 ```sh
 foil seat spawn lead --task "the goal"

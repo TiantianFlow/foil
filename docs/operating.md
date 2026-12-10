@@ -59,7 +59,7 @@ foil init
 foil roster list
 ```
 
-Read the report and set the three templates with `foil roster`. Foil launches the lead in tmux. If `board/status.md` is already in the project folder, note its `updated` value before the next goal. Then spawn the lead with the goal:
+Read the report and set the default templates with `foil roster`. Foil launches the lead in tmux. If `board/status.md` is already in the project folder, note its `updated` value before the next goal. Then spawn the lead with the goal:
 
 ```sh
 foil seat spawn lead --task "the goal"

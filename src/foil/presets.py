@@ -64,7 +64,8 @@ _RESERVED_ENV_PREFIXES = ("FOIL_", "GIT_")
 _RESERVED_ENV = {"PATH", "HOME", "XDG_DATA_HOME"}
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 # Init writes every missing default role into the global roster, so every fleet
-# can staff the whole cycle. Only the first three are protected from removal.
+# can staff the whole cycle. `roster remove` refuses all of them on the global
+# layer; `remove --project` still drops a project override.
 DEFAULT_ROLES = (
     "lead",
     "implementer",
