@@ -55,7 +55,7 @@ def _prepare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     personas = foil_root(repo) / "templates" / "personas"
     personas.mkdir(parents=True)
     packaged = files("foil").joinpath("defaults", "personas")
-    for name in ("lead.md", "implementer.md", "reviewer.md", "researcher.md"):
+    for name in ("lead.md", "implementer.md", "reviewer.md", "domain-designer.md"):
         (personas / name).write_text(
             packaged.joinpath(name).read_text(encoding="utf-8"),
             encoding="utf-8",
@@ -68,7 +68,7 @@ def _prepare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_roster_full_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Full workflow: init → roster list → add researcher → verify."""
+    """Full workflow: init → roster list → add domain-designer → verify."""
     _prepare(tmp_path, monkeypatch)
 
     # List roster
@@ -85,43 +85,43 @@ def test_roster_full_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     # Verify available personas are shown
     assert "+ " in listing  # At least one persona without template
 
-    # Add researcher template
+    # Add domain-designer template
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        assert main(["roster", "add", "researcher"]) == 0
+        assert main(["roster", "add", "domain-designer"]) == 0
     add_output = out.getvalue()
-    assert "created template 'researcher'" in add_output
+    assert "created template 'domain-designer'" in add_output
 
     # Verify template file exists
     roles = (store_root() / "roles.toml").read_text(encoding="utf-8")
-    assert 'id = "researcher"' in roles
-    assert 'persona = "personas/researcher.md"' in roles
+    assert 'id = "domain-designer"' in roles
+    assert 'persona = "personas/domain-designer.md"' in roles
 
     # Show the new template
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        assert main(["roster", "show", "researcher"]) == 0
+        assert main(["roster", "show", "domain-designer"]) == 0
     show_output = out.getvalue()
-    assert "role: researcher" in show_output
+    assert "role: domain-designer" in show_output
     assert "harness:" in show_output
 
-    # Update researcher template
+    # Update domain-designer template
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        assert main(["roster", "update", "researcher", "model=claude-opus-5.5"]) == 0
+        assert main(["roster", "update", "domain-designer", "model=claude-opus-5.5"]) == 0
     update_output = out.getvalue()
-    assert "updated template 'researcher'" in update_output
+    assert "updated template 'domain-designer'" in update_output
 
     # Verify update
     content = (store_root() / "mapping.toml").read_text(encoding="utf-8")
     assert 'model = "claude-opus-5.5"' in content
 
-    # List roster again to see researcher
+    # List roster again to see domain-designer
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         assert main(["roster", "list"]) == 0
     listing_after = out.getvalue()
-    assert "researcher\t" in listing_after
+    assert "domain-designer\t" in listing_after
 
 
 def test_roster_update_existing_template(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -154,19 +154,19 @@ def test_roster_remove_non_protected(tmp_path: Path, monkeypatch: pytest.MonkeyP
     """Remove a non-protected template."""
     _prepare(tmp_path, monkeypatch)
 
-    # Add researcher
-    assert main(["roster", "add", "researcher"]) == 0
+    # Add domain-designer
+    assert main(["roster", "add", "domain-designer"]) == 0
     roles = (store_root() / "roles.toml").read_text(encoding="utf-8")
-    assert 'id = "researcher"' in roles
+    assert 'id = "domain-designer"' in roles
 
-    # Remove researcher
+    # Remove domain-designer
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        assert main(["roster", "remove", "researcher"]) == 0
-    assert "removed template 'researcher'" in out.getvalue()
+        assert main(["roster", "remove", "domain-designer"]) == 0
+    assert "removed template 'domain-designer'" in out.getvalue()
 
     # Verify template is gone
-    assert 'id = "researcher"' not in (store_root() / "roles.toml").read_text(encoding="utf-8")
+    assert 'id = "domain-designer"' not in (store_root() / "roles.toml").read_text(encoding="utf-8")
 
 
 def test_roster_cannot_remove_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -200,7 +200,7 @@ def test_roster_json_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     data = json.loads(out.getvalue())
     assert "templates" in data
     assert "personas" in data
-    assert len(data["templates"]) == 3  # lead, implementer, reviewer
+    assert len(data["templates"]) == 8  # the default roles
 
     # Show in JSON format
     out = io.StringIO()
@@ -223,22 +223,22 @@ def test_added_role_can_be_spawned(
     for role in ("lead", "implementer", "reviewer"):
         assert main(["roster", "update", role, "harness=fake"]) == 0
     assert main(["seat", "spawn", "lead"]) == 0
-    assert main(["roster", "add", "researcher"]) == 0
-    assert main(["roster", "update", "researcher", "harness=fake"]) == 0
+    assert main(["roster", "add", "domain-designer"]) == 0
+    assert main(["roster", "update", "domain-designer", "harness=fake"]) == 0
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     try:
-        assert main(["seat", "spawn", "researcher"]) == 0
-        seat = load_registry(repo)["seats"]["researcher-1"]
-        assert seat["template"] == "researcher"
+        assert main(["seat", "spawn", "domain-designer"]) == 0
+        seat = load_registry(repo)["seats"]["domain-designer-1"]
+        assert seat["template"] == "domain-designer"
         assert seat["harness"] == "fake"
         assert seat["state"] == ""
         capsys.readouterr()
-        assert main(["roster", "remove", "researcher"]) == 1
+        assert main(["roster", "remove", "domain-designer"]) == 1
         err = capsys.readouterr().err
         assert err.count("\n") == 1
         assert err == "foil: roles are outside the fleet only\n"
-        assert 'id = "researcher"' in (store_root() / "roles.toml").read_text(encoding="utf-8")
-        assert main(["roster", "update", "researcher", "harness=codex"]) == 0
+        assert 'id = "domain-designer"' in (store_root() / "roles.toml").read_text(encoding="utf-8")
+        assert main(["roster", "update", "domain-designer", "harness=codex"]) == 0
         overrides = foil_root(repo) / "fleets" / "main" / "overrides.toml"
         assert 'harness = "codex"' in overrides.read_text(encoding="utf-8")
         assert 'harness = "codex"' not in (store_root() / "mapping.toml").read_text(
@@ -246,7 +246,7 @@ def test_added_role_can_be_spawned(
         )
         assert main(["seat", "list"]) == 0
         listed = capsys.readouterr().out
-        assert re.search(r"researcher-1\tresearcher\t(working|idle)\t\tfake\t", listed)
+        assert re.search(r"domain-designer-1\tdomain-designer\t(working|idle)\t\tfake\t", listed)
     finally:
         monkeypatch.delenv("FOIL_SEAT_ID", raising=False)
         main(["seat", "kill", "--all"])

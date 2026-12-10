@@ -63,7 +63,19 @@ _PRESET_SAME = (
 _RESERVED_ENV_PREFIXES = ("FOIL_", "GIT_")
 _RESERVED_ENV = {"PATH", "HOME", "XDG_DATA_HOME"}
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-_ROLES = ("lead", "implementer", "reviewer")
+# Init writes every missing default role into the global roster, so every fleet
+# can staff the whole cycle. `roster remove` refuses all of them on the global
+# layer; `remove --project` still drops a project override.
+DEFAULT_ROLES = (
+    "lead",
+    "implementer",
+    "reviewer",
+    "researcher",
+    "requirements-analyst",
+    "ux-designer",
+    "verifier",
+    "role-designer",
+)
 BUILTIN_IDS = ("agy", "claude", "codex", "opencode", "grok", "fake")
 # Set while init checks that a harness is installed, before the project folder is ready.
 _init_check: ContextVar[bool] = ContextVar("foil_init_check", default=False)
@@ -1076,7 +1088,7 @@ def write_default_templates(toplevel: Path) -> list[str]:
 
     updated: list[str] = []
     present = {item["id"] for item in (read_roles(toplevel) or [])}
-    missing = [role for role in _ROLES if role not in present]
+    missing = [role for role in DEFAULT_ROLES if role not in present]
     if not missing:
         return updated
     token = _init_check.set(True)

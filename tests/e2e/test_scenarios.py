@@ -999,7 +999,7 @@ def test_scenario_7_ai_native_onboarding(
     assert "implementer: claude (first installed id)" in first
     assert "reviewer: codex (second installed id)" in first
     assert (
-        "The three default templates use two different harness ids. "
+        "The default templates use two different harness ids. "
         "Two ids can still run the same program or model; set model on a template to choose one."
     ) in first
 
@@ -1030,7 +1030,7 @@ def test_scenario_7_ai_native_onboarding(
     assert "implementer: codex (left alone)" in second
     assert "reviewer: grok (left alone)" in second
     assert (
-        "The three default templates use three different harness ids. "
+        "The default templates use three different harness ids. "
         "Two ids can still run the same program or model; set model on a template to choose one."
     ) in second
 

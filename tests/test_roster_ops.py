@@ -12,6 +12,7 @@ import pytest
 from foil.cli import main
 from foil.errors import FoilError
 from foil.lifecycle import init_project, list_seats
+from foil.presets import DEFAULT_ROLES
 from foil.project import foil_root, store_root
 from foil.roster_ops import (
     add_template,
@@ -84,7 +85,7 @@ def test_roster_list_shows_available_personas(
     list_roster(project, as_json=False)
     out = capsys.readouterr().out
     # Personas that exist but don't have templates
-    assert "+ documentation-writer" in out or "+ researcher" in out
+    assert "+ documentation-writer" in out or "+ domain-designer" in out
 
 
 def test_roster_list_json_format(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -94,7 +95,7 @@ def test_roster_list_json_format(project: Path, capsys: pytest.CaptureFixture[st
     data = json.loads(out)
     assert "templates" in data
     assert "personas" in data
-    assert len(data["templates"]) == 3  # lead, implementer, reviewer
+    assert len(data["templates"]) == 8  # the default roles
     assert isinstance(data["personas"], list)
     assert data["personas"]
     assert {"name", "description"} <= set(data["personas"][0])
@@ -146,14 +147,14 @@ def test_roster_add_creates_template_from_persona(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """add_template creates a template for an existing persona."""
-    add_template(project, "researcher", from_file=None)
+    add_template(project, "domain-designer", from_file=None)
     out = capsys.readouterr().out
-    assert "created template 'researcher'" in out
+    assert "created template 'domain-designer'" in out
 
     # Verify template exists and is valid
     roles = (store_root() / "roles.toml").read_text(encoding="utf-8")
-    assert 'id = "researcher"' in roles
-    assert 'persona = "personas/researcher.md"' in roles
+    assert 'id = "domain-designer"' in roles
+    assert 'persona = "personas/domain-designer.md"' in roles
     assert 'permission = "auto"' in roles
 
 
@@ -272,16 +273,16 @@ def test_roster_update_unknown_template_fails(project: Path) -> None:
 def test_roster_remove_deletes_template(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """remove_template deletes a non-protected template."""
     # First add a template
-    add_template(project, "researcher", from_file=None)
+    add_template(project, "domain-designer", from_file=None)
     capsys.readouterr()  # Clear output
 
     # Then remove it
-    remove_template(project, "researcher")
+    remove_template(project, "domain-designer")
     out = capsys.readouterr().out
-    assert "removed template 'researcher'" in out
+    assert "removed template 'domain-designer'" in out
 
     roles = (store_root() / "roles.toml").read_text(encoding="utf-8")
-    assert 'id = "researcher"' not in roles
+    assert 'id = "domain-designer"' not in roles
 
 
 def test_roster_remove_protected_fails(project: Path) -> None:
@@ -293,8 +294,10 @@ def test_roster_remove_protected_fails(project: Path) -> None:
     with pytest.raises(FoilError, match="cannot remove protected"):
         remove_template(project, "implementer")
 
-    with pytest.raises(FoilError, match="cannot remove protected"):
-        remove_template(project, "reviewer")
+    for role in DEFAULT_ROLES:
+        with pytest.raises(FoilError, match="cannot remove protected"):
+            remove_template(project, role)
+    assert 'id = "researcher"' in (store_root() / "roles.toml").read_text(encoding="utf-8")
 
 
 def test_roster_remove_unknown_template_fails(project: Path) -> None:
@@ -356,7 +359,7 @@ def test_roster_add_does_not_follow_a_symlink(project: Path) -> None:
     link.unlink()
     link.symlink_to(outside)
     with pytest.raises(FoilError, match="refusing symlink"):
-        add_template(project, "researcher", from_file=None)
+        add_template(project, "domain-designer", from_file=None)
     assert outside.read_text(encoding="utf-8") == "keep\n"
     assert link.is_symlink()
 
@@ -413,10 +416,10 @@ def test_roster_cli_show(project: Path, capsys: pytest.CaptureFixture[str]) -> N
 
 def test_roster_cli_add(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """foil roster add command works."""
-    code = main(["roster", "add", "researcher"])
+    code = main(["roster", "add", "domain-designer"])
     assert code == 0
     out = capsys.readouterr().out
-    assert "created template 'researcher'" in out
+    assert "created template 'domain-designer'" in out
 
 
 def test_roster_cli_update(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -441,14 +444,14 @@ def test_roster_cli_update_without_equals_fails(
 def test_roster_cli_remove(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """foil roster remove command works."""
     # First add a template
-    main(["roster", "add", "researcher"])
+    main(["roster", "add", "domain-designer"])
     capsys.readouterr()
 
     # Then remove it
-    code = main(["roster", "remove", "researcher"])
+    code = main(["roster", "remove", "domain-designer"])
     assert code == 0
     out = capsys.readouterr().out
-    assert "removed template 'researcher'" in out
+    assert "removed template 'domain-designer'" in out
 
 
 def test_roster_authority_worker_cannot_list(
@@ -518,17 +521,17 @@ def test_init_report_names_personas_without_templates(
     out = capsys.readouterr().out
     line = next(item for item in out.splitlines() if item.startswith("Available personas"))
     names = [item.strip() for item in line.split(":", 1)[1].split(",")]
-    assert "researcher" in names
+    assert "domain-designer" in names
     for role in ("lead", "implementer", "reviewer"):
         assert role not in names
 
 
 def _seat(project: Path, *, state: str) -> None:
-    add_template(project, "researcher")
+    add_template(project, "domain-designer")
     registry = load_registry(project)
-    registry["seats"]["researcher-1"] = {
-        "name": "researcher-1",
-        "template": "researcher",
+    registry["seats"]["domain-designer-1"] = {
+        "name": "domain-designer-1",
+        "template": "domain-designer",
         "harness": "fake",
         "window_id": "",
         "state": state,
@@ -544,24 +547,24 @@ def test_remove_refuses_a_live_seat_and_a_harness_edit_does_not(
 ) -> None:
     _seat(project, state="")
     with pytest.raises(FoilError, match="still in use"):
-        remove_template(project, "researcher")
-    assert 'id = "researcher"' in (store_root() / "roles.toml").read_text(encoding="utf-8")
-    update_template(project, "researcher", "harness", "codex")
+        remove_template(project, "domain-designer")
+    assert 'id = "domain-designer"' in (store_root() / "roles.toml").read_text(encoding="utf-8")
+    update_template(project, "domain-designer", "harness", "codex")
     text = (store_root() / "mapping.toml").read_text(encoding="utf-8")
-    assert 'role = "researcher"' in text
+    assert 'role = "domain-designer"' in text
     assert 'harness = "codex"' in text
-    assert load_registry(project)["seats"]["researcher-1"]["harness"] == "fake"
+    assert load_registry(project)["seats"]["domain-designer-1"]["harness"] == "fake"
     list_seats(project)
-    assert "researcher-1\tresearcher\tdead\t\tfake\t" in capsys.readouterr().out
+    assert "domain-designer-1\tdomain-designer\tdead\t\tfake\t" in capsys.readouterr().out
 
 
 def test_killed_seat_does_not_block_remove(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _seat(project, state="killed")
-    remove_template(project, "researcher")
-    assert "removed template 'researcher'" in capsys.readouterr().out
-    assert 'id = "researcher"' not in (store_root() / "roles.toml").read_text(
+    remove_template(project, "domain-designer")
+    assert "removed template 'domain-designer'" in capsys.readouterr().out
+    assert 'id = "domain-designer"' not in (store_root() / "roles.toml").read_text(
         encoding="utf-8"
     )
 
@@ -571,7 +574,7 @@ def test_killed_seat_does_not_block_remove(
     [
         ["roster", "list"],
         ["roster", "show", "lead"],
-        ["roster", "add", "researcher"],
+        ["roster", "add", "domain-designer"],
         ["roster", "update", "lead", "model=x"],
         ["roster", "remove", "reviewer"],
     ],
@@ -1186,10 +1189,10 @@ def test_unflagged_add_writes_the_global_layer_not_the_project(
 ) -> None:
     """A checkout does not switch an unflagged add onto the project folder."""
     before = _roster_bytes(project)
-    assert _cli(["roster", "add", "researcher"]) == 0
+    assert _cli(["roster", "add", "domain-designer"]) == 0
     assert _roster_bytes(project) == before
-    assert 'id = "researcher"' in _layer_text(store_root(), "roles.toml")
-    assert 'role = "researcher"' in _layer_text(store_root(), "mapping.toml")
+    assert 'id = "domain-designer"' in _layer_text(store_root(), "roles.toml")
+    assert 'role = "domain-designer"' in _layer_text(store_root(), "mapping.toml")
 
 
 def test_unflagged_update_writes_the_global_layer_not_the_project(
@@ -1207,20 +1210,20 @@ def test_unflagged_remove_writes_the_global_layer_not_the_project(
     project: Path,
 ) -> None:
     """An unflagged remove deletes the global role and leaves the project folder."""
-    _seed_global("researcher")
+    _seed_global("domain-designer")
     before = _roster_bytes(project)
-    assert _cli(["roster", "remove", "researcher"]) == 0
+    assert _cli(["roster", "remove", "domain-designer"]) == 0
     assert _roster_bytes(project) == before
-    assert 'id = "researcher"' not in _layer_text(store_root(), "roles.toml")
-    assert 'role = "researcher"' not in _layer_text(store_root(), "mapping.toml")
+    assert 'id = "domain-designer"' not in _layer_text(store_root(), "roles.toml")
+    assert 'role = "domain-designer"' not in _layer_text(store_root(), "mapping.toml")
 
 
 def test_project_flag_writes_the_project_override(project: Path) -> None:
     """--project writes the project role and mapping, and needs this checkout."""
-    assert _cli(["roster", "add", "researcher", "--project"]) == 0
-    assert 'id = "researcher"' in _layer_text(foil_root(project), "roles.toml")
-    assert 'role = "researcher"' in _layer_text(foil_root(project), "mapping.toml")
-    assert 'id = "researcher"' not in _layer_text(store_root(), "roles.toml")
+    assert _cli(["roster", "add", "domain-designer", "--project"]) == 0
+    assert 'id = "domain-designer"' in _layer_text(foil_root(project), "roles.toml")
+    assert 'role = "domain-designer"' in _layer_text(foil_root(project), "mapping.toml")
+    assert 'id = "domain-designer"' not in _layer_text(store_root(), "roles.toml")
 
 
 def test_project_flag_needs_a_checkout(
@@ -1237,7 +1240,7 @@ def test_project_flag_needs_a_checkout(
     outside = project.parent / "no-checkout"
     outside.mkdir()
     monkeypatch.chdir(outside)
-    assert _cli(["roster", "add", "researcher", "--project"]) == 1
+    assert _cli(["roster", "add", "domain-designer", "--project"]) == 1
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert err.strip() == "foil: --project needs a checkout"
@@ -1257,7 +1260,7 @@ def test_project_flag_is_refused_inside_a_fleet(
             path.unlink()
     before = _roster_bytes(project)
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
-    assert _cli(["roster", "add", "researcher", "--project"]) == 1
+    assert _cli(["roster", "add", "domain-designer", "--project"]) == 1
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert err.strip() == "foil: --project is outside the fleet only"
@@ -1268,7 +1271,7 @@ def test_project_flag_is_refused_inside_a_fleet(
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
-        (["roster", "add", "researcher"], "foil: roles are outside the fleet only"),
+        (["roster", "add", "domain-designer"], "foil: roles are outside the fleet only"),
         (["roster", "remove", "lead"], "foil: roles are outside the fleet only"),
         (
             ["roster", "update", "lead", "persona=personas/reviewer.md"],
@@ -1310,18 +1313,18 @@ def test_remove_project_deletes_a_mapping_only_override(project: Path) -> None:
         (root / "roles.toml").write_bytes((store_root() / "roles.toml").read_bytes())
     if not (root / "mapping.toml").is_file():
         (root / "mapping.toml").write_bytes((store_root() / "mapping.toml").read_bytes())
-    _seed_global("researcher", model="kept")
+    _seed_global("domain-designer", model="kept")
     roles_before = (root / "roles.toml").read_bytes()
     maps = root / "mapping.toml"
     original = maps.read_text(encoding="utf-8")
     maps.write_text(
-        original + '\n[[map]]\nrole = "researcher"\nharness = "claude"\nmodel = "opus"\n',
+        original + '\n[[map]]\nrole = "domain-designer"\nharness = "claude"\nmodel = "opus"\n',
         encoding="utf-8",
     )
-    assert _cli(["roster", "remove", "researcher", "--project"]) == 0
+    assert _cli(["roster", "remove", "domain-designer", "--project"]) == 0
     assert (root / "roles.toml").read_bytes() == roles_before
-    assert 'role = "researcher"' not in maps.read_text(encoding="utf-8")
-    assert 'id = "researcher"' in _layer_text(store_root(), "roles.toml")
+    assert 'role = "domain-designer"' not in maps.read_text(encoding="utf-8")
+    assert 'id = "domain-designer"' in _layer_text(store_root(), "roles.toml")
     assert 'model = "kept"' in _layer_text(store_root(), "mapping.toml")
 
 
@@ -1335,7 +1338,7 @@ def test_remove_project_fails_when_the_project_has_neither(
         if path.is_file():
             path.unlink()
     before = _roster_bytes(project)
-    assert _cli(["roster", "remove", "researcher", "--project"]) == 1
+    assert _cli(["roster", "remove", "domain-designer", "--project"]) == 1
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert "\n" not in err.strip()
@@ -1364,10 +1367,10 @@ def test_packaged_persona_is_enough_after_init(project: Path) -> None:
     assert not (foil_root(project) / "templates" / "personas").exists()
     assert _cli(["roster", "update", "lead", "worktree=true"]) == 0
     assert _global_role("lead")["worktree"] is True
-    assert _cli(["roster", "add", "researcher"]) == 0
+    assert _cli(["roster", "add", "domain-designer"]) == 0
     text = _layer_text(store_root(), "roles.toml")
-    assert 'id = "researcher"' in text
-    assert 'persona = "personas/researcher.md"' in text
+    assert 'id = "domain-designer"' in text
+    assert 'persona = "personas/domain-designer.md"' in text
 
 
 def test_first_project_update_writes_one_layer(project: Path) -> None:
@@ -1446,7 +1449,7 @@ def test_roster_outside_a_checkout_uses_the_global_layer(
     out = capsys.readouterr().out
     assert "not a git repository" not in out
     assert "lead" in out
-    assert "+ researcher" in out
+    assert "+ domain-designer" in out
     assert _cli(["roster", "remove", "missing-role"]) == 1
     err = capsys.readouterr().err
     assert "not a git repository" not in err
@@ -1570,7 +1573,7 @@ def test_list_shows_a_packaged_persona_with_no_template(
     _drop_planted_personas(project)
     assert not (store_root() / "personas").exists()
     assert _cli(["roster", "list"]) == 0
-    assert "+ researcher" in capsys.readouterr().out
+    assert "+ domain-designer" in capsys.readouterr().out
 
 
 def test_remove_sees_a_seat_in_another_fleet(project: Path) -> None:
@@ -1580,7 +1583,7 @@ def test_remove_sees_a_seat_in_another_fleet(project: Path) -> None:
     from foil.store import SCHEMA_VERSION
 
     _drop_planted_personas(project)
-    _seed_global("researcher")
+    _seed_global("domain-designer")
     other = foil_root(project) / "fleets" / "other" / "run"
     other.mkdir(parents=True)
     other.joinpath("registry.json").write_text(
@@ -1591,9 +1594,9 @@ def test_remove_sees_a_seat_in_another_fleet(project: Path) -> None:
                 "tmux_session": "",
                 "lead": "",
                 "seats": {
-                    "researcher-1": {
-                        "name": "researcher-1",
-                        "template": "researcher",
+                    "domain-designer-1": {
+                        "name": "domain-designer-1",
+                        "template": "domain-designer",
                         "harness": "fake",
                         "model": "",
                         "window_id": "",
@@ -1608,13 +1611,13 @@ def test_remove_sees_a_seat_in_another_fleet(project: Path) -> None:
         encoding="utf-8",
     )
     with pytest.raises(FoilError, match="still in use"):
-        remove_template(project, "researcher")
-    assert 'id = "researcher"' in _layer_text(store_root(), "roles.toml")
+        remove_template(project, "domain-designer")
+    assert 'id = "domain-designer"' in _layer_text(store_root(), "roles.toml")
     seat = json.loads(other.joinpath("registry.json").read_text(encoding="utf-8"))
-    seat["seats"]["researcher-1"]["state"] = "killed"
+    seat["seats"]["domain-designer-1"]["state"] = "killed"
     other.joinpath("registry.json").write_text(json.dumps(seat), encoding="utf-8")
-    assert _cli(["roster", "remove", "researcher"]) == 0
-    assert 'id = "researcher"' not in _layer_text(store_root(), "roles.toml")
+    assert _cli(["roster", "remove", "domain-designer"]) == 0
+    assert 'id = "domain-designer"' not in _layer_text(store_root(), "roles.toml")
 
 
 def test_remove_sees_a_seat_in_another_project(
@@ -1627,16 +1630,16 @@ def test_remove_sees_a_seat_in_another_project(
     import subprocess
 
     _drop_planted_personas(project)
-    _seed_global("researcher")
+    _seed_global("domain-designer")
     other = tmp_path / "other"
     other.mkdir()
     subprocess.run(["git", "-C", str(other), "init", "--quiet"], check=True, capture_output=True)
     init_project(str(other))
     registry = foil_root(other) / "fleets" / "main" / "run" / "registry.json"
     payload = json.loads(registry.read_text(encoding="utf-8"))
-    payload["seats"]["researcher-1"] = {
-        "name": "researcher-1",
-        "template": "researcher",
+    payload["seats"]["domain-designer-1"] = {
+        "name": "domain-designer-1",
+        "template": "domain-designer",
         "harness": "fake",
         "model": "",
         "window_id": "",
@@ -1647,17 +1650,17 @@ def test_remove_sees_a_seat_in_another_project(
     }
     registry.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(FoilError, match="still in use"):
-        remove_template(project, "researcher")
-    assert 'id = "researcher"' in _layer_text(store_root(), "roles.toml")
+        remove_template(project, "domain-designer")
+    assert 'id = "domain-designer"' in _layer_text(store_root(), "roles.toml")
     outside = tmp_path / "not-a-repo"
     outside.mkdir()
     monkeypatch.chdir(outside)
-    assert _cli(["roster", "remove", "researcher"]) == 1
+    assert _cli(["roster", "remove", "domain-designer"]) == 1
     err = capsys.readouterr().err
     assert "still in use" in err
     assert "not a git repository" not in err
-    assert 'id = "researcher"' in _layer_text(store_root(), "roles.toml")
-    payload["seats"]["researcher-1"]["state"] = "killed"
+    assert 'id = "domain-designer"' in _layer_text(store_root(), "roles.toml")
+    payload["seats"]["domain-designer-1"]["state"] = "killed"
     registry.write_text(json.dumps(payload), encoding="utf-8")
-    assert _cli(["roster", "remove", "researcher"]) == 0
-    assert 'id = "researcher"' not in _layer_text(store_root(), "roles.toml")
+    assert _cli(["roster", "remove", "domain-designer"]) == 0
+    assert 'id = "domain-designer"' not in _layer_text(store_root(), "roles.toml")
