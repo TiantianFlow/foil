@@ -356,6 +356,8 @@ RENEW_FIELDS = frozenset(
         "delivered_through",
         "turns",
         "turns_reminded",
+        # A renewed seat starts on its own model (F48).
+        "fallback",
     }
 )
 
