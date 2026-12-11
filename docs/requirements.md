@@ -1272,7 +1272,9 @@ the mapping layer on the list. It shows each persona file with the
 layer the lookup would read: project, else global, else packaged. A
 fleet has no persona file. It shows each preset with `preset_source`:
 `packaged`, `global`, `project`, or `invalid`. Dragging reorders on the
-page only. `Apply this order` is the tap. `POST /v1/settings` calls
+page only, and so do the `Up` and `Down` buttons on each card, since a
+drag is not usable on a touch screen. `Apply this order` is the tap.
+`POST /v1/settings` calls
 `roster update` with `harness` set to the new list and `base` set to
 that layer's revision: `bases.global`, `bases.project`, or
 `bases.fleet`. A global or project list is written as `user`. A fleet

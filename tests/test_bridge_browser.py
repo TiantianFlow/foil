@@ -462,6 +462,55 @@ def test_a_dragged_harness_order_applies_on_the_tap(
         assert errors == []
 
 
+def test_a_tap_moves_a_harness_row_and_applies_like_a_drag(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """Ruling 6: Up and Down move a row without a drag, then Apply writes it."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch) as repo:
+        _update(repo, "main", "user", "reviewer", "harness=claude,codex")
+        key = _key(repo)
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        try:
+            page.goto(f"{origin}/settings?project={key}&token={token}")
+            items = page.locator("ol[data-role=reviewer] li")
+            expect(items).to_have_count(2)
+            expect(items.nth(0)).to_contain_text("claude")
+            apply = page.get_by_role("button", name="Apply this order")
+            expect(apply).to_be_hidden()
+            items.nth(1).get_by_role("button", name="Move codex up").click()
+            expect(apply).to_be_visible()
+            apply.click()
+            expect(apply).to_be_hidden()
+            assert _harness(_list(repo, "main", "user"), "reviewer") == "codex,claude"
+            # The write redraws the card from the files, so the second move
+            # starts from the order the first one saved.
+            items = page.locator("ol[data-role=reviewer] li")
+            expect(items.nth(0)).to_contain_text("codex")
+            items.nth(1).get_by_role("button", name="Move claude up").click()
+            apply.click()
+            expect(apply).to_be_hidden()
+            assert _harness(_list(repo, "main", "user"), "reviewer") == "claude,codex"
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        assert errors == []
+
+
 def test_a_stale_settings_card_shows_the_diff_on_the_home(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
