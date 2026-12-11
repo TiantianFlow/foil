@@ -1,10 +1,76 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { failed, refused, stale, unreachable } = await import(
-  "./recover.js?token=" + encodeURIComponent(token)
-);
+
+// The fetch starts here but is not awaited: a top-level await would hold the
+// listeners below until recover.js arrived, and a tap in that window is lost.
+// A failed fetch is retried on the next use, so a page opened offline heals.
+let recovery = null;
+function recover() {
+  if (!recovery) {
+    recovery = import("./recover.js?token=" + encodeURIComponent(token)).catch((error) => {
+      recovery = null;
+      throw error;
+    });
+  }
+  return recovery;
+}
+
+let loadedModule = null;
+
+async function message(target, kind) {
+  let module;
+  try {
+    module = await recover();
+  } catch {
+    return;
+  }
+  loadedModule = module;
+  module[kind](target);
+}
+
+function failed(error) {
+  return Boolean(error) && error.offline === true;
+}
+
 const acted = new Set();
 const cardRefused = new Map();
 const HOME_SECTIONS = ["#questions", "#fleets", "#plan", "#watches", "#modes"];
+
+const PANELS = {
+  "#fleets": "home-panel",
+  "#conversation": "conversation-panel",
+  "#more": "more-panel",
+};
+let restore = "";
+
+function currentPanel() {
+  const hash = location.hash || "#fleets";
+  return PANELS[hash] || "home-panel";
+}
+
+function showPanel() {
+  const wanted = currentPanel();
+  for (const node of document.querySelectorAll("main .panel")) {
+    node.hidden = node.id !== wanted;
+  }
+  for (const tab of document.querySelectorAll("nav.tabs .tab")) {
+    const active = tab.dataset.panel === wanted;
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+}
+
+function switchPanel() {
+  if (restore && `#${restore}` !== location.hash) {
+    restore = "";
+  }
+  showPanel();
+  if (restore) {
+    const node = document.getElementById(restore);
+    restore = "";
+    if (node) node.focus();
+  }
+}
 
 function drafting() {
   const box = document.querySelector("#questions");
@@ -20,8 +86,12 @@ function markLoading() {
     if (keep && id === "#questions") continue;
     const box = document.querySelector(id);
     box.replaceChildren();
-    line(box, "Loading.", "quiet");
+    line(box, "Loading.", "quiet loading");
   }
+  const count = document.querySelector("#fleet-count");
+  if (count) count.textContent = "Loading.";
+  const needs = document.querySelector("#needs-you");
+  if (needs) needs.textContent = "Loading.";
   const list = document.querySelector("#thread");
   list.replaceChildren();
   const item = document.createElement("li");
@@ -29,29 +99,60 @@ function markLoading() {
   list.append(item);
 }
 
-function markFailed() {
-  const keep = drafting();
-  for (const id of HOME_SECTIONS) {
-    if (keep && id === "#questions") continue;
-    const box = document.querySelector(id);
-    box.replaceChildren();
-    line(box, "The result could not be loaded.", "quiet");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "Try again";
-    button.addEventListener("click", () => load(true));
-    box.append(button);
-  }
-  const list = document.querySelector("#thread");
-  list.replaceChildren();
-  const item = document.createElement("li");
-  item.textContent = "The result could not be loaded.";
+function recoveryRow(tag) {
+  const wrap = document.createElement(tag);
+  wrap.className = "recovery";
+  const row = tag === "li" ? document.createElement("span") : document.createElement("p");
+  row.className = "quiet";
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "Try again";
   button.addEventListener("click", () => load(true));
-  item.append(button);
-  list.append(item);
+  wrap.append(row, button);
+  return wrap;
+}
+
+function note(box, text, retained) {
+  let wrap = box.querySelector(".recovery");
+  if (!wrap) {
+    wrap = recoveryRow(box.tagName === "OL" || box.tagName === "UL" ? "li" : "div");
+    box.prepend(wrap);
+  }
+  const row = wrap.querySelector(".quiet");
+  row.textContent = text;
+  if (retained) wrap.dataset.stale = "refused";
+  else wrap.removeAttribute("data-stale");
+}
+
+// Content a person can still read: everything but a recovery note or a
+// placeholder that was never content.
+function kept(box) {
+  return [...box.children].some(
+    (node) => !node.classList.contains("recovery") && !node.classList.contains("loading")
+  );
+}
+
+function failBox(box, text) {
+  if (kept(box)) {
+    // Keep what was drawn, as historical, and show the recovery above it.
+    note(box, text, true);
+    return;
+  }
+  box.replaceChildren();
+  note(box, text, false);
+}
+
+function markFailed(text) {
+  const keep = drafting();
+  for (const id of HOME_SECTIONS) {
+    if (keep && id === "#questions") continue;
+    failBox(document.querySelector(id), text);
+  }
+  const count = document.querySelector("#fleet-count");
+  if (count) count.textContent = "";
+  const needs = document.querySelector("#needs-you");
+  if (needs) failBox(needs, text);
+  failBox(document.querySelector("#thread"), text);
 }
 
 function headers(extra) {
@@ -76,6 +177,16 @@ function linkFor(parent, item) {
   parent.append(anchor);
 }
 
+function questionLink(row) {
+  const anchor = document.createElement("a");
+  const target = "projects/" + row.project + "/fleets/" + row.fleet;
+  anchor.href =
+    "/evidence?" + new URLSearchParams({ target, token }).toString() + "#q-" + row.id;
+  anchor.className = "tap ask";
+  anchor.textContent = row.ask || row.id;
+  return anchor;
+}
+
 function showQuestions(rows) {
   const box = document.querySelector("#questions");
   box.replaceChildren();
@@ -88,7 +199,8 @@ function showQuestions(rows) {
     card.className = "card";
     card.dataset.card = "q/" + row.project + "/" + row.fleet + "/" + row.id;
     line(card, row.fleet ? row.project + " / " + row.fleet : row.project, "who");
-    line(card, row.ask || row.id);
+    if (row.state === "open" && row.fleet) card.append(questionLink(row));
+    else line(card, row.ask || row.id);
     if (row.why) line(card, row.why, "quiet");
     if (row.recommended) line(card, "Recommended: " + row.recommended, "quiet");
     for (const item of row.links || []) linkFor(card, item);
@@ -105,7 +217,9 @@ function showQuestions(rows) {
       }
       const words = document.createElement("textarea");
       words.rows = 2;
+      words.id = "words-" + row.project + "-" + row.fleet + "-" + row.id;
       const label = document.createElement("label");
+      label.htmlFor = words.id;
       label.textContent = "Or reply in words";
       const button = document.createElement("button");
       button.type = "button";
@@ -155,30 +269,100 @@ function showCard(item, row) {
   item.append(card);
 }
 
-function showFleets(groups) {
+function fleetHref(row) {
+  const query = new URLSearchParams({ target: row.target, token });
+  return "/evidence?" + query.toString();
+}
+
+function evidenceHref(target) {
+  return "/evidence?" + new URLSearchParams({ target, token }).toString();
+}
+
+function showNeeds(node, rows, summary) {
+  node.replaceChildren();
+  const waiting = rows.filter((row) => row.waiting);
+  if (!waiting.length) {
+    line(node, "Nothing needs you.");
+    return;
+  }
+  const total = (summary && summary.questions) || 0;
+  if (total) {
+    const label = total === 1 ? "1 question" : total + " questions";
+    line(node, "Needs you  " + label);
+  } else {
+    line(node, "Needs you");
+  }
+  const ask = rows.filter((row) => row.questions > 0)[0] || waiting[0];
+  const detail = document.createElement("p");
+  detail.className = "needs-ask";
+  const fleetName = document.createElement("span");
+  fleetName.className = "quiet";
+  fleetName.textContent = ask.fleet + " · ";
+  detail.append(fleetName);
+  if (ask.questions > 0 && ask.id) {
+    detail.append(
+      questionLink({ project: ask.project, fleet: ask.fleet, id: ask.id, ask: ask.reason })
+    );
+  } else {
+    detail.append(document.createTextNode(ask.reason || ask.headline));
+  }
+  node.append(detail);
+}
+
+function showFleets(groups, summary) {
   const box = document.querySelector("#fleets");
   box.replaceChildren();
+  const rows = (summary && summary.fleets) || [];
+  const count = document.querySelector("#fleet-count");
+  const needs = document.querySelector("#needs-you");
+  if (count) count.textContent = rows.length === 1 ? "1 fleet" : rows.length + " fleets";
+  if (needs) showNeeds(needs, rows, summary);
   if (!groups.length) {
     line(box, "No fleet.", "quiet");
     return;
   }
+  const shown = new Map(rows.map((row) => [row.project + "/" + row.fleet, row]));
   for (const group of groups) {
-    line(box, group.project, "who");
+    const head = document.createElement("p");
+    head.className = "who";
+    const project = document.createElement("a");
+    project.href = evidenceHref("projects/" + group.project);
+    project.className = "tap";
+    project.textContent = group.project;
+    head.append(project);
+    box.append(head);
     const list = document.createElement("ul");
-    for (const row of group.fleets) {
-      const item = document.createElement("li");
+    list.className = "fleets";
+    for (const item of group.fleets) {
+      const row = shown.get(group.project + "/" + item.fleet) || {
+        ...item,
+        project: group.project,
+        state: "State unavailable",
+        headline: "State unavailable",
+        mark: "○",
+        reason: item.title || "",
+      };
+      const cell = document.createElement("li");
       const anchor = document.createElement("a");
-      const query = new URLSearchParams({ target: row.target, token });
-      anchor.href = "/evidence?" + query.toString();
-      anchor.textContent = row.fleet;
-      item.append(anchor);
-      const detail = document.createElement("span");
-      detail.textContent =
-        row.rank === null
-          ? " No inbox item."
-          : " rank " + row.rank + " " + row.kind + ": " + row.title;
-      item.append(detail);
-      list.append(item);
+      anchor.href = fleetHref(row);
+      anchor.className = "row";
+      anchor.setAttribute("aria-label", group.project + " " + row.fleet + " " + row.headline);
+      const name = document.createElement("span");
+      name.className = "fleet-name";
+      name.textContent = row.fleet;
+      const mark = document.createElement("span");
+      mark.className = "state-mark";
+      mark.dataset.state = row.headline;
+      mark.textContent = row.mark + " " + row.headline;
+      anchor.append(name, mark);
+      if (row.reason) {
+        const reason = document.createElement("span");
+        reason.className = "fleet-reason";
+        reason.textContent = row.reason;
+        anchor.append(reason);
+      }
+      cell.append(anchor);
+      list.append(cell);
     }
     box.append(list);
   }
@@ -245,12 +429,12 @@ async function switchMode(row, item) {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(item, error.message, "quiet");
@@ -263,12 +447,12 @@ async function removeWatch(id, item) {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(item, error.message, "quiet");
@@ -300,8 +484,7 @@ async function readError(response) {
   }
 }
 
-const LEDE =
-  "The conversation with the master on this machine. It is the mail, so it stays when the master renews.";
+const LEDE = "The conversation with the master on this machine.";
 let loadSeq = 0;
 let recoveryEpoch = 0;
 
@@ -412,25 +595,44 @@ function homeShape(body) {
   if (!planLog(body.log)) return false;
   if (!Array.isArray(body.watches) || !body.watches.every(watchEntry)) return false;
   if (!Array.isArray(body.modes) || !body.modes.every(modeEntry)) return false;
+  if (body.summary !== undefined && !summaryView(body.summary)) return false;
   return true;
 }
 
-function painted() {
-  return HOME_SECTIONS.some((id) => {
-    const box = document.querySelector(id);
-    return box.children.length > 0 && box.textContent !== "Loading.";
-  });
+function summaryRow(row) {
+  if (!isObject(row) || !strings(row, ["fleet", "project", "state", "headline"])) return false;
+  if (!optionalString(row, "reason") || !optionalString(row, "next")) return false;
+  if (typeof row.waiting !== "boolean") return false;
+  if (typeof row.questions !== "number" || typeof row.merge !== "boolean") return false;
+  if (row.mark !== undefined && typeof row.mark !== "string") return false;
+  if (!optionalString(row, "id")) return false;
+  if (!Array.isArray(row.seats)) return false;
+  return row.seats.every((seat) => isObject(seat) && strings(seat, ["name", "template", "state"]));
 }
 
+function summaryView(summary) {
+  if (!isObject(summary) || !Array.isArray(summary.fleets)) return false;
+  if (typeof summary.questions !== "number") return false;
+  return summary.fleets.every(summaryRow);
+}
+
+function painted() {
+  return HOME_SECTIONS.some((id) => kept(document.querySelector(id)));
+}
+
+const STALE = [
+  "#questions",
+  "#fleets",
+  "#plan",
+  "#watches",
+  "#modes",
+  "#thread",
+];
+
+// Called only after `message` loaded recover.js, so the mark is synchronous
+// and the read that calls it keeps its newest-read guard.
 function markStale() {
-  stale([
-    document.querySelector("#questions"),
-    document.querySelector("#fleets"),
-    document.querySelector("#plan"),
-    document.querySelector("#watches"),
-    document.querySelector("#modes"),
-    document.querySelector("#thread"),
-  ]);
+  loadedModule.stale(STALE.map((id) => document.querySelector(id)));
 }
 
 async function load(again) {
@@ -443,7 +645,8 @@ async function load(again) {
     response = await fetch("/v1/home", { headers: headers() });
   } catch {
     if (seq !== loadSeq || seen !== recoveryEpoch) return;
-    unreachable("#lede");
+    await message("#lede", "unreachable");
+    if (seq !== loadSeq || seen !== recoveryEpoch) return;
     document.querySelector("#lede").dataset.recover = "home";
     markStale();
     return;
@@ -451,13 +654,16 @@ async function load(again) {
   if (seq !== loadSeq || seen !== recoveryEpoch) return;
   if (response.status === 401) {
     noteRecovery();
-    refused("#lede");
-    markFailed();
+    // A newer read may paint while recover.js loads. It wins.
+    const now = recoveryEpoch;
+    await message("#lede", "refused");
+    if (seq !== loadSeq || now !== recoveryEpoch) return;
+    markFailed("This machine refused the page.");
     return;
   }
   if (!response.ok) {
     document.querySelector("#lede").textContent = "This machine refused the page.";
-    markFailed();
+    markFailed("This machine refused the page.");
     return;
   }
   let body;
@@ -468,7 +674,7 @@ async function load(again) {
   }
   if (seq !== loadSeq || seen !== recoveryEpoch) return;
   if (!homeShape(body)) {
-    markFailed();
+    markFailed("The result could not be loaded.");
     return;
   }
   const lede = document.querySelector("#lede");
@@ -479,7 +685,7 @@ async function load(again) {
     delete lede.dataset.recover;
   }
   showWorking(body.working);
-  showFleets(body.fleets);
+  showFleets(body.fleets, body.summary);
   showPlan(body.log);
   showWatches(body.watches);
   showModes(body.modes);
@@ -523,14 +729,15 @@ async function reply(row, text, card) {
       text,
     });
     await load();
+    if (card && card.isConnected) line(card, "answered, waiting for lead");
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(card, error.message, "quiet");
@@ -561,12 +768,12 @@ async function act(row, button, node) {
     button.disabled = false;
     button.textContent = card.label;
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     cardRefused.set(row.id, error);
@@ -585,12 +792,12 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = error.message;
@@ -620,12 +827,12 @@ async function loadNotify() {
   try {
     response = await fetch("/v1/push", { headers: headers() });
   } catch {
-    unreachable("#notify-note");
+    await message("#notify-note", "unreachable");
     return;
   }
   if (response.status === 401) {
     noteRecovery();
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   if (!response.ok) return;
@@ -666,12 +873,12 @@ async function writeKind(box, wanted) {
   } catch (error) {
     box.checked = box.dataset.saved === "on";
     if (failed(error)) {
-      unreachable("#notify-note");
+      await message("#notify-note", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = error.message;
@@ -707,12 +914,12 @@ async function subscribe(publicKey) {
     });
   } catch (error) {
     if (failed(error)) {
-      unreachable("#notify-note");
+      await message("#notify-note", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = "This browser did not subscribe. The switch is saved.";
@@ -721,6 +928,7 @@ async function subscribe(publicKey) {
 
 let opened = "";
 let openSeq = 0;
+let highlighted = null;
 
 async function openCard() {
   const box = document.querySelector("#opened");
@@ -735,6 +943,8 @@ async function openCard() {
     openSeq += 1;
     if (opened !== card) node.scrollIntoView({ block: "nearest" });
     box.replaceChildren();
+    if (highlighted && highlighted !== node) highlighted.removeAttribute("aria-current");
+    highlighted = node;
     node.setAttribute("aria-current", "true");
     opened = card;
     return;
@@ -747,13 +957,13 @@ async function openCard() {
     });
   } catch {
     if (seq !== openSeq) return;
-    unreachable("#lede");
+    await message("#lede", "unreachable");
     return;
   }
   if (seq !== openSeq) return;
   if (response.status === 401) {
     noteRecovery();
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   if (response.status === 404) {
@@ -794,6 +1004,8 @@ async function openCard() {
 }
 
 window.loadHome = load;
+showPanel();
+window.addEventListener("hashchange", switchPanel);
 load();
 loadNotify();
 
@@ -810,3 +1022,6 @@ if (token && "EventSource" in window) {
   const source = new EventSource("/v1/events?token=" + encodeURIComponent(token));
   source.onmessage = () => load();
 }
+
+// Warm the fetch now, after every listener above is bound.
+recover();

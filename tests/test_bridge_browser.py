@@ -116,7 +116,12 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                 lambda route: route.fulfill(status=500, body="no"),
             )
             page.goto(f"{origin}/?token={token}")
-            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
+            # An HTTP refusal is not a malformed read: only a 200 whose body
+            # fails the shape says "The result could not be loaded."
+            expect(page.locator("#questions")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#questions")).not_to_contain_text(
+                "The result could not be loaded."
+            )
             expect(page.locator("#fleets")).to_contain_text("Try again")
             expect(page.locator("#lede")).to_have_text("This machine refused the page.")
             expect(page.locator("body")).not_to_contain_text("Check Tailscale")
@@ -169,6 +174,7 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                 }"""
             )
             expect(page.locator("#fleets")).to_contain_text("newer")
+            expect(page.locator("#fleets")).to_contain_text("State unavailable")
             expect(page.locator("#fleets")).not_to_contain_text("No fleet.")
             page.unroute("**/v1/home")
             page.route(
@@ -180,7 +186,10 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
             expect(page.locator("#fleets")).to_contain_text("Try again")
-            expect(page.locator("#questions")).not_to_contain_text("None.")
+            # The drawn answer stands as historical, above the recovery, and is
+            # not blanked; the section keeps saying why it is out of date.
+            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#questions [data-stale]")).to_be_visible()
             expect(page.locator("#fleets")).not_to_contain_text("Loading.")
             page.unroute("**/v1/home")
             page.route(
@@ -306,13 +315,18 @@ def test_home_answers_on_a_tap_and_leaves_a_card_until_then(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
+            _one_tap(page, "Conversation")
             expect(page.get_by_role("button", name="Apply this setting")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "auto"
+            _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("answered, waiting for lead")).to_be_visible()
             mail = _lead_mail(repo)[0].read_text(encoding="utf-8")
             assert mail.split("---", 2)[2].lstrip("\n").startswith("question: reading\n")
+            _one_tap(page, "Conversation")
             page.get_by_role("button", name="Apply this setting").click()
             expect(page.get_by_role("button", name="Done.")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "ask"
@@ -448,6 +462,55 @@ def test_a_dragged_harness_order_applies_on_the_tap(
         assert errors == []
 
 
+def test_a_tap_moves_a_harness_row_and_applies_like_a_drag(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """Ruling 6: Up and Down move a row without a drag, then Apply writes it."""
+
+    monkeypatch.setattr("foil_bridge.tailnet.tailnet", lambda: None)
+    with _short_repo(monkeypatch) as repo:
+        _update(repo, "main", "user", "reviewer", "harness=claude,codex")
+        key = _key(repo)
+        server = open_server(0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        token = read_desk_token()
+        origin = f"http://127.0.0.1:{port}"
+        context = browser.new_context()
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        try:
+            page.goto(f"{origin}/settings?project={key}&token={token}")
+            items = page.locator("ol[data-role=reviewer] li")
+            expect(items).to_have_count(2)
+            expect(items.nth(0)).to_contain_text("claude")
+            apply = page.get_by_role("button", name="Apply this order")
+            expect(apply).to_be_hidden()
+            items.nth(1).get_by_role("button", name="Move codex up").click()
+            expect(apply).to_be_visible()
+            apply.click()
+            expect(apply).to_be_hidden()
+            assert _harness(_list(repo, "main", "user"), "reviewer") == "codex,claude"
+            # The write redraws the card from the files, so the second move
+            # starts from the order the first one saved.
+            items = page.locator("ol[data-role=reviewer] li")
+            expect(items.nth(0)).to_contain_text("codex")
+            items.nth(1).get_by_role("button", name="Move claude up").click()
+            apply.click()
+            expect(apply).to_be_hidden()
+            assert _harness(_list(repo, "main", "user"), "reviewer") == "claude,codex"
+        finally:
+            context.close()
+            server.stopped.set()
+            server.watch.stop()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        assert errors == []
+
+
 def test_a_stale_settings_card_shows_the_diff_on_the_home(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
@@ -479,6 +542,7 @@ def test_a_stale_settings_card_shows_the_diff_on_the_home(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.goto(f"{origin}/?token={token}")
+            _one_tap(page, "Conversation")
             page.get_by_role("button", name="Apply this setting").click()
             expect(page.get_by_text("now: ask")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "ask"
@@ -584,6 +648,7 @@ def test_home_shows_the_next_step_and_remove_clears_a_watch(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.goto(f"{origin}/?token={token}")
+            _one_tap(page, "More")
             expect(page.locator("#plan")).to_contain_text("record the choice")
             expect(page.locator("#watches")).to_contain_text("the review")
             page.get_by_role("button", name="Remove").click()
@@ -645,20 +710,29 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             assert paired.ok
             token = paired.json()["token"]
             page.goto(f"{origin}/?{urlencode({'token': token})}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
+            page.get_by_role("link", name=f"{key} main Waiting for you").click()
             expect(page.get_by_role("button", name="Merge this fleet")).to_be_visible()
+            page.get_by_role("button", name="Merge this fleet").click()
+            expect(page.get_by_role("button", name="Merged.", exact=True)).to_be_visible()
+            assert (repo / "from-goal.txt").read_text(encoding="utf-8") == "from the goal\n"
+            page.get_by_role("link", name="‹ Home").click()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
+            _one_tap(page, "Conversation")
             message = page.locator("#message")
             message.fill("fix the calc")
             page.locator("#say").get_by_role("button", name="Send").click()
             expect(page.get_by_text("fix the calc", exact=True)).to_be_visible()
             assert _lead_mail(repo) == []
+            _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("answered, waiting for lead")).to_be_visible()
             mail = _lead_mail(repo)[0].read_text(encoding="utf-8")
             assert mail.split("---", 2)[2].lstrip("\n").startswith("question: reading\n")
-            page.get_by_role("button", name="Merge this fleet").click()
-            expect(page.get_by_role("button", name="Done.", exact=True)).to_be_visible()
-            assert (repo / "from-goal.txt").read_text(encoding="utf-8") == "from the goal\n"
         finally:
             context.close()
             server.stopped.set()
@@ -677,6 +751,12 @@ _HOME_BODY = (
     '{"fleets":[],"messages":[],"questions":[],"watches":[],"modes":[],'
     '"log":{"fleets":[]},"working":{"running":false,"tail":""}}'
 )
+
+
+def _one_tap(page: Page, name: str) -> None:
+    """Open a destination tab the way a person does, by its bottom navigation name."""
+
+    page.get_by_role("tab", name=name).click()
 
 
 def _release_home_after_recovery(page: Page, status: int) -> None:
@@ -703,6 +783,7 @@ def _release_home_after_recovery(page: Page, status: int) -> None:
         }}"""
     )
     page.wait_for_function("() => typeof window.__late === 'function'", timeout=5000)
+    _one_tap(page, "Conversation")
     page.locator("#message").fill("late")
     page.locator("#say").get_by_role("button", name="Send").click()
     expect(page.locator("#lede")).to_contain_text(_RECOVERY)
@@ -766,7 +847,9 @@ def test_a_loaded_page_that_gets_401_offers_a_new_code_and_does_not_write_again(
         page = context.new_page()
         try:
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             before = len(_lead_mail(repo))
             page.route(
                 "**/v1/answer",
@@ -1173,7 +1256,9 @@ def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
                 """
             )
             page.goto(f"{origin}/?token={token}&card=missing-card")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.route(
                 "**/v1/push/card**",
                 lambda route: route.fulfill(status=403, body=b""),
@@ -1207,12 +1292,17 @@ def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
                 if route.request.method == "POST"
                 else route.continue_(),
             )
+            page.goto(f"{origin}/?token={token}")
+            _one_tap(page, "More")
             page.locator("#notify input[data-kind=question]").check()
             expect(page.locator("#lede")).to_contain_text(_RECOVERY)
             assert posts["n"] == 1
             page.locator("#lede").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            _one_tap(page, "Home")
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 1
         finally:
@@ -1246,7 +1336,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
         page = context.new_page()
         try:
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
 
             def _drop_refresh(route: object) -> None:
                 if route.request.resource_type == "eventsource":  # type: ignore[attr-defined]
@@ -1266,7 +1358,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
             expect(page.get_by_role("button", name="Try again")).to_be_visible()
             expect(page.locator("#questions [data-stale]")).to_contain_text("Stale")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.unroute("**/v1/home")
             page.reload()
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
@@ -1282,8 +1376,11 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             expect(page.locator("#questions [data-stale]")).to_have_count(0)
             page.unroute("**/v1/home")
             page.unroute("**/v1/events**")
-            page.reload()
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.goto(f"{origin}/?token={token}")
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
+            _one_tap(page, "More")
             box = page.locator("#notify input[data-kind=question]")
             expect(box).to_have_attribute("data-saved", "off")
             expect(box).not_to_be_checked()
@@ -1309,9 +1406,13 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.route("**/*", _count_posts)
             page.locator("#notify-note").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            _one_tap(page, "Home")
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 0
+            _one_tap(page, "More")
             page.unroute("**/*")
             page.unroute("**/v1/push/settings")
             box = page.locator("#notify input[data-kind=question]")
@@ -1341,13 +1442,16 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                 lambda route: route.fulfill(status=500, body=b'{"error":"no"}'),
             )
             before = len(_lead_mail(repo))
+            _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("no", exact=True)).to_be_visible()
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
             assert len(_lead_mail(repo)) == before
             page.unroute("**/v1/answer")
             page.goto(f"{origin}/?token={token}&card=missing-card")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.route("**/v1/push/card**", lambda route: route.abort("failed"))
             page.reload()
             expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
@@ -1385,6 +1489,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                 if route.request.method == "POST"
                 else route.continue_(),
             )
+            _one_tap(page, "More")
             page.locator("#notify input[data-kind=seat]").check()
             expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
             expect(page.locator("#notify-note")).not_to_contain_text("did not subscribe")
@@ -1404,7 +1509,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
             page.unroute("**/v1/devices")
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.evaluate(
                 """() => {
                   const lede = document.querySelector("#lede");

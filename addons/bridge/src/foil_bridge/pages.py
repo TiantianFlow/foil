@@ -10,6 +10,8 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from foil_bridge import state
+
 _ICONS: dict[int, bytes] = {}
 
 
@@ -65,9 +67,13 @@ def _meter(totals: dict[str, int]) -> str:
     return f'<p class="mono">in {totals["input"]} out {totals["output"]}</p>'
 
 
-def _shell(token: str, body: str, *, wide: bool = False) -> bytes:
+def _shell(
+    token: str, body: str, *, wide: bool = False, phone: bool = False, klass: str = ""
+) -> bytes:
     style = quote(token, safe="")
     main = '<main class="desk-page">' if wide else "<main>"
+    names = " ".join(part for part in ("phone" if phone else "", klass) if part)
+    klass = f' class="{names}"' if names else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -76,7 +82,7 @@ def _shell(token: str, body: str, *, wide: bool = False) -> bytes:
 <title>Foil</title>
 <link rel="stylesheet" href="desk.css?token={style}">
 </head>
-<body>
+<body{klass}>
 {main}
 <p class="mark">Foil</p>
 <p class="lede" id="lede" hidden></p>
@@ -94,7 +100,15 @@ def evidence_html(model: dict[str, Any], token: str) -> bytes:
     if kind == "fleets":
         inner = _fleets_html(model, token)
     elif kind == "fleet":
-        inner = _fleet_html(model, token)
+        body = _fleet_summary(model, token) + _fleet_detail(model, token)
+        note = html.escape(model["note"])
+        script = f'<script src="fleet.js?token={quote(token, safe="")}" type="module"></script>'
+        return _shell(
+            token,
+            body + f'<p class="quiet">{note}</p>' + script,
+            phone=True,
+            klass="fleet",
+        )
     elif kind == "file":
         inner = _file_html(model, token)
     else:
@@ -111,40 +125,142 @@ def _fleets_html(model: dict[str, Any], token: str) -> str:
     else:
         items = []
         for row in rows:
-            link = _anchor(token, row["target"], row["fleet"])
-            if row["rank"] is None:
-                detail = "No inbox item."
-            else:
-                detail = f"rank {row['rank']} {row['kind']}: {row['title']}"
+            link = f'<a class="row fleet-link" href="{_attr(_href(token, row["target"]))}">'
+            link += f"<span>{html.escape(row['fleet'])}</span></a>"
+            detail = f"{row.get('mark', '')} {row.get('headline', row.get('state', ''))}".strip()
+            if row.get("reason"):
+                detail = f"{detail} · {row['reason']}" if detail else row["reason"]
             items.append(f"<li>{link}<span>{html.escape(detail)}</span></li>")
         listing = "<ul>" + "".join(items) + "</ul>"
     return f"<h1>{html.escape(model['title'])}</h1>{listing}"
 
 
 def _fleet_html(model: dict[str, Any], token: str) -> str:
-    state = model["state"] or "—"
+    return _fleet_summary(model, token) + _fleet_detail(model, token)
+
+
+def _fleet_summary(model: dict[str, Any], token: str) -> str:
+    """Goal, state, the first ask, the seats, the merge, then the doors."""
+
+    summary = model["summary"]
+    project = _crumb_label(model, 1)
+    fleet = _crumb_label(model, 2)
+    rows = model.get("ask_rows") or []
+    open_rows = [row for row in rows if row.get("state") != "answered"]
+    first = open_rows[0] if open_rows else None
+    seats = summary["seats"]
+    merge = summary.get("merge_targets") or []
+    if first:
+        ask_link = (
+            f'<a class="fleet-ask tap" href="#q-{html.escape(first["id"], quote=True)}">'
+            f'<span class="ask-head">{html.escape(first["ask"])}</span>'
+            '<span class="bracket" aria-hidden="true">›</span></a>'
+        )
+    elif rows:
+        # p1 keeps the visible answer and ``answered, waiting for lead``; the
+        # ask is not repeated here. A long answer is clamped to one line so
+        # the seats and the merge row stay above the dock at 360x640.
+        answer = _answer_line(rows[0])
+        shown = f'<p class="fleet-answer quiet">{answer}</p>' if answer else ""
+        ask_link = f'<p data-answered="yes">answered, waiting for lead</p>{shown}'
+    else:
+        ask_link = '<p class="quiet">Nothing is waiting on you.</p>'
+    shown_seats = [seat for seat in seats if seat["state"] != "killed"]
+    if shown_seats:
+        seat_items = "".join(
+            f'<li><a class="row" href="{_attr(_seat_href(token, project, fleet, seat["name"]))}">'
+            f'<span>{html.escape(seat["name"])}</span>'
+            f'<span class="seat-meta">{html.escape(seat["template"])} · '
+            f'{html.escape(_seat_word(seat["state"]))}</span></a></li>'
+            for seat in shown_seats
+        )
+        seat_list = f'<ul class="seats">{seat_items}</ul>'
+    else:
+        seat_list = '<p class="quiet">No seat.</p>'
+    merge_rows = "".join(
+        f'<div class="merge-row"><p class="quiet">'
+        f'{"Merge into " + html.escape(item["into"]) if item["into"] else "Merge this fleet"}'
+        "</p>"
+        f'<button type="button" data-act="{html.escape(item["id"], quote=True)}">'
+        "Merge this fleet</button></div>"
+        for item in merge
+    )
+    more = ""
+    rest = [row for row in rows if row is not first]
+    if first:
+        more += _question_card(first, token)
+    if rest:
+        more += (
+            f'<details class="questions-door"><summary>All questions '
+            f'({summary["questions"]})</summary>'
+            f'{"".join(_question_card(row, token) for row in rest)}</details>'
+        )
+    next_line = (
+        f'<p class="quiet">Next  {html.escape(summary["next"])}</p>'
+        if summary["next"]
+        else ""
+    )
+    goal = html.escape(model["goal"] or "None.")
+    home = _attr(_home_href(token))
+    waiting_note = (
+        f' <span class="waiting" data-waiting="yes">· '
+        f"{html.escape(state.MARKS['Waiting for you'])} Waiting for you</span>"
+        if summary["state"] != "Waiting for you" and summary["headline"] == "Waiting for you"
+        else ""
+    )
     if model["paused"]:
-        state = f"{state}, fleet paused"
+        dock = _button("Resume fleet", "resume-fleet", confirm=bool(model["resume_confirm"]))
+    else:
+        dock = _button("Pause", "pause", confirm=bool(model["pause_confirm"]))
+    return (
+        f'<p class="crumbs"><a class="tap" href="{home}">‹ Home</a> '
+        f'{_anchor(token, project, _crumb_label(model, 1))}</p>'
+        f"<h1>{html.escape(model['title'])}</h1>"
+        '<div class="fleet-head"><h2>Goal</h2>'
+        '<button type="button" class="tap" id="show-goal" aria-expanded="false" hidden>'
+        "Show full goal</button></div>"
+        f'<p class="fleet-goal" id="fleet-goal">{goal}</p>'
+        f'<p class="status" id="fleet-state"'
+        f' data-state="{html.escape(summary["state"], quote=True)}">'
+        f'<span class="state-mark">{html.escape(state.MARKS[summary["state"]])}</span> '
+        f'{html.escape(summary["state"])}{waiting_note}</p>'
+        f'<div class="fleet-needs"><h2>Needs you</h2>{ask_link}</div>'
+        f'<h2>Seats</h2>{seat_list}'
+        f"{merge_rows}{more}"
+        f'<p class="fleet-doors"><a class="tap" href="#evidence">Evidence</a>'
+        f'<a class="tap" href="#controls">Controls</a></p>'
+        f"{next_line}"
+        f'<div class="dock" role="group" aria-label="Fleet control">{dock}</div>'
+    )
+
+
+def _fleet_detail(model: dict[str, Any], token: str) -> str:
+    state = model["state"] or "—"
+    rows = model.get("ask_rows") or []
+    opened = [row for row in rows if row.get("state") != "answered"]
+    first = (opened or rows or [{"id": ""}])[0]["id"]
     project, fleet = _quote_ids(model)
     decisions = _quote_html(
         project, fleet, "status.md#decisions", model["decisions"], token
     ) or "<p>None.</p>"
     journal = _lines(model["journal"])
-    questions = _questions(model["questions"], token)
     seats = _seats(model["seats"], token)
     files = _files(model["files"], token)
     return (
-        f"<h1>{html.escape(model['title'])}</h1>"
-        f"<h2>Goal</h2><p>{html.escape(model['goal'] or 'None.')}</p>"
-        f"<h2>State</h2><p>{html.escape(state)}</p>"
-        f"{_fleet_controls(model, token)}"
+        '<details id="evidence" class="door"><summary>Evidence</summary>'
+        f'<p class="quiet">State  {html.escape(state)}</p>'
         f"<h2>Decisions</h2>{decisions}"
         f"<h2>Journal</h2>{journal}"
-        f"<h2>Questions</h2>{questions}"
+        f"<h2>Questions</h2>{_fleet_questions(model, token, skip=first)}"
         f"<h2>Seats</h2>{seats}"
         f"<h2>Tokens</h2>{_meter(model['tokens'])}"
         f"<h2>Board</h2>{files}"
         f"{_attach_html(model.get('attach') or '')}"
+        "</details>"
+        f'<details id="controls" class="door" data-project="{_attr(_crumb_label(model, 1))}"'
+        f' data-fleet="{_attr(_crumb_label(model, 2))}">'
+        "<summary>Controls</summary>"
+        f"{_fleet_controls(model, token)}</details>"
     )
 
 
@@ -161,12 +277,14 @@ def _button(
     return f'<button type="button" disabled{"".join(parts)}>{html.escape(label)}</button>'
 
 
-def _control_open(project: str, fleet: str) -> str:
+def _control_open(project: str, fleet: str, *, ident: bool = True) -> str:
     project_attr = html.escape(project, quote=True)
     fleet_attr = html.escape(fleet, quote=True)
+    name = ' id="controls"' if ident else ""
+    head = "<h2>Controls</h2>" if ident else ""
     return (
-        f'<section id="controls" data-project="{project_attr}" data-fleet="{fleet_attr}">'
-        "<h2>Controls</h2>"
+        f'<section{name} data-project="{project_attr}" data-fleet="{fleet_attr}">'
+        f"{head}"
         '<p class="quiet">A tap runs as you. Kill, archive, and anything this '
         "fleet's mandate does not cover ask first.</p>"
     )
@@ -215,7 +333,7 @@ def _fleet_controls(model: dict[str, Any], token: str) -> str:
         + "</p>"
     )
     return (
-        _control_open(project, fleet)
+        _control_open(project, fleet, ident=False)
         + toggle
         + "<h2>Spawn</h2>"
         + listing
@@ -315,6 +433,100 @@ def _quote_ids(model: dict[str, Any]) -> tuple[str, str]:
     return crumbs[1]["label"], crumbs[2]["label"]
 
 
+def _crumb_label(model: dict[str, Any], index: int) -> str:
+    return model["crumbs"][index]["label"]
+
+
+def _crumb_target(model: dict[str, Any], index: int) -> str:
+    return model["crumbs"][index]["target"]
+
+
+def _attr(value: str) -> str:
+    return html.escape(value, quote=True)
+
+
+def _home_href(token: str) -> str:
+    return "/?" + urlencode({"token": token})
+
+
+def _seat_href(token: str, project: str, fleet: str, name: str) -> str:
+    return _href(token, f"projects/{project}/fleets/{fleet}/seats/{name}")
+
+
+_STATE_WORD = {"working": "Working", "idle": "Idle", "paused": "Paused", "dead": "Stopped"}
+
+
+def _seat_word(state: str) -> str:
+    return _STATE_WORD.get(state, state or "Unknown")
+
+
+def _fleet_questions(model: dict[str, Any], token: str, skip: str = "") -> str:
+    """Open questions beyond the summary's first card, masked and actionable."""
+
+    rows = [row for row in model.get("ask_rows") or [] if row["id"] != skip]
+    if not rows:
+        return "<p>None.</p>"
+    return "".join(_question_card(row, token) for row in rows)
+
+
+def _question_card(row: dict[str, Any], token: str) -> str:
+    """One question: its ask, evidence, recommendation, options and words."""
+
+    linked = bool(row.get("links"))
+    links = "".join(
+        " " + _anchor(token, item["target"], item["path"] or item["target"])
+        for item in row.get("links") or []
+    )
+    why = _ask_line("Why", row.get("why")) if linked else ""
+    recommended = ""
+    ident = html.escape(row["id"], quote=True)
+    if row.get("state") == "answered":
+        reply = '<p data-answered="yes">answered, waiting for lead</p>'
+        if row.get("answer"):
+            reply += f"<p>{html.escape(row['answer'])}</p>"
+    else:
+        options = "".join(
+            f'<button type="button" data-answer="{ident}" '
+            f'data-text="{html.escape(option, quote=True)}">{html.escape(option)}</button>'
+            for option in row.get("options") or []
+        )
+        words_id = "reply-" + ident
+        reply = (
+            '<div class="reply">'
+            f"{options}"
+            f'<label for="{words_id}">Or reply in words</label>'
+            f'<textarea id="{words_id}" data-words="{ident}" rows="2"></textarea>'
+            f'<button type="button" data-send="{ident}">Send this reply</button>'
+            "</div>"
+        )
+    asked = html.escape(row.get("ask") or row["id"])
+    return (
+        f'<section id="q-{ident}" class="fleet-question">'
+        f'<p class="ask-text"><span class="ask-head">{asked}</span>{links}</p>'
+        f"{why}{recommended}{reply}</section>"
+    )
+
+
+def _answer_line(row: dict[str, Any]) -> str:
+    """The person's answer, masked. Empty when the card carries none yet."""
+
+    return html.escape(str(row.get("answer") or ""))
+
+
+def _ask_line(label: str, value: str | None) -> str:
+    if not value:
+        return ""
+    span = f'<span class="ask-label">{html.escape(label)}</span>'
+    return f'<p class="quiet">{span} {html.escape(value)}</p>'
+
+
+def _slug(text: str) -> str:
+    """A short id-safe tail of ``text`` for a form field's id."""
+
+    kept = [part if part.isalnum() else "-" for part in text]
+    return "".join(kept).strip("-") or "lines"
+
+
 def _quote_html(
     project: str, fleet: str, path: str, lines: list[str], token: str
 ) -> str:
@@ -326,14 +538,19 @@ def _quote_html(
     project_attr = html.escape(project, quote=True)
     fleet_attr = html.escape(fleet, quote=True)
     path_attr = html.escape(path, quote=True)
+    slug = "q-" + _slug(path)[-16:]
+    start_id = slug + "-from"
+    end_id = slug + "-to"
     script = quote(token, safe="")
     return (
         f'<section data-quote data-project="{project_attr}" data-fleet="{fleet_attr}" '
         f'data-path="{path_attr}">'
         f'<ol class="pick">{items}</ol>'
         "<form>"
-        '<label>Lines <input data-start type="number" min="1" inputmode="numeric"> '
-        '– <input data-end type="number" min="1" inputmode="numeric"></label>'
+        f'<label for="{start_id}">Lines from</label>'
+        f'<input id="{start_id}" data-start type="number" min="1" inputmode="numeric"> '
+        f'<label for="{end_id}">Lines to</label>'
+        f'<input id="{end_id}" data-end type="number" min="1" inputmode="numeric">'
         '<label>Sentence <textarea rows="2"></textarea></label>'
         '<button type="submit">Send</button>'
         '<p data-note class="quiet"></p>'

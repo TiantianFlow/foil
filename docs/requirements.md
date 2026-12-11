@@ -1119,19 +1119,46 @@ changed and the client lists again. `GET /v1/items` and
 `GET /v1/items/<id>` return `id` and `mtime` and no file bytes. A missing
 id is 404.
 
-The home is `GET /`. It is the conversation with the master, read from
-`<root>/master/mail/` on each request. A renew does not change that
-directory, so the same messages are there after it. Each message is a
-`mail/v1` file whose name `foil send` could have written. The page shows
-the time and the sender from the name, and the body. A body over 8 KiB is
-cut and marked truncated. `GET /desk` is the pairing page. The home links
-to it. A query `card` marks that card. A question is the card already
-listed. Any other current card is one line, its label. A card that is
-gone says `That card is gone.` Five switches sit under Notifications.
+The home is `GET /`. It opens on a summary across fleets, computed from
+files in a fixed order with no model (design rules 2 and 5): per fleet its
+state and what needs the human now. Navigation separates that summary from
+the conversation, plan, watches, modes, and notifications, so long text
+stays behind the summary. The states are `Working`, `Waiting for you`,
+`Paused`, `Stuck`, `Done`, and `State unavailable`, in one fixed precedence
+computed from the files: `Waiting for you` (an open human question, or a
+merge proposal for that fleet) beside the file state, then `Paused`, then
+`Stuck` (blocked, a stopped seat, an undelivered message, a merge refusal,
+a conflict, or an unaccepted lifecycle), then `Done`, then `Working` (a
+reported `working`, or a fresh registry), then `State unavailable` when
+there is no evidence. A fleet can read `Working` and `Waiting for you` at
+once; the question is the headline and the file state is shown beside it.
+Each state carries a mark and the word, so a mark alone never carries it.
+The summary shows the fleet count, a `Needs you` line with the number of
+open human questions and the first short ask with its fleet, then a grouped
+list in the fleets-list order below. Each row is one link to its fleet: the
+project once per group, the fleet, its mark and word, and one short reason.
+Tapping the ask opens that question. Seats, merge proposals, `Evidence`, and
+`Controls` are on the fleet page, not the home summary.
+
+The conversation with the master is read from `<root>/master/mail/` on each
+request. A renew does not change that directory, so the same messages are
+there after it. Each message is a `mail/v1` file whose name `foil send`
+could have written. The page shows the time and the sender from the name,
+and the body. A body over 8 KiB is cut and marked truncated. `GET /desk` is
+the pairing page. The home links to it. A query `card` marks that card. A
+question is the card already listed. Any other current card is one line,
+its label. A card that is gone says `That card is gone.` Five switches sit
+under Notifications.
 Each stays off until a tap, and that tap is the confirmation. When the
 switch is on, the page asks this browser to subscribe and posts the
 endpoint and keys. When the browser refuses, the page says
 `This browser did not subscribe. The switch is saved.`
+
+The page fits a 360 CSS pixel viewport with no horizontal scrolling, needs
+no hover and no zoom (body and input text at least 16 CSS pixels), and gives
+interactive controls tap targets of at least 44 CSS pixels. Navigation,
+tabs, and disclosures carry their roles and state, a status is text and not
+color alone, and every form field carries a label.
 
 `POST /v1/send` with `{"text"}` calls `foil.api` `send` to `master` as
 `user`. The text is at most 16 KiB (`foil: message text is too long`).
@@ -1169,7 +1196,7 @@ process group still exists. A missing window, or a window that does not carry th
 does not parse the tail, and the tail does not decide that a turn is
 running. That tail is the pane. A harness session file is `foil-bridge transcript`.
 
-The same response includes `fleets`, `log`, and `watches`. `fleets` groups every fleet that has a registry by project. A group is ordered by its top inbox rank, then the project key. A fleet with no inbox item sorts after every fleet that has one. Within a group the same order applies, then the fleet id. A row has `fleet`, `rank` (absent as JSON `null`), `kind`, `title`, and `target`. A symlinked board or run has no inbox item. The title is masked. `log` reads every fleet section of `log.md`, including one that starts past 8 KiB. A section starts with `## <project> <fleet>`, where the project word is a letter or digit followed by up to 63 letters, digits, and hyphens, and the fleet is a fleet id. `### Did` and `### Next` collect bullets, lines that start with `- `. A bullet over 400 characters is shown as the first 400. A heading that does not match is skipped. When the file is over 8 KiB, each section keeps every `### Next` bullet and the three newest `### Did` bullets. `truncated` is true when a line was left out. An empty or unreadable log, and a symlink, is `{truncated: false, fleets: []}`, and the page says `No plan.` `watches` is each removable line of `watches.md`: `- <id> <YYYY-MM-DDTHH:MM:SSZ> <what>`, with `id` a safe id and `what` one line of 1–200 characters and no control character. A line that does not match stays in the file and is not a row. The first id wins. `on` is masked. `POST /v1/watch` with exactly `{"id": "<id>"}` calls `foil master unwatch` as `user`. Any other body is 400 with `foil: unknown watch`. A refusal from that command is the same 400. `modes` is `nudge`, `pause`, `resume`, and `renew`, in that order, each `observe` or `act`. A kind is `act` when `## Act` in `mandate.md` lists it, and `observe` otherwise. `POST /v1/mode` with exactly `{"kind","mode"}` calls `foil master mode` as `user`. Any other body is 400 with `foil: unknown mode`. The page shows each kind and a button that switches it.
+The same response includes `fleets`, `log`, and `watches`. `fleets` groups every fleet that has a registry by project. A group is ordered by its top inbox rank, then the project key. A fleet with no inbox item sorts after every fleet that has one. Within a group the same order applies, then the fleet id. A row has `fleet`, `rank` (absent as JSON `null`), `kind`, `title`, and `target`. A symlinked board or run has no inbox item. The title is masked. The same response carries `summary`: one entry per fleet with its `state` and `headline` (one of the six words above), `mark`, `reason`, `waiting`, its `seats` (name, role, and reported `state`), the recorded `next` step when `log.md` has one, its open-question `questions` count, the first open question's `id` (empty when none), and its `merge_targets` (the merge mail `id` and `into` per proposal, after a success this fleet recorded drops the proposal it spent), all from the same read. `state` is always the file state, and `headline` is `Waiting for you` when the fleet has an open human question or a live merge proposal, else `state`. A fleet's `state`, when present, is a string. `log` reads every fleet section of `log.md`, including one that starts past 8 KiB. A section starts with `## <project> <fleet>`, where the project word is a letter or digit followed by up to 63 letters, digits, and hyphens, and the fleet is a fleet id. `### Did` and `### Next` collect bullets, lines that start with `- `. A bullet over 400 characters is shown as the first 400. A heading that does not match is skipped. When the file is over 8 KiB, each section keeps every `### Next` bullet and the three newest `### Did` bullets. `truncated` is true when a line was left out. An empty or unreadable log, and a symlink, is `{truncated: false, fleets: []}`, and the page says `No plan.` `watches` is each removable line of `watches.md`: `- <id> <YYYY-MM-DDTHH:MM:SSZ> <what>`, with `id` a safe id and `what` one line of 1–200 characters and no control character. A line that does not match stays in the file and is not a row. The first id wins. `on` is masked. `POST /v1/watch` with exactly `{"id": "<id>"}` calls `foil master unwatch` as `user`. Any other body is 400 with `foil: unknown watch`. A refusal from that command is the same 400. `modes` is `nudge`, `pause`, `resume`, and `renew`, in that order, each `observe` or `act`. A kind is `act` when `## Act` in `mandate.md` lists it, and `observe` otherwise. `POST /v1/mode` with exactly `{"kind","mode"}` calls `foil master mode` as `user`. Any other body is 400 with `foil: unknown mode`. The page shows each kind and a button that switches it.
 
 A message whose file name is in neither `delivered` nor the running
 turn's `inflight` is queued, except a message from `master`. The page
@@ -1245,7 +1272,9 @@ the mapping layer on the list. It shows each persona file with the
 layer the lookup would read: project, else global, else packaged. A
 fleet has no persona file. It shows each preset with `preset_source`:
 `packaged`, `global`, `project`, or `invalid`. Dragging reorders on the
-page only. `Apply this order` is the tap. `POST /v1/settings` calls
+page only, and so do the `Up` and `Down` buttons on each card, since a
+drag is not usable on a touch screen. `Apply this order` is the tap.
+`POST /v1/settings` calls
 `roster update` with `harness` set to the new list and `base` set to
 that layer's revision: `bases.global`, `bases.project`, or
 `bases.fleet`. A global or project list is written as `user`. A fleet
@@ -1312,15 +1341,24 @@ above, which are `POST /v1/control`. Before text from a file, a journal line, a 
 transcript is shown, the credential masker runs. The page ends with
 `Secrets are masked as a best effort.`
 
-A project page lists each fleet that has a registry, in the home's fleets-list order. A fleet whose `run` is a symlink, or whose registry cannot be looked up, is not in that list. It shows each listed fleet with
-that fleet's top inbox item: its rank, its kind, and its title. A fleet
-with no inbox item says `No inbox item.` An empty project says
-`No fleet.`
+A project page lists each fleet that has a registry, in the home's fleets-list order. A fleet whose `run` is a symlink, or whose registry cannot be looked up, is not in that list. Each listed fleet is one link to that fleet, shown with the same state word
+and mark Home shows (`Working`, `Waiting for you`, `Paused`, `Stuck`,
+`Done`, or `State unavailable`) and the same short reason. An empty
+project says `No fleet.`
 
-A fleet page shows the goal and the state `foil brief` would, and
-`, fleet paused` when the fleet is paused. It shows the `decisions`
-list from `status.md` when that front matter parses, or `None.` when
-it has none. Each decision is one numbered line. A range on that list
+A fleet page opens on a summary: the goal (two lines, with `Show full goal`
+when it is longer), the state above (with `Paused` when the fleet is
+paused), `Needs you` with the first open question directly linked to its
+card below, its seats with each name, role, and state, each pending merge
+as a row with its supplied target and `Merge this fleet`, then `All
+questions` when there is more than one, `Evidence` and `Controls`, and the
+recorded `Next` when `log.md` has one. From that summary, answering a
+waiting question takes two taps, and approving a merge or pausing
+(and resuming) the fleet takes one tap plus any confirmation the mandate
+requires. The merge row posts the existing `POST /v1/act`, not a new
+control. The summary is followed, not preceded, by the long detail: the
+`decisions` list from `status.md` when that front matter parses, or `None.`
+when it has none. Each decision is one numbered line. A range on that list
 is the path `status.md#decisions`. It shows the latest 40 journal lines, or `None.` when the
 log is empty or cannot be read. A board that is a symlink, or a
 `status.md` that is a symlink or cannot be opened, contributes no goal,
@@ -1411,8 +1449,8 @@ same as `POST /v1/send`. Mail from `user` to a worker appends one pointer
 (F13). The lead's next wake lists it once, and it wakes nobody. When the
 seat is `joined`, a message that is not yet `delivered` or `skipped` is
 shown as `lands when its session is waiting`, and the page says that
-line. The lead's page also shows that fleet's question cards. Answering
-on the home, on this page, or with `foil answer` writes one mail. A later
+line. The fleet page and the lead's page also show that fleet's question cards. Answering
+on the home, on the fleet page, on this page, or with `foil answer` writes one mail. A later
 answer for the same id writes nothing, and each of those places shows the
 first text.
 

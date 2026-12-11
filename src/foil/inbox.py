@@ -21,7 +21,7 @@ from foil.lifecycle import seat_rows
 from foil.mail_ops import undelivered
 from foil.merge import overlaps, recorded_refusal
 from foil.project import foil_root, home_read, project_record, store_root
-from foil.store import SAFE_ID, fleet_dir, fleet_ids, load_registry
+from foil.store import SAFE_ID, SCHEMA_VERSION, fleet_dir, fleet_ids, load_registry
 
 JOURNAL_TAIL = 5
 STATUS_CAP = 1024 * 1024
@@ -162,15 +162,39 @@ def shown_questions(text: str) -> list[str]:
 
 
 def _status(board: Path) -> tuple[dict[str, Any] | None, str, str | None]:
+    return _read_status(board)
+
+
+def _read_status(board: Path, read: dict[str, Any] | None = None) -> tuple[Any, str, Any]:
+    """Front matter, body, and the fenced text when it was refused whole.
+
+    ``read``, when given, records the disposition of this one read: ``ok``,
+    ``refused``, ``absent``, ``linked``, ``oversized``, or ``unreadable``.
+    """
+
     path = board / "status.md"
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > STATUS_CAP:
+        if path.is_symlink():
+            _note(read, "linked")
+            return None, "", None
+        if not path.is_file():
+            _note(read, "absent")
+            return None, "", None
+        if path.stat().st_size > STATUS_CAP:
+            _note(read, "oversized")
             return None, "", None
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
+        _note(read, "unreadable")
         return None, "", None
     front = parse_front(text)
+    _note(read, "refused" if front.raw is not None else "ok")
     return front.fields, front.body, front.raw
+
+
+def _note(read: dict[str, Any] | None, disposition: str) -> None:
+    if read is not None:
+        read["disposition"] = disposition
 
 
 def _section(lines: list[str], heading: str) -> list[str] | None:
@@ -235,6 +259,21 @@ def _pause_time(fleet: Path, seat: str) -> str:
     return found
 
 
+def _fresh_registry(registry: dict[str, Any]) -> bool:
+    """An initialized registry no seat has joined yet.
+
+    Its seats and lead are empty, its rotation empty, and its fleet id and
+    schema valid. A fleet with no status file that looks like this has just
+    started, which is the positive evidence `Working` needs.
+    """
+
+    if registry.get("schema_version") != SCHEMA_VERSION:
+        return False
+    if not isinstance(registry.get("fleet_id"), str) or not registry["fleet_id"]:
+        return False
+    return not (registry.get("lead") or registry.get("seats") or registry.get("rotation"))
+
+
 def _fit(parts: list[str], limit: int) -> str:
     chosen: list[str] = []
     for part in parts:
@@ -252,12 +291,18 @@ def fleet_items(
     fleet: str,
     project: str,
     shared: dict[str, tuple[list[str], list[str]]] | None = None,
+    facts: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """One fleet's items, in source order. The caller sorts across fleets."""
+    """One fleet's items, in source order. The caller sorts across fleets.
+
+    ``facts``, when given, receives what this walk already read about the
+    fleet under ``(project, fleet)``. Nothing is written and no new probe runs.
+    """
 
     directory = fleet_dir(root, fleet)
     board = directory / "board"
-    fields, _body, raw = _status(board)
+    read: dict[str, Any] = {}
+    fields, _body, raw = _read_status(board, read)
     updated = _stamp((fields or {}).get("updated"))
     state = (fields or {}).get("state") if raw is None else None
     parsed = _questions(fields, raw)
@@ -315,8 +360,11 @@ def fleet_items(
                 fleet=fleet,
             )
         )
+    fresh = False
     try:
-        rows = seat_rows(root, load_registry(root, fleet), fleet=fleet)
+        registry = load_registry(root, fleet)
+        rows = seat_rows(root, registry, fleet=fleet)
+        fresh = _fresh_registry(registry)
     except FoilError:
         rows = []
     hot = [row for row in rows if row["state"] in {"dead", "paused"}]
@@ -446,6 +494,22 @@ def fleet_items(
                 fleet=fleet,
             )
         )
+    if facts is not None:
+        first: dict[str, str] = {}
+        for item in items:
+            first.setdefault(item["kind"], item["title"])
+        facts[(project, fleet)] = {
+            "disposition": read.get("disposition", "absent"),
+            "state": state if isinstance(state, str) else None,
+            "paused": paused,
+            "seats": [
+                {"name": row["name"], "template": row["template"], "state": row["state"]}
+                for row in rows
+            ],
+            "unread": bool(unread),
+            "first": first,
+            "fresh": fresh,
+        }
     return items
 
 
@@ -458,13 +522,22 @@ def _ordered(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def collect(root: Path, fleets: list[str], project: str) -> list[dict[str, Any]]:
+    return _collect_facts(root, fleets, project, None)
+
+
+def _collect_facts(
+    root: Path,
+    fleets: list[str],
+    project: str,
+    facts: dict[tuple[str, str], dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
     try:
         shared = overlaps(root)
     except (FoilError, OSError):
         shared = {}
     found = []
     for fleet in fleets:
-        found.extend(fleet_items(root, fleet, project, shared))
+        found.extend(fleet_items(root, fleet, project, shared, facts))
     return _ordered(found)
 
 
@@ -496,21 +569,31 @@ def projects() -> list[tuple[str, Path]]:
     return found
 
 
-def fleet_groups() -> list[dict[str, Any]]:
+def fleet_groups(
+    facts: dict[tuple[str, str], dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """Every fleet, grouped by project.
 
     A group is ordered by its first fleet's top inbox rank, then the project
     key. A fleet is ordered by that rank, then its id. No inbox item sorts
     after a fleet that has one. A symlinked ``board`` or ``run`` has no item.
+
+    ``facts``, when given, receives, per ``(project, fleet)``, what the read
+    already read: the status read disposition, the reported ``state``, whether
+    the fleet is paused, its seats' name, template, and reported state,
+    whether human mail is unread, the first title per item kind, and whether
+    the registry is a fresh one. The return value is the same either way.
     """
 
     # One Home read remembers each checkout's common dir. The next read
     # asks again, including after a checkout stops being a repository.
     with home_read():
-        return _fleet_group_rows()
+        return _fleet_group_rows(facts)
 
 
-def _fleet_group_rows() -> list[dict[str, Any]]:
+def _fleet_group_rows(
+    facts: dict[tuple[str, str], dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     groups = []
     for key, root in projects():
         blocked = []
@@ -519,10 +602,19 @@ def _fleet_group_rows() -> list[dict[str, Any]]:
             directory = fleet_dir(root, fleet)
             if (directory / "board").is_symlink() or (directory / "run").is_symlink():
                 blocked.append(fleet)
+                if facts is not None:
+                    facts[(key, fleet)] = {
+                        "disposition": "linked",
+                        "state": None,
+                        "paused": None,
+                        "seats": [],
+                        "unread": False,
+                        "first": {},
+                    }
             else:
                 usable.append(fleet)
         try:
-            items = collect(root, usable, key) if usable else []
+            items = _collect_facts(root, usable, key, facts) if usable else []
         except (FoilError, OSError):
             items = []
         top = {}

@@ -117,28 +117,52 @@ function showRole(row, bases) {
   const list = document.createElement("ol");
   list.className = "pairs";
   list.dataset.role = row.role;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Apply this order";
+  button.hidden = true;
+  const changed = () => {
+    button.hidden = orderOf(list) === original;
+  };
   row.harness.forEach((entry, index) => {
     const item = document.createElement("li");
     item.draggable = true;
     item.dataset.pair = pairLabel(entry);
-    item.textContent = item.dataset.pair;
+    const label = document.createElement("span");
+    label.textContent = item.dataset.pair;
     const source = document.createElement("span");
     source.textContent = (row.preset || [])[index] || "";
-    item.append(source);
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "move";
+    up.textContent = "Up";
+    up.setAttribute("aria-label", "Move " + item.dataset.pair + " up");
+    up.addEventListener("click", () => {
+      if (item.previousElementSibling) {
+        list.insertBefore(item, item.previousElementSibling);
+        changed();
+      }
+    });
+    const down = document.createElement("button");
+    down.type = "button";
+    down.className = "move";
+    down.textContent = "Down";
+    down.setAttribute("aria-label", "Move " + item.dataset.pair + " down");
+    down.addEventListener("click", () => {
+      if (item.nextElementSibling) {
+        list.insertBefore(item.nextElementSibling, item);
+        changed();
+      }
+    });
+    item.append(label, source, up, down);
     list.append(item);
   });
   const mapping = document.createElement("p");
   mapping.className = "quiet";
   mapping.textContent = "mapping: " + row.mapping;
   section.append(list, mapping);
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = "Apply this order";
-  button.hidden = true;
   const note = document.createElement("div");
-  bindDrag(list, () => {
-    button.hidden = orderOf(list) === original;
-  });
+  bindDrag(list, changed);
   button.addEventListener("click", () => applyOrder(row, list, bases, original, button, note));
   section.append(button, note);
   return section;
