@@ -166,3 +166,109 @@ def test_ordinary_text_is_not_refused(seat: tuple[Path, dict[str, str]], text: s
     if "Signed-off-by" not in text:
         _stage(repo, env, text)
         assert _seat_git(env, repo, "commit", "-m", "more").returncode == 0
+
+
+def _remote(env: dict[str, str], repo: Path, tmp_path: Path) -> Path:
+    remote = tmp_path / "remote.git"
+    assert _seat_git(env, tmp_path, "init", "--bare", "--quiet", str(remote)).returncode == 0
+    _seat_git(env, repo, "remote", "add", "origin", str(remote))
+    return remote
+
+
+@pytest.mark.parametrize(
+    ("pattern", "path"),
+    [(".github/", ".github/workflows/release.yml"), ("*.lock", "uv.lock"), ("LICENSE", "LICENSE")],
+)
+def test_a_seat_commit_that_touches_a_protected_path_is_refused(
+    seat: tuple[Path, dict[str, str]], pattern: str, path: str
+) -> None:
+    repo, env = seat
+    (foil_root(repo) / "protected.txt").write_text(f"# the human changes these\n{pattern}\n")
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("changed\n", encoding="utf-8")
+    assert _seat_git(env, repo, "add", path).returncode == 0
+    done = _seat_git(env, repo, "commit", "-m", "change it")
+    assert done.returncode != 0
+    assert f"foil: commit refused: the staged change touches protected path {path}" in done.stderr
+    assert _seat_git(env, repo, "rev-list", "--all").stdout == ""
+    _stage(repo, env, "plain text\n")
+    assert _seat_git(env, repo, "reset", "-q", path).returncode == 0
+    assert _seat_git(env, repo, "commit", "-m", "notes only").returncode == 0
+
+
+def test_a_push_of_a_commit_that_touches_a_protected_path_is_refused(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "plain text\n")
+    assert _seat_git(env, repo, "commit", "-m", "add notes").returncode == 0
+    (foil_root(repo) / "protected.txt").write_text("notes.txt\n")
+    done = _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic")
+    assert done.returncode != 0
+    assert "touches protected path notes.txt" in done.stderr
+    assert _seat_git(env, remote, "branch", "--list").stdout == ""
+
+
+def test_a_push_of_a_commit_authored_with_a_personal_email_is_refused(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "plain text\n")
+    personal = {**env, "GIT_COMMITTER_EMAIL": "alice@mail.test"}
+    assert _seat_git(personal, repo, "commit", "-m", "add notes").returncode == 0
+    done = _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic")
+    assert done.returncode != 0
+    assert "is authored with a personal email address" in done.stderr
+    assert _seat_git(env, remote, "branch", "--list").stdout == ""
+    # The fixture's own identity is not the configured personal address.
+    assert _seat_git(env, repo, "commit", "--amend", "--no-edit").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic").returncode == 0
+
+
+def test_a_seat_does_not_push_a_tag_or_rewrite_pushed_history(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "one\n")
+    assert _seat_git(env, repo, "commit", "-m", "one").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic").returncode == 0
+    assert _seat_git(env, repo, "tag", "v9.9.9").returncode == 0
+    done = _seat_git(env, repo, "push", "origin", "v9.9.9")
+    assert done.returncode != 0
+    assert "foil: push refused: a seat does not push tags (refs/tags/v9.9.9)" in done.stderr
+    assert _seat_git(env, remote, "tag", "--list").stdout == ""
+    pushed = _seat_git(env, remote, "rev-parse", "topic").stdout
+    _stage(repo, env, "two\n")
+    assert _seat_git(env, repo, "commit", "--amend", "-m", "one, rewritten").returncode == 0
+    done = _seat_git(env, repo, "push", "--force", "origin", "HEAD:refs/heads/topic")
+    assert done.returncode != 0
+    assert "a seat does not rewrite pushed history (refs/heads/topic)" in done.stderr
+    assert _seat_git(env, remote, "rev-parse", "topic").stdout == pushed
+    _stage(repo, env, "three\n")
+    assert _seat_git(env, repo, "commit", "-m", "three").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/other").returncode == 0
+
+
+def test_concluding_a_merge_that_brings_a_protected_change_is_not_refused(
+    seat: tuple[Path, dict[str, str]],
+) -> None:
+    repo, env = seat
+    _stage(repo, env, "base\n")
+    assert _seat_git(env, repo, "commit", "-m", "base").returncode == 0
+    assert _seat_git(env, repo, "checkout", "-q", "-b", "human").returncode == 0
+    (repo / "LICENSE").write_text("the human's change\n", encoding="utf-8")
+    _stage(repo, env, "human side\n")
+    assert _seat_git(env, repo, "add", "LICENSE").returncode == 0
+    assert _seat_git(env, repo, "commit", "-m", "human").returncode == 0
+    assert _seat_git(env, repo, "checkout", "-q", "-").returncode == 0
+    _stage(repo, env, "seat side\n")
+    assert _seat_git(env, repo, "commit", "-m", "seat").returncode == 0
+    (foil_root(repo) / "protected.txt").write_text("LICENSE\n")
+    assert _seat_git(env, repo, "merge", "human").returncode != 0
+    _stage(repo, env, "both sides\n")
+    done = _seat_git(env, repo, "commit", "--no-edit")
+    assert done.returncode == 0, done.stderr

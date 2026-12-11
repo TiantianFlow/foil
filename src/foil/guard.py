@@ -1,4 +1,7 @@
-"""Seat-only git hooks: keep private text out of commits, and a seat inside its worktree."""
+"""Seat-only git hooks: keep private text and protected paths out of a seat's commits.
+
+They also keep a seat inside its worktree, and its pushes off tags and rewritten history.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
 
@@ -50,6 +54,16 @@ def _git(args: list[str], cwd: Path | None = None) -> str:
         check=False,
     )
     return done.stdout if done.returncode == 0 else ""
+
+
+def _ancestor(old: str, new: str) -> bool:
+    done = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", old, new],
+        env=_plain_environment(),
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode == 0
 
 
 def _install(path: Path, script: str) -> None:
@@ -138,12 +152,48 @@ def _diff_finding(diff: str) -> str | None:
     return None
 
 
+def _personal(email: str) -> bool:
+    return any(
+        kind == "a personal email address" and word.lower() == email.strip().lower()
+        for kind, word in _private_words()
+    )
+
+
+def _protected() -> list[str]:
+    """The human's protected paths: ``protected.txt`` in the project folder, beside ``hooks/``."""
+
+    path = Path(os.environ.get("GIT_CONFIG_VALUE_0") or "/nonexistent").parent / "protected.txt"
+    try:
+        if path.is_symlink() or not path.is_file():
+            return []
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+
+def _protected_finding(names: str) -> str | None:
+    patterns = _protected()
+    for name in filter(None, names.split("\0")):
+        for pattern in patterns:
+            folder = pattern.endswith("/") and name.startswith(pattern)
+            if folder or fnmatchcase(name, pattern):
+                return name
+    return None
+
+
 def _pre_commit() -> str | None:
     worktree = os.environ.get("FOIL_WORKTREE", "")
     top = _git(["rev-parse", "--show-toplevel"]).strip()
     if worktree and top and Path(top).resolve() != Path(worktree):
         seat = os.environ.get("FOIL_SEAT_ID") or "this seat"
         return f"foil: commit refused: {seat} works in {worktree}, not in {top}"
+    # A merge's staged change includes the other side's commits; the push checks those.
+    merging = _git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).strip()
+    names = "" if merging else _git(["diff", "--cached", "--name-only", "--no-renames", "-z"])
+    protected = _protected_finding(names)
+    if protected:
+        return f"foil: commit refused: the staged change touches protected path {protected}"
     found = _diff_finding(_git(["diff", "--cached", "-U0", "--no-color", "--no-ext-diff"]))
     return f"foil: commit refused: the staged change adds {found}" if found else None
 
@@ -153,10 +203,26 @@ def _pre_push(updates: str) -> str | None:
         parts = update.split()
         if len(parts) != 4 or set(parts[1]) == {"0"}:
             continue
+        if parts[2].startswith("refs/tags/"):
+            return f"foil: push refused: a seat does not push tags ({parts[2]})"
+        known = _git(["cat-file", "-t", parts[3]]).strip() == "commit"
+        if set(parts[3]) != {"0"} and not (known and _ancestor(parts[3], parts[1])):
+            return f"foil: push refused: a seat does not rewrite pushed history ({parts[2]})"
         # The remote's old tip, when this repository has it, bounds the scan.
-        known = [f"^{parts[3]}"] if _git(["cat-file", "-t", parts[3]]).strip() == "commit" else []
-        listed = ["rev-list", "--max-count=200", parts[1], *known, "--not", "--remotes"]
+        bound = [f"^{parts[3]}"] if known else []
+        listed = ["rev-list", "--max-count=200", parts[1], *bound, "--not", "--remotes"]
         for sha in _git(listed).split():
+            emails = _git(["show", "-s", "--format=%ae%n%ce", sha]).split()
+            if any(_personal(email) for email in emails):
+                return (
+                    f"foil: push refused: commit {sha[:12]} is authored with a personal "
+                    "email address"
+                )
+            protected = _protected_finding(
+                _git(["show", "--format=", "--name-only", "--no-renames", "-z", sha])
+            )
+            if protected:
+                return f"foil: push refused: commit {sha[:12]} touches protected path {protected}"
             shown = _git(["show", "-U0", "--no-color", "--no-ext-diff", "--format=%B", sha])
             message, _sep, diff = shown.partition("\ndiff --git ")
             found = _finding(message.splitlines(), "the commit message", message=True)
