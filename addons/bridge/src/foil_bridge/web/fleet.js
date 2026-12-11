@@ -1,9 +1,34 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { failed, refused, unreachable } = await import(
-  "./recover.js?token=" + encodeURIComponent(token)
-);
 const root = document.querySelector("#controls");
 const seen = new Set();
+
+// The fetch starts here but is not awaited: a top-level await would leave the
+// buttons below unbound until recover.js arrived, and a tap is lost. A failed
+// fetch is retried on the next use.
+let recovery = null;
+function recover() {
+  if (!recovery) {
+    recovery = import("./recover.js?token=" + encodeURIComponent(token)).catch((error) => {
+      recovery = null;
+      throw error;
+    });
+  }
+  return recovery;
+}
+
+async function message(target, kind) {
+  let module;
+  try {
+    module = await recover();
+  } catch {
+    return;
+  }
+  module[kind](target);
+}
+
+function failed(error) {
+  return Boolean(error) && error.offline === true;
+}
 
 function headers() {
   const result = { Authorization: "Bearer " + token };
@@ -59,13 +84,13 @@ function after() {
   location.assign(location.pathname + location.search);
 }
 
-function report(error) {
+async function report(error) {
   if (failed(error)) {
-    unreachable("#lede");
+    await message("#lede", "unreachable");
     return;
   }
   if (error.status === 401) {
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   return error.message || "This machine refused the page.";
@@ -106,7 +131,7 @@ async function merge(button) {
   } catch (error) {
     seen.delete(id);
     button.disabled = false;
-    const said = report(error);
+    const said = await report(error);
     if (said) beside(button, said);
   }
 }
@@ -129,7 +154,7 @@ async function answer(button, text) {
   } catch (error) {
     seen.delete(id);
     button.disabled = false;
-    const said = report(error);
+    const said = await report(error);
     if (said) beside(button, said);
   }
 }
@@ -174,3 +199,6 @@ for (const button of document.querySelectorAll("[data-send]")) {
 }
 
 goal();
+
+// Warm the fetch now, after every listener above is bound.
+recover();

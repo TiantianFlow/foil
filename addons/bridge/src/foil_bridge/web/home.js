@@ -1,7 +1,36 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { failed, refused, stale, unreachable } = await import(
-  "./recover.js?token=" + encodeURIComponent(token)
-);
+
+// The fetch starts here but is not awaited: a top-level await would hold the
+// listeners below until recover.js arrived, and a tap in that window is lost.
+// A failed fetch is retried on the next use, so a page opened offline heals.
+let recovery = null;
+function recover() {
+  if (!recovery) {
+    recovery = import("./recover.js?token=" + encodeURIComponent(token)).catch((error) => {
+      recovery = null;
+      throw error;
+    });
+  }
+  return recovery;
+}
+
+let loadedModule = null;
+
+async function message(target, kind) {
+  let module;
+  try {
+    module = await recover();
+  } catch {
+    return;
+  }
+  loadedModule = module;
+  module[kind](target);
+}
+
+function failed(error) {
+  return Boolean(error) && error.offline === true;
+}
+
 const acted = new Set();
 const cardRefused = new Map();
 const HOME_SECTIONS = ["#questions", "#fleets", "#plan", "#watches", "#modes"];
@@ -400,12 +429,12 @@ async function switchMode(row, item) {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(item, error.message, "quiet");
@@ -418,12 +447,12 @@ async function removeWatch(id, item) {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(item, error.message, "quiet");
@@ -591,15 +620,19 @@ function painted() {
   return HOME_SECTIONS.some((id) => kept(document.querySelector(id)));
 }
 
+const STALE = [
+  "#questions",
+  "#fleets",
+  "#plan",
+  "#watches",
+  "#modes",
+  "#thread",
+];
+
+// Called only after `message` loaded recover.js, so the mark is synchronous
+// and the read that calls it keeps its newest-read guard.
 function markStale() {
-  stale([
-    document.querySelector("#questions"),
-    document.querySelector("#fleets"),
-    document.querySelector("#plan"),
-    document.querySelector("#watches"),
-    document.querySelector("#modes"),
-    document.querySelector("#thread"),
-  ]);
+  loadedModule.stale(STALE.map((id) => document.querySelector(id)));
 }
 
 async function load(again) {
@@ -612,7 +645,8 @@ async function load(again) {
     response = await fetch("/v1/home", { headers: headers() });
   } catch {
     if (seq !== loadSeq || seen !== recoveryEpoch) return;
-    unreachable("#lede");
+    await message("#lede", "unreachable");
+    if (seq !== loadSeq || seen !== recoveryEpoch) return;
     document.querySelector("#lede").dataset.recover = "home";
     markStale();
     return;
@@ -620,7 +654,10 @@ async function load(again) {
   if (seq !== loadSeq || seen !== recoveryEpoch) return;
   if (response.status === 401) {
     noteRecovery();
-    refused("#lede");
+    // A newer read may paint while recover.js loads. It wins.
+    const now = recoveryEpoch;
+    await message("#lede", "refused");
+    if (seq !== loadSeq || now !== recoveryEpoch) return;
     markFailed("This machine refused the page.");
     return;
   }
@@ -695,12 +732,12 @@ async function reply(row, text, card) {
     if (card && card.isConnected) line(card, "answered, waiting for lead");
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(card, error.message, "quiet");
@@ -731,12 +768,12 @@ async function act(row, button, node) {
     button.disabled = false;
     button.textContent = card.label;
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     cardRefused.set(row.id, error);
@@ -755,12 +792,12 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#lede");
+      await message("#lede", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = error.message;
@@ -790,12 +827,12 @@ async function loadNotify() {
   try {
     response = await fetch("/v1/push", { headers: headers() });
   } catch {
-    unreachable("#notify-note");
+    await message("#notify-note", "unreachable");
     return;
   }
   if (response.status === 401) {
     noteRecovery();
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   if (!response.ok) return;
@@ -836,12 +873,12 @@ async function writeKind(box, wanted) {
   } catch (error) {
     box.checked = box.dataset.saved === "on";
     if (failed(error)) {
-      unreachable("#notify-note");
+      await message("#notify-note", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = error.message;
@@ -877,12 +914,12 @@ async function subscribe(publicKey) {
     });
   } catch (error) {
     if (failed(error)) {
-      unreachable("#notify-note");
+      await message("#notify-note", "unreachable");
       return;
     }
     if (error.status === 401) {
       noteRecovery();
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = "This browser did not subscribe. The switch is saved.";
@@ -920,13 +957,13 @@ async function openCard() {
     });
   } catch {
     if (seq !== openSeq) return;
-    unreachable("#lede");
+    await message("#lede", "unreachable");
     return;
   }
   if (seq !== openSeq) return;
   if (response.status === 401) {
     noteRecovery();
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   if (response.status === 404) {
@@ -985,3 +1022,6 @@ if (token && "EventSource" in window) {
   const source = new EventSource("/v1/events?token=" + encodeURIComponent(token));
   source.onmessage = () => load();
 }
+
+// Warm the fetch now, after every listener above is bound.
+recover();

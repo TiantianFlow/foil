@@ -800,6 +800,166 @@ def _targets(page: Page, route: str, width: int) -> None:
     assert small == [], f"{route} {width}: {small}"
 
 
+_BRIDGE_WEB = (
+    Path(__file__).resolve().parents[1] / "addons" / "bridge" / "src" / "foil_bridge" / "web"
+)
+
+
+def _top_level_awaits(text: str) -> list[int]:
+    """Line numbers where ``await`` runs while the module itself is evaluating.
+
+    A top-level await holds everything below it, listeners included, so a tap
+    on a button that is already painted lands on nothing. Comments, strings
+    and regular expressions are skipped so a mention in prose is not a hit.
+    """
+
+    def opens_regex(source: str, index: int) -> bool:
+        back = index - 1
+        while back >= 0 and source[back] in " \t\n":
+            back -= 1
+        return back < 0 or source[back] in "=([,:!&|?{;+*%-~^<>"
+
+    found: list[int] = []
+    depth = 0
+    line = 1
+    index = 0
+    size = len(text)
+    while index < size:
+        char = text[index]
+        if char == "\n":
+            line += 1
+            index += 1
+        elif text.startswith("//", index) or text.startswith("/*", index):
+            if text[index + 1] == "/":
+                end = text.find("\n", index)
+            else:
+                end = text.find("*/", index + 2)
+                end = size if end < 0 else end + 2
+            line += text.count("\n", index, end)
+            index = size if end < 0 else end
+        elif char in "\"'`":
+            index += 1
+            while index < size:
+                if text[index] == "\\":
+                    index += 2
+                    continue
+                if text[index] == "\n":
+                    line += 1
+                if text[index] == char:
+                    index += 1
+                    break
+                index += 1
+        elif char == "/" and opens_regex(text, index):
+            index += 1
+            group = False
+            while index < size and text[index] != "\n":
+                if text[index] == "\\":
+                    index += 2
+                    continue
+                if text[index] == "[":
+                    group = True
+                elif text[index] == "]":
+                    group = False
+                elif text[index] == "/" and not group:
+                    index += 1
+                    break
+                index += 1
+        elif char == "{":
+            depth += 1
+            index += 1
+        elif char == "}":
+            depth = max(0, depth - 1)
+            index += 1
+        elif depth == 0 and text.startswith("await", index):
+            back = text[index - 1] if index else ""
+            ahead = text[index + 5] if index + 5 < size else ""
+            if not (back.isalnum() or back in "_$") and not (ahead.isalnum() or ahead in "_$"):
+                found.append(line)
+            index += 5
+        else:
+            index += 1
+    return found
+
+
+def test_p6f_no_bridge_script_awaits_before_it_binds_a_control() -> None:
+    """The rule: a page that posts on first paint binds its control before any await.
+
+    A top-level await holds the whole module, so a tap on a button already
+    painted is dropped. These four paint a posting control in their HTML, so
+    the listener has to attach before anything yields. settings.js, app.js and
+    controls.js still open with a top-level await and are left alone: their
+    posting buttons start disabled, hidden or unrendered, so nothing is
+    tappable while it runs.
+    """
+
+    for name in ("fleet.js", "home.js", "seat.js", "quote.js"):
+        text = (_BRIDGE_WEB / name).read_text(encoding="utf-8")
+        assert _top_level_awaits(text) == [], name
+
+
+def _painted(page: Page) -> None:
+    """Wait one painted frame, the moment the control is on screen."""
+
+    page.evaluate(
+        "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+
+
+def test_p6f_keep_posts_before_recover_js_arrives(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A tap on the first painted frame posts, even while recover.js is late."""
+
+    with _store(monkeypatch) as repo:
+        _fleet_monkey(monkeypatch, repo)
+        key = _key(repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(viewport=VIEW)
+            page = context.new_page()
+            try:
+                page.route("**/recover.js*", lambda route: None)
+                target = f"projects/{key}/fleets/main"
+                page.goto(
+                    f"{origin}/evidence?{urlencode({'target': target, 'token': token})}",
+                    wait_until="commit",
+                )
+                page.wait_for_selector("[data-answer]", state="visible")
+                _painted(page)
+                with page.expect_response("**/v1/answer") as replied:
+                    page.get_by_role("button", name="keep", exact=True).click()
+                assert replied.value.ok
+                mail = list((fleet_dir(repo, "main") / "board" / "mail" / "lead").glob("*.md"))
+                assert len(mail) == 1
+                assert "question: reading" in mail[0].read_text(encoding="utf-8")
+            finally:
+                context.close()
+
+
+def test_p6f_a_home_message_posts_before_recover_js_arrives(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """The Home page's Send binds before the module waits on anything."""
+
+    with _store(monkeypatch) as repo:
+        _fleet_monkey(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(viewport=VIEW)
+            page = context.new_page()
+            try:
+                page.route("**/recover.js*", lambda route: None)
+                page.goto(
+                    f"{origin}/?{urlencode({'token': token})}#conversation", wait_until="commit"
+                )
+                page.wait_for_selector("#message", state="visible")
+                _painted(page)
+                page.locator("#message").fill("the first tap counts")
+                with page.expect_response("**/v1/send") as sent:
+                    page.locator("#say").get_by_role("button", name="Send").click()
+                assert sent.value.ok
+            finally:
+                context.close()
+
+
 def test_r19_no_hover_style_reveals_a_control() -> None:
     root = Path(__file__).resolve().parents[1] / "addons" / "bridge" / "src" / "foil_bridge" / "web"
     body = "\n".join(path.read_text(encoding="utf-8") for path in sorted(root.glob("*.css")))
