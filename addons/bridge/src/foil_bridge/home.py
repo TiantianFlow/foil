@@ -459,11 +459,13 @@ def brief(
         groups, facts = _shown_fleets()
     proposals = _proposals(root)
     questions: dict[tuple[str, str], int] = {}
+    asks: dict[tuple[str, str], dict[str, str]] = {}
     for card in question_cards():
         if card["state"] != "open":
             continue
         key = (card["project"], card["fleet"])
         questions[key] = questions.get(key, 0) + 1
+        asks.setdefault(key, {"id": card["id"], "ask": card["ask"]})
     asked: dict[tuple[str, str], int] = {}
     for item in proposals:
         key = (item["project"], item["fleet"])
@@ -482,24 +484,28 @@ def brief(
             open_count = questions.get(key, 0)
             merge = bool(asked.get(key, 0))
             total += open_count
+            targets = _current(
+                merge_directory(root, group["project"], row["fleet"]).parent,
+                [item for item in proposals if (item["project"], item["fleet"]) == key],
+            )
+            # A proposal a success already ran is spent, not a new approval.
             shown = state.row(
                 row["fleet"],
                 group["project"],
                 row["rank"],
                 package,
                 open_questions=open_count,
-                merge=merge,
+                merge=bool(targets),
+                ask=asks.get(key, {}).get("ask", ""),
             )
             shown["target"] = row["target"]
-            shown["merge_targets"] = _current(
-                merge_directory(root, group["project"], row["fleet"]),
-                [item for item in proposals if (item["project"], item["fleet"]) == key],
-            )
+            shown["merge_targets"] = targets
             shown["kind"] = row["kind"]
             shown["title"] = row["title"]
             shown["next"] = steps.get(key, "")
             shown["questions"] = open_count
-            shown["merge"] = bool(shown["merge_targets"])
+            shown["id"] = asks.get(key, {}).get("id", "")
+            shown["merge"] = bool(targets)
             shown["merge_count"] = merge
             fleets.append(shown)
     return {"fleets": fleets, "questions": total}
@@ -540,7 +546,7 @@ def _merge_targets(root: Path, project: str, fleet: str) -> list[dict[str, str]]
         if item["project"] != project or item["fleet"] != fleet:
             continue
         shown.append({"id": item["id"], "into": item["into"], "time": item["time"]})
-    return _current(merge_directory(root, project, fleet), shown)
+    return _current(merge_directory(root, project, fleet).parent, shown)
 
 
 def merge_directory(root: Path, project: str, fleet: str) -> Path:

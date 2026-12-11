@@ -10,6 +10,8 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from foil_bridge import state
+
 _ICONS: dict[int, bytes] = {}
 
 
@@ -123,7 +125,8 @@ def _fleets_html(model: dict[str, Any], token: str) -> str:
     else:
         items = []
         for row in rows:
-            link = _anchor(token, row["target"], row["fleet"])
+            link = f'<a class="row fleet-link" href="{_attr(_href(token, row["target"]))}">'
+            link += f"<span>{html.escape(row['fleet'])}</span></a>"
             detail = f"{row.get('mark', '')} {row.get('headline', row.get('state', ''))}".strip()
             if row.get("reason"):
                 detail = f"{detail} · {row['reason']}" if detail else row["reason"]
@@ -160,13 +163,14 @@ def _fleet_summary(model: dict[str, Any], token: str) -> str:
         )
     else:
         ask_link = '<p class="quiet">Nothing is waiting on you.</p>'
-    if seats:
+    shown_seats = [seat for seat in seats if seat["state"] != "killed"]
+    if shown_seats:
         seat_items = "".join(
             f'<li><a class="row" href="{_attr(_seat_href(token, project, fleet, seat["name"]))}">'
             f'<span>{html.escape(seat["name"])}</span>'
             f'<span class="seat-meta">{html.escape(seat["template"])} · '
             f'{html.escape(_seat_word(seat["state"]))}</span></a></li>'
-            for seat in seats
+            for seat in shown_seats
         )
         seat_list = f'<ul class="seats">{seat_items}</ul>'
     else:
@@ -196,6 +200,12 @@ def _fleet_summary(model: dict[str, Any], token: str) -> str:
     )
     goal = html.escape(model["goal"] or "None.")
     home = _attr(_home_href(token))
+    waiting_note = (
+        f' <span class="waiting" data-waiting="yes">· '
+        f"{html.escape(state.MARKS['Waiting for you'])} Waiting for you</span>"
+        if summary["state"] != "Waiting for you" and summary["headline"] == "Waiting for you"
+        else ""
+    )
     if model["paused"]:
         dock = _button("Resume fleet", "resume-fleet", confirm=bool(model["resume_confirm"]))
     else:
@@ -209,9 +219,9 @@ def _fleet_summary(model: dict[str, Any], token: str) -> str:
         "Show full goal</button></div>"
         f'<p class="fleet-goal" id="fleet-goal">{goal}</p>'
         f'<p class="status" id="fleet-state"'
-        f' data-state="{html.escape(summary["headline"], quote=True)}">'
-        f'<span class="state-mark">{html.escape(summary["mark"])}</span> '
-        f'{html.escape(summary["headline"])}</p>'
+        f' data-state="{html.escape(summary["state"], quote=True)}">'
+        f'<span class="state-mark">{html.escape(state.MARKS[summary["state"]])}</span> '
+        f'{html.escape(summary["state"])}{waiting_note}</p>'
         f'<div class="fleet-needs"><h2>Needs you</h2>{ask_link}</div>'
         f'<h2>Seats</h2>{seat_list}'
         f"{merge_rows}{more}"

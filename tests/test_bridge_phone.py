@@ -244,6 +244,116 @@ def test_r5_r6_fleet_summary_above_the_fold_and_detail_behind(
             assert page.evaluate("() => document.scrollingElement.scrollWidth") <= 360
 
 
+def _rows(home_model: dict) -> dict[tuple[str, str], dict]:
+    return {(row["project"], row["fleet"]): row for row in home_model["fleets"]}
+
+
+def test_the_summary_says_what_needs_you_and_keeps_the_file_state(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    from foil_bridge import home as model
+
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        # A spent merge: the fleet already recorded this proposal as merged.
+        (fleet_dir(repo, "main") / "run" / "merged.json").write_text(
+            '{"at": "2026-11-22T12:00:30Z", "branch": "foil/goal-main",'
+            ' "into": "foil/goal-main"}\n',
+            encoding="utf-8",
+        )
+        # A paused fleet that also has a question keeps Paused beside the cue.
+        (fleet_dir(repo, "index") / "run" / "fleet.json").write_text(
+            '{"paused": true, "told": false}\n', encoding="utf-8"
+        )
+        _status(
+            fleet_dir(repo, "index") / "board",
+            "---\ncontract: status/v1\nstate: working\nupdated: 2026-11-22T12:00:00Z\n"
+            "questions:\n  - id: name\n    ask: Which name?\n    options: [a, b]\n"
+            "    recommended: a\n    why: It is shorter.\n"
+            "    evidence: board/status.md\n    owner: human\n"
+            "---\n\n## Mandate\n\nIndex the glossary.\n",
+        )
+        rows = _rows(model.brief(model.directory()))
+        main = rows[(key, "main")]
+        index = rows[(key, "index")]
+        # Finding 2: a spent merge is not waiting.
+        assert main["merge"] is False and main["merge_targets"] == []
+        assert main["state"] != "Waiting for you", main
+        # Finding 1: the reason is the short ask, not "1 question".
+        assert main["headline"] == "Waiting for you"
+        assert main["reason"].startswith("Revise the opening paragraph"), main["reason"]
+        assert main["id"] == "wording"
+        # Finding 1: a paused fleet that waits keeps Paused as its state.
+        assert index["state"] == "Paused", index
+        assert index["headline"] == "Waiting for you"
+
+        with _served(monkeypatch) as (_server, origin, token):
+            # Finding 1: the fleet state line shows the file state, with the
+            # waiting cue beside it, not in place of it.
+            paused, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?" + urlencode({"target": f"projects/{key}/fleets/index"}),
+            )
+            expect(paused.locator("#fleet-state")).to_contain_text("Paused")
+            expect(paused.locator("#fleet-state")).to_contain_text("Waiting for you")
+            assert paused.locator("#fleet-state").get_attribute("data-state") == "Paused"
+            paused.context.close()
+            main_page, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?" + urlencode({"target": f"projects/{key}/fleets/main"}),
+            )
+            expect(main_page.locator("#fleet-state")).not_to_contain_text("Merge to approve")
+            expect(main_page.locator("#fleet-state")).to_contain_text("Waiting for you")
+            expect(main_page.get_by_role("button", name="Merge this fleet")).to_have_count(0)
+            main_page.context.close()
+            # Finding 1: the needs line is the short ask, a link that opens it.
+            page = _home(browser, origin, token)
+            needs = page.locator("#needs-you")
+            expect(needs).to_contain_text(re.compile(r"\d+ questions?"))
+            first = [row for row in rows.values() if row["questions"] > 0][0]
+            detail = needs.locator(".needs-ask")
+            expect(detail.locator(".quiet")).to_have_text(first["fleet"] + " \u00b7 ")
+            link = detail.get_by_role("link", name=first["reason"])
+            expect(link).to_be_visible()
+            with page.expect_navigation():
+                link.click()
+            expect(page).to_have_url(re.compile(re.escape("#q-" + first["id"]) + "$"))
+            expect(page.locator("#q-" + first["id"])).to_be_visible()
+
+
+def test_a_killed_seat_stays_off_the_summary_and_in_evidence(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    from foil_bridge import home as model
+
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        registry_path = fleet_dir(repo, "main") / "run" / "registry.json"
+        payload = json.loads(registry_path.read_text(encoding="utf-8"))
+        payload["seats"]["editor"]["state"] = "killed"
+        registry_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        rows = _rows(model.brief(model.directory()))
+        main = rows[(key, "main")]
+        assert [seat["name"] for seat in main["seats"]] == ["lead"], main["seats"]
+        assert "killed" not in main["reason"].lower()
+        with _served(monkeypatch) as (_server, origin, token):
+            page, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?" + urlencode({"target": f"projects/{key}/fleets/main"}),
+            )
+            expect(page.locator("ul.seats")).not_to_contain_text("editor")
+            # The Evidence door still lists every seat, the killed one included.
+            door = page.locator("#evidence")
+            door.get_by_text("Evidence", exact=True).click()
+            expect(door).to_contain_text("editor")
+
+
 def test_r7_masking_and_unreadable_sources_on_the_fleet_page(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
@@ -372,6 +482,41 @@ def test_r12_settings_and_pairing_remain_reachable(
             expect(page.locator("#roles")).to_be_visible()
 
 
+def test_r12_a_master_card_action_is_still_reachable_and_posts_the_same_route(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A card in the conversation still runs through POST /v1/act with its id."""
+
+    with _store(monkeypatch) as repo:
+        key = _key(repo)
+        _registry(repo, "main", {"lead": _seat("lead", "")})
+        board = fleet_dir(repo, "main") / "board"
+        board.mkdir(parents=True, exist_ok=True)
+        (board / "status.md").write_text("## Mandate\n\nMay decide: resume.\n", encoding="utf-8")
+        _master_mail(
+            "master",
+            f"card: resume\nproject: {key}\nfleet: main\nseat: lead\n\nResume it.\n",
+            stamp="20261122T115900Z",
+        )
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.get_by_role("tab", name="Conversation").click()
+            button = page.get_by_role("button", name="Resume this seat")
+            expect(button).to_be_visible()
+            posted: list[dict] = []
+
+            def _capture(route) -> None:
+                posted.append(json.loads(route.request.post_data or "{}"))
+                route.fulfill(status=200, content_type="application/json", body='{"ok": true}')
+
+            page.route("**/v1/act", _capture)
+            button.click()
+            expect(page.get_by_role("button", name="Done.")).to_be_visible()
+            assert len(posted) == 1, posted
+            assert set(posted[0]) == {"id"}, posted[0]
+            assert posted[0]["id"].endswith(".md"), posted[0]
+
+
 def test_r13_loading_and_latest_response_wins(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
@@ -447,7 +592,13 @@ def test_r14_401_is_guidance_and_sends_no_second_write(
             assert page.locator("#lede").count() == 0
             page = _home(browser, origin, token)
             expect(page.get_by_role("button", name="keep", exact=True)).to_be_visible()
-            page.route("**/v1/answer", lambda route: route.fulfill(status=401, body=b""))
+            posts = {"n": 0}
+
+            def _count(route) -> None:
+                posts["n"] += 1
+                route.fulfill(status=401, body=b"")
+
+            page.route("**/v1/answer", _count)
             page.route("**/v1/home", lambda route: route.fulfill(status=401, body=b""))
             with page.expect_response("**/v1/home") as read:
                 page.reload()
@@ -455,8 +606,24 @@ def test_r14_401_is_guidance_and_sends_no_second_write(
             expect(page.locator("#lede")).to_contain_text(
                 "This machine refused the page. Open the Bridge desk"
             )
+            # A 401 is the refusal sentence, never the malformed one. A page
+            # that was just reloaded has nothing painted to keep.
+            expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
+            # A 401 over an already painted page keeps the rows, marked stale.
+            page.unroute("**/v1/home")
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
+            page.route("**/v1/home", lambda route: route.fulfill(status=401, body=b""))
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
+            expect(page.locator("#fleets [data-stale]")).to_be_visible()
+            expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
             page.locator("#lede").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
+            page.wait_for_timeout(300)
+            assert posts["n"] == 0
 
 
 def test_r15_refusal_and_malformed_read(
@@ -467,9 +634,22 @@ def test_r15_refusal_and_malformed_read(
         page.route("**/v1/home", lambda route: route.fulfill(status=500, body=b""))
         page.evaluate("() => window.loadHome()")
         expect(page.locator("#lede")).to_have_text("This machine refused the page.")
-        expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
+        # An HTTP refusal is the refusal sentence; only a malformed read is
+        # "The result could not be loaded." A first read has nothing to keep.
+        expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
         expect(page.locator("#fleets")).to_contain_text("Try again")
         expect(page.locator("body")).not_to_contain_text("Check Tailscale")
+        # A refusal over an already painted page keeps the rows, above the note.
+        page.unroute("**/v1/home")
+        page.wait_for_timeout(200)
+        expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
+        page.route("**/v1/home", lambda route: route.fulfill(status=500, body=b""))
+        page.evaluate("() => window.loadHome()")
+        expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
+        expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
+        expect(page.locator("#fleets [data-stale]")).to_be_visible()
+        expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
         page.unroute("**/v1/home")
         page.route(
             "**/v1/home",
@@ -521,12 +701,22 @@ def test_r18_to_r22_phone_geometry_and_type(
     with _store(monkeypatch) as repo:
         key, _other = _three(monkeypatch, repo)
         with _served(monkeypatch) as (_server, origin, token):
+            home = _home(browser, origin, token)
+            for width in (360, 390):
+                home.set_viewport_size({"width": width, "height": 640 if width == 360 else 844})
+                for route in ("#more", "#conversation", "#fleets"):
+                    home.goto(f"{origin}/?token={token}{route}")
+                    home.wait_for_timeout(300)
+                    assert home.evaluate("() => document.scrollingElement.scrollWidth") <= width
+                    _targets(home, route, width)
+            home.context.close()
             routes = [
-                "/?",
                 "/evidence?" + urlencode({"target": f"projects/{key}"}),
                 "/evidence?" + urlencode({"target": f"projects/{key}/fleets/main"}),
                 "/evidence?"
                 + urlencode({"target": f"projects/{key}/fleets/main/board/status.md"}),
+                "/evidence?"
+                + urlencode({"target": f"projects/{key}/fleets/main/seats/lead"}),
                 "/settings?",
                 "/desk?",
             ]
@@ -537,29 +727,41 @@ def test_r18_to_r22_phone_geometry_and_type(
                     page.set_viewport_size({"width": width, "height": 640 if width == 360 else 844})
                     page.wait_for_timeout(100)
                     assert page.evaluate("() => document.scrollingElement.scrollWidth") <= width
-                meta = page.locator("meta[name=viewport]").get_attribute("content")
-                assert "width=device-width" in meta
-                assert "user-scalable=no" not in meta and "maximum-scale" not in meta
-                body = page.evaluate("() => parseFloat(getComputedStyle(document.body).fontSize)")
-                assert body >= 16
-                sizes = page.evaluate(
-                    """() => [...document.querySelectorAll("input, textarea, select")]
-                      .filter((n) => n.offsetParent !== null)
-                      .map((n) => parseFloat(getComputedStyle(n).fontSize))"""
-                )
-                assert all(size >= 16 for size in sizes)
-                small = page.evaluate(
-                    """() => [...document.querySelectorAll("a, button, summary, [role=tab]")]
-                      .filter((n) => n.offsetParent !== null)
-                      .map((n) => {
-                        const b = n.getBoundingClientRect();
-                        const label_ = n.textContent.trim().slice(0, 24);
-                        return [label_, Math.round(b.width), Math.round(b.height)];
-                      })
-                      .filter((row) => row[2] < 44 && row[1] < 44)"""
-                )
-                assert small == [], f"{route} {width}: {small}"
+                    _targets(page, route, width)
                 page.context.close()
+
+
+def _targets(page: Page, route: str, width: int) -> None:
+    """Type, zoom and tap targets: both sides of every control at least 44 px.
+
+    A link inside a sentence is text, not a control, and keeps the line height
+    the prose gives it; a crumb, a label, a tab, a row, a pick line, and any
+    other standalone link must reach 44 on both sides.
+    """
+
+    meta = page.locator("meta[name=viewport]").get_attribute("content")
+    assert "width=device-width" in meta
+    assert "user-scalable=no" not in meta and "maximum-scale" not in meta
+    body = page.evaluate("() => parseFloat(getComputedStyle(document.body).fontSize)")
+    assert body >= 16
+    sizes = page.evaluate(
+        """() => [...document.querySelectorAll("input, textarea, select")]
+          .filter((n) => n.offsetParent !== null)
+          .map((n) => parseFloat(getComputedStyle(n).fontSize))"""
+    )
+    assert all(size >= 16 for size in sizes)
+    small = page.evaluate(
+        """() => [...document.querySelectorAll("a, button, summary, label, [role=tab], ol.pick li")]
+          .filter((n) => n.offsetParent !== null && !n.closest("[hidden]"))
+          .filter((n) => !(n.tagName === "A" && n.closest("p") && !n.closest("p.crumbs")))
+          .map((n) => {
+            const b = n.getBoundingClientRect();
+            const label_ = n.textContent.trim().slice(0, 24);
+            return [label_, Math.round(b.width), Math.round(b.height)];
+          })
+          .filter((row) => row[1] < 44 || row[2] < 44)"""
+    )
+    assert small == [], f"{route} {width}: {small}"
 
 
 def test_r19_no_hover_style_reveals_a_control() -> None:

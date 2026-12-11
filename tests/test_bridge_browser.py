@@ -116,7 +116,12 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                 lambda route: route.fulfill(status=500, body="no"),
             )
             page.goto(f"{origin}/?token={token}")
-            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
+            # An HTTP refusal is not a malformed read: only a 200 whose body
+            # fails the shape says "The result could not be loaded."
+            expect(page.locator("#questions")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#questions")).not_to_contain_text(
+                "The result could not be loaded."
+            )
             expect(page.locator("#fleets")).to_contain_text("Try again")
             expect(page.locator("#lede")).to_have_text("This machine refused the page.")
             expect(page.locator("body")).not_to_contain_text("Check Tailscale")
@@ -181,7 +186,10 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
             expect(page.locator("#fleets")).to_contain_text("Try again")
-            expect(page.locator("#questions")).not_to_contain_text("None.")
+            # The drawn answer stands as historical, above the recovery, and is
+            # not blanked; the section keeps saying why it is out of date.
+            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#questions [data-stale]")).to_be_visible()
             expect(page.locator("#fleets")).not_to_contain_text("Loading.")
             page.unroute("**/v1/home")
             page.route(
@@ -307,7 +315,9 @@ def test_home_answers_on_a_tap_and_leaves_a_card_until_then(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             _one_tap(page, "Conversation")
             expect(page.get_by_role("button", name="Apply this setting")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "auto"
@@ -651,14 +661,18 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             assert paired.ok
             token = paired.json()["token"]
             page.goto(f"{origin}/?{urlencode({'token': token})}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.get_by_role("link", name=f"{key} main Waiting for you").click()
             expect(page.get_by_role("button", name="Merge this fleet")).to_be_visible()
             page.get_by_role("button", name="Merge this fleet").click()
             expect(page.get_by_role("button", name="Merged.", exact=True)).to_be_visible()
             assert (repo / "from-goal.txt").read_text(encoding="utf-8") == "from the goal\n"
             page.get_by_role("link", name="‹ Home").click()
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             _one_tap(page, "Conversation")
             message = page.locator("#message")
             message.fill("fix the calc")
@@ -784,7 +798,9 @@ def test_a_loaded_page_that_gets_401_offers_a_new_code_and_does_not_write_again(
         page = context.new_page()
         try:
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             before = len(_lead_mail(repo))
             page.route(
                 "**/v1/answer",
@@ -1191,7 +1207,9 @@ def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
                 """
             )
             page.goto(f"{origin}/?token={token}&card=missing-card")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.route(
                 "**/v1/push/card**",
                 lambda route: route.fulfill(status=403, body=b""),
@@ -1233,7 +1251,9 @@ def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
             page.locator("#lede").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
             _one_tap(page, "Home")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 1
         finally:
@@ -1267,7 +1287,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
         page = context.new_page()
         try:
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
 
             def _drop_refresh(route: object) -> None:
                 if route.request.resource_type == "eventsource":  # type: ignore[attr-defined]
@@ -1287,7 +1309,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
             expect(page.get_by_role("button", name="Try again")).to_be_visible()
             expect(page.locator("#questions [data-stale]")).to_contain_text("Stale")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.unroute("**/v1/home")
             page.reload()
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
@@ -1304,7 +1328,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.unroute("**/v1/home")
             page.unroute("**/v1/events**")
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             _one_tap(page, "More")
             box = page.locator("#notify input[data-kind=question]")
             expect(box).to_have_attribute("data-saved", "off")
@@ -1332,7 +1358,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.locator("#notify-note").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
             _one_tap(page, "Home")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 0
             _one_tap(page, "More")
@@ -1372,7 +1400,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             assert len(_lead_mail(repo)) == before
             page.unroute("**/v1/answer")
             page.goto(f"{origin}/?token={token}&card=missing-card")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.route("**/v1/push/card**", lambda route: route.abort("failed"))
             page.reload()
             expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
@@ -1430,7 +1460,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             expect(page.locator("#lede").get_by_role("button", name="Try again")).to_be_visible()
             page.unroute("**/v1/devices")
             page.goto(f"{origin}/?token={token}")
-            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            expect(
+                page.locator("#questions").get_by_text("Which reading?", exact=True).first
+            ).to_be_visible()
             page.evaluate(
                 """() => {
                   const lede = document.querySelector("#lede");

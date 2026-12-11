@@ -53,8 +53,14 @@ def _first(package: dict[str, Any] | None, kinds: tuple[str, ...]) -> str:
     return ""
 
 
+def _summarized(seats: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The seats the summary shows: a killed seat stays in Evidence only."""
+
+    return [seat for seat in seats if str(seat.get("state") or "") != "killed"]
+
+
 def _stopped(seats: list[dict[str, Any]]) -> str:
-    for row in seats:
+    for row in _summarized(seats):
         state = str(row.get("state") or "")
         if state in _STOPPED:
             return "Seat " + _SEAT_WORD[state]
@@ -113,22 +119,33 @@ def row(
     package: dict[str, Any] | None,
     open_questions: int = 0,
     merge: bool = False,
+    ask: str = "",
 ) -> dict[str, Any]:
-    """One fleet's summary row. ``package`` is the collector's fact for it."""
+    """One fleet's summary row.
+
+    ``package`` is the collector's fact for it. ``ask`` is the first open
+    question's text, so the row can carry the short ask; the home needs line
+    links to that question. ``state`` is always the file state, and
+    ``headline`` is ``Waiting for you`` when the fleet waits, else the state.
+    """
 
     base = _base(package)
-    waiting = base == "Waiting for you" or open_questions > 0 or merge
+    waiting = open_questions > 0 or merge
     headline = "Waiting for you" if waiting else base
     if merge and not open_questions:
         reason = "Merge to approve"
-    elif open_questions and base != "Waiting for you":
-        reason = "1 question" if open_questions == 1 else f"{open_questions} questions"
+    elif open_questions:
+        reason = (
+            short_ask(ask)
+            if ask
+            else ("1 question" if open_questions == 1 else f"{open_questions} questions")
+        )
     else:
         reason = _reason(package, base, waiting)
     if package and package.get("unread") and not reason:
         reason = "Mail for you"
     seats: list[dict[str, str]] = []
-    for seat in (package or {}).get("seats") or []:
+    for seat in _summarized((package or {}).get("seats") or []):
         seats.append(
             {
                 "name": str(seat.get("name") or ""),

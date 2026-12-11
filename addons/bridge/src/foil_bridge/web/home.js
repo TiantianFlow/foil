@@ -57,7 +57,7 @@ function markLoading() {
     if (keep && id === "#questions") continue;
     const box = document.querySelector(id);
     box.replaceChildren();
-    line(box, "Loading.", "quiet");
+    line(box, "Loading.", "quiet loading");
   }
   const count = document.querySelector("#fleet-count");
   if (count) count.textContent = "Loading.";
@@ -70,36 +70,60 @@ function markLoading() {
   list.append(item);
 }
 
-function markFailed() {
-  const keep = drafting();
-  for (const id of HOME_SECTIONS) {
-    if (keep && id === "#questions") continue;
-    const box = document.querySelector(id);
-    box.replaceChildren();
-    line(box, "The result could not be loaded.", "quiet");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "Try again";
-    button.addEventListener("click", () => load(true));
-    box.append(button);
-  }
-  const count = document.querySelector("#fleet-count");
-  if (count) count.textContent = "";
-  const needs = document.querySelector("#needs-you");
-  if (needs) {
-    needs.replaceChildren();
-    line(needs, "The result could not be loaded.", "quiet");
-  }
-  const list = document.querySelector("#thread");
-  list.replaceChildren();
-  const item = document.createElement("li");
-  item.textContent = "The result could not be loaded.";
+function recoveryRow(tag) {
+  const wrap = document.createElement(tag);
+  wrap.className = "recovery";
+  const row = tag === "li" ? document.createElement("span") : document.createElement("p");
+  row.className = "quiet";
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "Try again";
   button.addEventListener("click", () => load(true));
-  item.append(button);
-  list.append(item);
+  wrap.append(row, button);
+  return wrap;
+}
+
+function note(box, text, retained) {
+  let wrap = box.querySelector(".recovery");
+  if (!wrap) {
+    wrap = recoveryRow(box.tagName === "OL" || box.tagName === "UL" ? "li" : "div");
+    box.prepend(wrap);
+  }
+  const row = wrap.querySelector(".quiet");
+  row.textContent = text;
+  if (retained) wrap.dataset.stale = "refused";
+  else wrap.removeAttribute("data-stale");
+}
+
+// Content a person can still read: everything but a recovery note or a
+// placeholder that was never content.
+function kept(box) {
+  return [...box.children].some(
+    (node) => !node.classList.contains("recovery") && !node.classList.contains("loading")
+  );
+}
+
+function failBox(box, text) {
+  if (kept(box)) {
+    // Keep what was drawn, as historical, and show the recovery above it.
+    note(box, text, true);
+    return;
+  }
+  box.replaceChildren();
+  note(box, text, false);
+}
+
+function markFailed(text) {
+  const keep = drafting();
+  for (const id of HOME_SECTIONS) {
+    if (keep && id === "#questions") continue;
+    failBox(document.querySelector(id), text);
+  }
+  const count = document.querySelector("#fleet-count");
+  if (count) count.textContent = "";
+  const needs = document.querySelector("#needs-you");
+  if (needs) failBox(needs, text);
+  failBox(document.querySelector("#thread"), text);
 }
 
 function headers(extra) {
@@ -241,8 +265,18 @@ function showNeeds(node, rows, summary) {
   }
   const ask = rows.filter((row) => row.questions > 0)[0] || waiting[0];
   const detail = document.createElement("p");
-  detail.className = "quiet";
-  detail.textContent = ask.fleet + " · " + (ask.reason || ask.headline);
+  detail.className = "needs-ask";
+  const fleetName = document.createElement("span");
+  fleetName.className = "quiet";
+  fleetName.textContent = ask.fleet + " · ";
+  detail.append(fleetName);
+  if (ask.questions > 0 && ask.id) {
+    detail.append(
+      questionLink({ project: ask.project, fleet: ask.fleet, id: ask.id, ask: ask.reason })
+    );
+  } else {
+    detail.append(document.createTextNode(ask.reason || ask.headline));
+  }
   node.append(detail);
 }
 
@@ -542,6 +576,7 @@ function summaryRow(row) {
   if (typeof row.waiting !== "boolean") return false;
   if (typeof row.questions !== "number" || typeof row.merge !== "boolean") return false;
   if (row.mark !== undefined && typeof row.mark !== "string") return false;
+  if (!optionalString(row, "id")) return false;
   if (!Array.isArray(row.seats)) return false;
   return row.seats.every((seat) => isObject(seat) && strings(seat, ["name", "template", "state"]));
 }
@@ -553,10 +588,7 @@ function summaryView(summary) {
 }
 
 function painted() {
-  return HOME_SECTIONS.some((id) => {
-    const box = document.querySelector(id);
-    return box.children.length > 0 && box.textContent !== "Loading.";
-  });
+  return HOME_SECTIONS.some((id) => kept(document.querySelector(id)));
 }
 
 function markStale() {
@@ -589,12 +621,12 @@ async function load(again) {
   if (response.status === 401) {
     noteRecovery();
     refused("#lede");
-    markFailed();
+    markFailed("This machine refused the page.");
     return;
   }
   if (!response.ok) {
     document.querySelector("#lede").textContent = "This machine refused the page.";
-    markFailed();
+    markFailed("This machine refused the page.");
     return;
   }
   let body;
@@ -605,7 +637,7 @@ async function load(again) {
   }
   if (seq !== loadSeq || seen !== recoveryEpoch) return;
   if (!homeShape(body)) {
-    markFailed();
+    markFailed("The result could not be loaded.");
     return;
   }
   const lede = document.querySelector("#lede");
