@@ -9,9 +9,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from foil.answer import question_cards
 from foil.delivery import fleet_paused
 from foil.errors import FoilError, shown
-from foil.inbox import collect_brief, fleet_groups
+from foil.inbox import collect_brief
 from foil.journal import read_log
 from foil.journal import render as render_event
 from foil.lifecycle import seat_rows
@@ -57,20 +58,12 @@ def page(target: str, level: str = "summary") -> dict[str, Any] | None:
 
 def _fleets(described: dict[str, str], checkout: Path) -> dict[str, Any]:
     project = described["project"]
+    key = foil_root(checkout).name
     rows = []
-    for group in fleet_groups():
-        if group["project"] != project:
+    for row in home.brief(home.directory())["fleets"]:
+        if row["project"] != key:
             continue
-        for row in group["fleets"]:
-            rows.append(
-                {
-                    "fleet": row["fleet"],
-                    "target": f"projects/{project}/fleets/{row['fleet']}",
-                    "rank": row["rank"],
-                    "kind": row["kind"],
-                    "title": mask(str(row["title"])) if row["title"] else "",
-                }
-            )
+        rows.append(row)
     return {
         "kind": "fleets",
         "title": "Fleets",
@@ -82,8 +75,10 @@ def _fleets(described: dict[str, str], checkout: Path) -> dict[str, Any]:
 
 def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
     project, fleet = described["project"], described["fleet"]
+    key = foil_root(checkout).name
     directory = fleet_dir(checkout, fleet)
-    goal, state, paused, decisions, questions = _status_view(checkout, project, fleet, directory)
+    goal, state, paused, decisions, questions = _status_view(checkout, key, fleet, directory)
+    shown = home.fleet_summary(home.directory(), key, fleet)
     try:
         registry = load_registry(checkout, fleet)
         rows = seat_rows(checkout, registry, fleet=fleet)
@@ -114,6 +109,8 @@ def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
         "note": NOTE,
         "goal": goal,
         "state": state,
+        "summary": shown,
+        "ask_rows": _ask_rows(shown["project"], shown["fleet"]),
         "paused": paused,
         "decisions": decisions,
         "journal": _journal(directory),
@@ -229,6 +226,34 @@ def _seat(described: dict[str, str], checkout: Path, level: str) -> dict[str, An
             {"op": "archive", "label": "Archive", "confirm": True},
         ],
     }
+
+
+def _ask_rows(project: str, fleet: str) -> list[dict[str, Any]]:
+    """Open questions for this fleet, in board order, masked."""
+
+    rows = []
+    for card in question_cards():
+        if card["project"] != project or card["fleet"] != fleet:
+            continue
+        links = []
+        evidence = card.get("evidence") or ""
+        if evidence and "\n" not in evidence and len(evidence) <= 240:
+            links = home.links_in(evidence, project=project, fleet=fleet)
+            if not links:
+                links = home.links_in(evidence)
+        rows.append(
+            {
+                "id": card["id"],
+                "ask": mask(card["ask"]),
+                "why": mask(card["why"]),
+                "recommended": mask(card["recommended"]),
+                "options": [mask(item) for item in card["options"]],
+                "state": card["state"],
+                "answer": mask(card["answer"]) if card.get("answer") else "",
+                "links": links,
+            }
+        )
+    return rows
 
 
 def _owned_path(text: str) -> str:

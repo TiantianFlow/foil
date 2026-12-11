@@ -205,8 +205,11 @@ def test_pages_list_fleets_a_fleet_a_file_and_a_seat(
             token = read_desk_token()
             status, body = _open(port, token, f"projects/{key}")
             assert status == 200
-            assert b"rank 0 question: Ship it?" in body
-            assert b"rank 4 done:" in body
+            # Each listed fleet carries Home's word and Home's short reason,
+            # which for a waiting fleet is the short ask.
+            assert b"Waiting for you" in body
+            assert b"Ship it?" in body
+            assert b"Done" in body
             assert b"Secrets are masked as a best effort." in body
 
             status, body = _open(port, token, f"projects/{key}/fleets/main")
@@ -279,6 +282,19 @@ def test_pages_list_fleets_a_fleet_a_file_and_a_seat(
             assert status == 404 and b"hunter2" not in body
             status, body = _open(port, token, f"projects/{key}/fleets/main/seats/nobody")
             assert status == 404 and body == b""
+
+
+def test_the_requirements_describe_the_project_page_that_is_printed() -> None:
+    """Finding 6: the project-page paragraph matches the six words and reason."""
+
+    text = (Path(__file__).parents[1] / "docs" / "requirements.md").read_text(encoding="utf-8")
+    assert "`No inbox item.`" not in text
+    assert "its rank, its kind, and its title" not in text
+    assert (
+        "shown with the same state word\nand mark Home shows (`Working`, "
+        "`Waiting for you`, `Paused`, `Stuck`,\n`Done`, or `State unavailable`) "
+        "and the same short reason."
+    ) in text
 
 
 def test_a_long_diff_is_cut_after_masking(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -467,7 +483,7 @@ def test_a_symlinked_status_keeps_other_inbox_items(
             status_code, body = _open(port, token, f"projects/{key}")
             text = body.decode()
             assert status_code == 200
-            assert "fleet paused" in text
+            assert "Paused" in text
             assert "foreign goal" not in text
             status_code, body = _open(port, token, f"projects/{key}/fleets/main")
             text = body.decode()

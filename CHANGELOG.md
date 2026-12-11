@@ -2,6 +2,16 @@
 
 Notable changes to Foil, newest first.
 
+## [Unreleased]
+
+`foil --version` still prints 0.7.4.
+
+This release turns the optional Bridge page into one that works on a phone: you open it and see at a glance how every fleet is doing, then answer a question, approve a merge, or pause a fleet in one or two taps. The goal was a phone screen where the summary comes first and the long text stays behind it, without losing any action the page has today.
+
+### Changed
+
+- **The Bridge opens on a summary you can read on a phone.** Home lists each fleet in the existing project and fleet order with one word and mark for its state (`Working`, `Waiting for you`, `Paused`, `Stuck`, `Done`, `State unavailable`), one short reason, and a count of the questions waiting for you; the first ask links straight to its card. A fleet page opens the same way: the goal over two lines with `Show full goal`, its state, the waiting question, its seats, and each pending merge with `Merge this fleet`, all above the Pause dock, with `Evidence` and `Controls` behind disclosures and the long goal, decisions, journal and controls below. Three bottom tabs separate `Home`, `Conversation`, and `More` (plan, watches, modes, notifications), and the page fits a 360 CSS pixel screen with 16 px text, 44 px tap targets, keyboard focus, and roles and labels for screen readers, with no hover-only control. The state words come from a new `foil_bridge/state.py` over facts the existing inbox pass collects; `/v1/home` gains a `summary` list; `Settings` gains Up and Down buttons beside the drag rows. Files: `addons/bridge/src/foil_bridge/{state,home,evidence,pages,server}.py`, `web/{home.html,home.js,fleet.js,controls.js,settings.js,desk.css}`, `src/foil/inbox.py` (an optional facts collector; CLI output, order and JSON unchanged), `docs/requirements.md` section 12, and `tests/test_bridge_phone.py`.
+
 ## [0.7.4] - 2026-12-10
 
 `foil --version` prints 0.7.4.

@@ -1,7 +1,33 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { failed, refused, unreachable } = await import(
-  "./recover.js?token=" + encodeURIComponent(token)
-);
+
+// The fetch starts here but is not awaited: a top-level await would hold the
+// listeners below until recover.js arrived, and a tap in that window is lost.
+// A failed fetch is retried on the next use, so a page opened offline heals.
+let recovery = null;
+function recover() {
+  if (!recovery) {
+    recovery = import("./recover.js?token=" + encodeURIComponent(token)).catch((error) => {
+      recovery = null;
+      throw error;
+    });
+  }
+  return recovery;
+}
+
+async function message(target, kind) {
+  let module;
+  try {
+    module = await recover();
+  } catch {
+    return;
+  }
+  module[kind](target);
+}
+
+function failed(error) {
+  return Boolean(error) && error.offline === true;
+}
+
 const chat = document.querySelector("#chat");
 const project = chat.dataset.project;
 const fleet = chat.dataset.fleet;
@@ -53,7 +79,9 @@ function showQuestions(rows) {
       }
       const words = document.createElement("textarea");
       words.rows = 2;
+      words.id = "seat-reply-" + row.id;
       const label = document.createElement("label");
+      label.htmlFor = words.id;
       label.textContent = "Or reply in words";
       const button = document.createElement("button");
       button.type = "button";
@@ -110,12 +138,12 @@ async function load() {
   try {
     response = await fetch(query(), { headers: headers() });
   } catch {
-    unreachable("#chat-note");
+    await message("#chat-note", "unreachable");
     return;
   }
   const note = document.querySelector("#chat-note");
   if (response.status === 401) {
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   if (!response.ok) {
@@ -158,11 +186,11 @@ async function reply(row, text, card) {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#chat-note");
+      await message("#chat-note", "unreachable");
       return;
     }
     if (error.status === 401) {
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     line(card, error.message, "quiet");
@@ -180,17 +208,19 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
     await load();
   } catch (error) {
     if (failed(error)) {
-      unreachable("#say-error");
+      await message("#say-error", "unreachable");
       return;
     }
     if (error.status === 401) {
-      refused("#lede");
+      await message("#lede", "refused");
       return;
     }
     note.textContent = error.message;
   }
 });
 
+// Warm the fetch now, after every listener above is bound.
+recover();
 load();
 
 if (token && "EventSource" in window) {
