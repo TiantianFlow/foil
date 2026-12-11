@@ -242,6 +242,42 @@ def test_r5_r6_fleet_summary_above_the_fold_and_detail_behind(
             for selector in ("#evidence", "#controls"):
                 expect(page.locator(selector)).not_to_have_attribute("open", "")
             assert page.evaluate("() => document.scrollingElement.scrollWidth") <= 360
+            # The answered state is the one p8c measured: the summary keeps the
+            # answer and still fits both seats and the merge row above the dock,
+            # even when the answer is long.
+            page.locator("#q-wording textarea").fill("Keep " + LONG)
+            with page.expect_navigation():
+                page.get_by_role("button", name="Send this reply").click()
+            page.wait_for_load_state("networkidle")
+            page.wait_for_selector("[data-answered=yes]")
+            expect(page.locator("[data-answered=yes]").first).to_contain_text(
+                "answered, waiting for lead"
+            )
+            expect(page.locator(".fleet-ask")).to_have_count(0)
+            assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
+            dock = page.locator(".dock").bounding_box()
+            assert dock["y"] + dock["height"] == 640
+            seats = page.locator("ul.seats a.row")
+            expect(seats).to_have_count(2)
+            merge = page.locator(".merge-row")
+            expect(merge).to_be_visible()
+            summary = [seats.nth(0), seats.nth(1), merge]
+            places = ("seat 1", "seat 2", "merge")
+            for place, locator in zip(places, summary, strict=True):
+                box = locator.bounding_box()
+                assert box["y"] >= 0, place
+                assert box["y"] + box["height"] <= dock["y"], (place, box, dock)
+                covered = locator.evaluate(
+                    """(node) => {
+                      const box = node.getBoundingClientRect();
+                      const at = document.elementFromPoint(
+                        box.x + box.width / 2, box.y + box.height / 2);
+                      return !(node === at || node.contains(at));
+                    }"""
+                )
+                assert covered is False, place
+            expect(merge.get_by_role("button", name="Merge this fleet")).to_be_in_viewport()
+            assert page.evaluate("() => document.scrollingElement.scrollWidth") <= 360
 
 
 def _rows(home_model: dict) -> dict[tuple[str, str], dict]:
@@ -844,24 +880,29 @@ def test_p8b_an_answered_fleet_card_keeps_no_way_to_answer_again(
             card = page.locator("#q-wording")
             expect(card.locator("[data-send]")).to_have_count(1)
             card.locator("textarea").fill("Keep the paragraph as it stands.")
+            # A written answer redraws the page. Wait on the answered state
+            # itself, so the test is the same whether the page redraws or the
+            # card updates in place, and never on a fixed sleep.
             card.get_by_role("button", name="Send this reply").click()
-            # A written answer leaves the page where it is, so the card is the
-            # same node a person is looking at when it changes.
-            expect(card.locator("[data-answered=yes]")).to_contain_text(
+            page.wait_for_load_state("networkidle")
+            summary = page.locator(".fleet-needs")
+            expect(summary.locator("[data-answered=yes]")).to_contain_text(
                 "answered, waiting for lead"
             )
-            expect(card.locator("[data-answer]")).to_have_count(0)
-            expect(card.locator("[data-send]")).to_have_count(0)
-            expect(card.locator("textarea")).to_have_count(0)
-            expect(card.get_by_role("button")).to_have_count(0)
-            # A reload shows the same: the answer, and nothing to press.
-            page.reload()
-            page.wait_for_load_state("networkidle")
+            expect(summary.locator(".fleet-ask")).to_have_count(0)
+            # The card itself keeps the answer and drops every control. It is
+            # behind All questions once answered, so open that first.
+            page.locator("details.questions-door summary").click()
+            page.wait_for_selector("#q-wording [data-answered=yes]", state="visible")
             card = page.locator("#q-wording")
             expect(card.locator("[data-answered=yes]")).to_contain_text(
                 "answered, waiting for lead"
             )
-            expect(card.locator("[data-answer], [data-send], textarea")).to_have_count(0)
+            expect(card).to_contain_text("Keep the paragraph as it stands.")
+            expect(card.locator("[data-answer]")).to_have_count(0)
+            expect(card.locator("[data-send]")).to_have_count(0)
+            expect(card.locator("textarea")).to_have_count(0)
+            expect(card.get_by_role("button")).to_have_count(0)
             page.context.close()
 
 

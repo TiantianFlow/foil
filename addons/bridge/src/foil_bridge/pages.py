@@ -157,10 +157,12 @@ def _fleet_summary(model: dict[str, Any], token: str) -> str:
             '<span class="bracket" aria-hidden="true">›</span></a>'
         )
     elif rows:
-        ask_link = (
-            f'<p data-answered="yes">answered, waiting for lead</p>'
-            f'<p class="quiet">{html.escape(rows[0]["ask"])}</p>'
-        )
+        # p1 keeps the visible answer and ``answered, waiting for lead``; the
+        # ask is not repeated here. A long answer is clamped to one line so
+        # the seats and the merge row stay above the dock at 360x640.
+        answer = _answer_line(rows[0])
+        shown = f'<p class="fleet-answer quiet">{answer}</p>' if answer else ""
+        ask_link = f'<p data-answered="yes">answered, waiting for lead</p>{shown}'
     else:
         ask_link = '<p class="quiet">Nothing is waiting on you.</p>'
     shown_seats = [seat for seat in seats if seat["state"] != "killed"]
@@ -503,6 +505,12 @@ def _question_card(row: dict[str, Any], token: str) -> str:
         f'<p class="ask-text"><span class="ask-head">{asked}</span>{links}</p>'
         f"{why}{recommended}{reply}</section>"
     )
+
+
+def _answer_line(row: dict[str, Any]) -> str:
+    """The person's answer, masked. Empty when the card carries none yet."""
+
+    return html.escape(str(row.get("answer") or ""))
 
 
 def _ask_line(label: str, value: str | None) -> str:

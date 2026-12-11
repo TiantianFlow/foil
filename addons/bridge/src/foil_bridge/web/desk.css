@@ -281,6 +281,14 @@ a.row.fleet-link {
   color: var(--ink);
 }
 .fleet-ask .bracket { color: var(--copper); }
+.fleet-answer {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  margin: 0.15rem 0 0;
+}
 .fleet-ask span:first-child {
   display: -webkit-box;
   -webkit-box-orient: vertical;
