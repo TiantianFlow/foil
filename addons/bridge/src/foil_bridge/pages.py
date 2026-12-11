@@ -490,10 +490,12 @@ def _question_card(row: dict[str, Any], token: str) -> str:
         )
         words_id = "reply-" + ident
         reply = (
+            '<div class="reply">'
             f"{options}"
             f'<label for="{words_id}">Or reply in words</label>'
             f'<textarea id="{words_id}" data-words="{ident}" rows="2"></textarea>'
             f'<button type="button" data-send="{ident}">Send this reply</button>'
+            "</div>"
         )
     asked = html.escape(row.get("ask") or row["id"])
     return (
@@ -510,6 +512,13 @@ def _ask_line(label: str, value: str | None) -> str:
     return f'<p class="quiet">{span} {html.escape(value)}</p>'
 
 
+def _slug(text: str) -> str:
+    """A short id-safe tail of ``text`` for a form field's id."""
+
+    kept = [part if part.isalnum() else "-" for part in text]
+    return "".join(kept).strip("-") or "lines"
+
+
 def _quote_html(
     project: str, fleet: str, path: str, lines: list[str], token: str
 ) -> str:
@@ -521,14 +530,19 @@ def _quote_html(
     project_attr = html.escape(project, quote=True)
     fleet_attr = html.escape(fleet, quote=True)
     path_attr = html.escape(path, quote=True)
+    slug = "q-" + _slug(path)[-16:]
+    start_id = slug + "-from"
+    end_id = slug + "-to"
     script = quote(token, safe="")
     return (
         f'<section data-quote data-project="{project_attr}" data-fleet="{fleet_attr}" '
         f'data-path="{path_attr}">'
         f'<ol class="pick">{items}</ol>'
         "<form>"
-        '<label>Lines <input data-start type="number" min="1" inputmode="numeric"> '
-        '– <input data-end type="number" min="1" inputmode="numeric"></label>'
+        f'<label for="{start_id}">Lines from</label>'
+        f'<input id="{start_id}" data-start type="number" min="1" inputmode="numeric"> '
+        f'<label for="{end_id}">Lines to</label>'
+        f'<input id="{end_id}" data-end type="number" min="1" inputmode="numeric">'
         '<label>Sentence <textarea rows="2"></textarea></label>'
         '<button type="submit">Send</button>'
         '<p data-note class="quiet"></p>'

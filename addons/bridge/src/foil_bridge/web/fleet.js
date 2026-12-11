@@ -68,8 +68,28 @@ function report(error) {
     refused("#lede");
     return;
   }
-  const note = document.querySelector("#control-error");
-  if (note) note.textContent = error.message || "This machine refused the page.";
+  return error.message || "This machine refused the page.";
+}
+
+// A refusal belongs at the control that was tapped, not behind a door. The
+// row already carries one line for its target, so the refusal replaces that
+// line instead of adding one: the row keeps its height above the dock.
+function beside(button, text) {
+  const row = button.parentElement;
+  const note = row.querySelector("p");
+  if (!note) return;
+  if (note.dataset.target === undefined) note.dataset.target = note.textContent;
+  note.dataset.error = "yes";
+  note.setAttribute("role", "status");
+  note.textContent = text;
+}
+
+function restore(row) {
+  const note = row.querySelector("p[data-error]");
+  if (!note) return;
+  note.textContent = note.dataset.target || "";
+  delete note.dataset.error;
+  note.removeAttribute("role");
 }
 
 async function merge(button) {
@@ -77,6 +97,7 @@ async function merge(button) {
   if (!id || seen.has(id)) return;
   seen.add(id);
   button.disabled = true;
+  restore(button.parentElement);
   try {
     await post("/v1/act", { id });
     button.textContent = "Merged.";
@@ -85,7 +106,8 @@ async function merge(button) {
   } catch (error) {
     seen.delete(id);
     button.disabled = false;
-    report(error);
+    const said = report(error);
+    if (said) beside(button, said);
   }
 }
 
@@ -102,12 +124,26 @@ async function answer(button, text) {
       text,
     });
     button.textContent = "Answered.";
+    answered(button);
     after();
   } catch (error) {
     seen.delete(id);
     button.disabled = false;
-    report(error);
+    const said = report(error);
+    if (said) beside(button, said);
   }
+}
+
+// An answered card keeps its answer and loses every way to answer again.
+function answered(button) {
+  const card = button.closest(".fleet-question");
+  if (!card) return;
+  for (const node of card.querySelectorAll(".reply")) node.remove();
+  for (const node of card.querySelectorAll("[data-answer], [data-send]")) node.remove();
+  const note = document.createElement("p");
+  note.dataset.answered = "yes";
+  note.textContent = "answered, waiting for lead";
+  card.append(note);
 }
 
 function goal() {

@@ -53,7 +53,9 @@ function showQuestions(rows) {
       }
       const words = document.createElement("textarea");
       words.rows = 2;
+      words.id = "seat-reply-" + row.id;
       const label = document.createElement("label");
+      label.htmlFor = words.id;
       label.textContent = "Or reply in words";
       const button = document.createElement("button");
       button.type = "button";

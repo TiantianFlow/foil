@@ -825,3 +825,125 @@ def test_r28_reads_write_no_fleet_copy(
             page.locator("ul.fleets a.row").first.click()
             page.wait_for_timeout(300)
             assert files() == before
+
+
+def test_p8b_an_answered_fleet_card_keeps_no_way_to_answer_again(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """Finding 1: an answered card shows the answer and nothing to press."""
+
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?" + urlencode({"target": f"projects/{key}/fleets/main"}),
+            )
+            card = page.locator("#q-wording")
+            expect(card.locator("[data-send]")).to_have_count(1)
+            card.locator("textarea").fill("Keep the paragraph as it stands.")
+            card.get_by_role("button", name="Send this reply").click()
+            # A written answer leaves the page where it is, so the card is the
+            # same node a person is looking at when it changes.
+            expect(card.locator("[data-answered=yes]")).to_contain_text(
+                "answered, waiting for lead"
+            )
+            expect(card.locator("[data-answer]")).to_have_count(0)
+            expect(card.locator("[data-send]")).to_have_count(0)
+            expect(card.locator("textarea")).to_have_count(0)
+            expect(card.get_by_role("button")).to_have_count(0)
+            # A reload shows the same: the answer, and nothing to press.
+            page.reload()
+            page.wait_for_load_state("networkidle")
+            card = page.locator("#q-wording")
+            expect(card.locator("[data-answered=yes]")).to_contain_text(
+                "answered, waiting for lead"
+            )
+            expect(card.locator("[data-answer], [data-send], textarea")).to_have_count(0)
+            page.context.close()
+
+
+def test_p8b_a_merge_refusal_shows_at_the_button_and_keeps_the_row(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """Finding 2: the server's line shows beside the button that was tapped."""
+
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?" + urlencode({"target": f"projects/{key}/fleets/main"}),
+            )
+            row = page.locator(".merge-row")
+            dock = page.locator(".dock").bounding_box()
+            before = row.bounding_box()
+            assert before["y"] + before["height"] <= dock["y"]
+            posts = {"n": 0}
+
+            def _refuse(route) -> None:
+                posts["n"] += 1
+                route.fulfill(
+                    status=400,
+                    content_type="application/json",
+                    body=json.dumps({"error": "foil: checkout is dirty"}),
+                )
+
+            page.route("**/v1/act", _refuse)
+            button = row.get_by_role("button", name="Merge this fleet")
+            button.click()
+            expect(row).to_contain_text("foil: checkout is dirty")
+            # The refusal is on the summary, and the Controls door is still shut.
+            expect(page.locator("#controls")).not_to_have_attribute("open", "")
+            expect(page.locator("#control-error")).to_have_text("")
+            expect(page.locator("#control-error")).not_to_contain_text("dirty")
+            # The button stays for a retry, and the row keeps its height above
+            # the dock: the refusal replaces the target line rather than adding one.
+            expect(button).to_be_enabled()
+            after = row.bounding_box()
+            assert after["height"] == before["height"], (before, after)
+            assert after["y"] + after["height"] <= dock["y"]
+            button.click()
+            page.wait_for_timeout(200)
+            assert posts["n"] == 2
+            page.context.close()
+
+
+def test_p8b_every_quote_and_reply_field_has_a_label(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """Finding 3: a label names each range input and the seat reply box."""
+
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            file_page, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?"
+                + urlencode({"target": f"projects/{key}/fleets/main/board/status.md"}),
+            )
+            expect(file_page.get_by_label("Lines from")).to_have_count(1)
+            expect(file_page.get_by_label("Lines to")).to_have_count(1)
+            file_page.get_by_label("Lines from").fill("2")
+            file_page.get_by_label("Lines to").fill("3")
+            picked = file_page.locator("ol.pick li.picked")
+            expect(picked).to_have_count(2)
+            file_page.context.close()
+            seat_page, _errors = _page(
+                browser,
+                origin,
+                token,
+                "/evidence?"
+                + urlencode({"target": f"projects/{key}/fleets/main/seats/lead"}),
+            )
+            seat_box = seat_page.get_by_label("Or reply in words")
+            expect(seat_box).to_have_count(1)
+            seat_box.fill("The seat can be labelled.")
+            expect(seat_box).to_have_value("The seat can be labelled.")
+            seat_page.context.close()
