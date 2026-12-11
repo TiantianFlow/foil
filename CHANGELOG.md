@@ -2,6 +2,13 @@
 
 Notable changes to Foil, newest first.
 
+## [Unreleased]
+
+### Added
+
+- **Keep the files only you should change out of a seat's reach.** List paths in `protected.txt` in the project folder, such as release workflows, a license, or a lock file, and a seat's commit or push that touches one is refused, so a change there stays yours to make. A seat also can no longer push a tag or rewrite history it already pushed, and a push of a commit authored with your personal git email is refused, so only a noreply address reaches a public history.
+- **Measure a fleet before you trust it with more.** `scripts/board_audit.py` now shows the share of subjects that passed on their first result, the failed rounds each subject took before it passed, and the messages you sent to seats per subject that passed. Those are the numbers to compare before letting more merge without you.
+
 ## [0.7.4] - 2026-12-10
 
 `foil --version` prints 0.7.4.

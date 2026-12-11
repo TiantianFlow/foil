@@ -19,7 +19,15 @@ For each board it reports:
   role, ordered by file modification time, which shows a recurring job that
   keeps failing the same way;
 - results with no subject, since those cannot be counted per subject;
+- the share of subjects whose first result passed, and the failed rounds
+  each subject took before its first pass, the numbers a project needs
+  before it lets more merge without the human;
+- the messages the human sent to seats (mail files from ``user``), and
+  that count per subject that passed;
 - the status ``state`` and the number of questions with no ``answer`` key.
+
+A revert or a rollback happens in git, not on the board, so it is not
+counted here.
 """
 
 from __future__ import annotations
@@ -33,6 +41,7 @@ from pathlib import Path
 
 _SEAT_NUMBER = re.compile(r"-[A-Za-z]{0,2}\d+$")
 _MAX_BYTES = 1024 * 1024
+_HUMAN_MAIL = re.compile(r"^\d{8}T\d{6}Z-user-[0-9a-f]+\.md$")
 
 
 def front(path: Path) -> dict[str, str]:
@@ -87,6 +96,21 @@ def open_questions(path: Path) -> int:
     return items.count(False)
 
 
+def human_messages(board: Path) -> int:
+    """Mail the human sent to a seat. ``mail/user/`` is mail to the human."""
+
+    mail = board / "mail"
+    if mail.is_symlink() or not mail.is_dir():
+        return 0
+    return sum(
+        1
+        for path in mail.rglob("*.md")
+        if _HUMAN_MAIL.match(path.name)
+        and path.relative_to(mail).parts[0] != "user"
+        and not path.is_symlink()
+    )
+
+
 def role(author: str) -> str:
     return _SEAT_NUMBER.sub("", author) or "?"
 
@@ -118,6 +142,9 @@ def audit(board: Path) -> dict:
     role_streak: Counter[str] = Counter()
     role_longest: dict[str, int] = {}
     unsubjected = 0
+    first: dict[str, str] = {}
+    rework: dict[str, int] = {}
+    passed: set[str] = set()
     for _, _, fields, subject in results:
         outcome = fields.get("outcome", "?")
         outcomes[outcome] += 1
@@ -131,6 +158,10 @@ def audit(board: Path) -> dict:
         if not subject:
             unsubjected += 1
             continue
+        first.setdefault(subject, outcome)
+        if subject not in passed and outcome == "pass":
+            passed.add(subject)
+            rework[subject] = failed[subject]
         if outcome == "fail":
             failed[subject] += 1
             streak[subject] += 1
@@ -138,6 +169,8 @@ def audit(board: Path) -> dict:
         elif outcome == "pass":
             streak[subject] = 0
 
+    rounds = sorted(rework.values())
+    messages = human_messages(board)
     status_path = board / "status.md"
     status = {} if status_path.is_symlink() or not status_path.is_file() else front(status_path)
     return {
@@ -157,6 +190,20 @@ def audit(board: Path) -> dict:
             role_longest.items(), key=lambda item: item[1], default=None
         ),
         "results_without_subject": unsubjected,
+        "first_round_pass_rate": (
+            round(sum(1 for value in first.values() if value == "pass") / len(first), 2)
+            if first
+            else None
+        ),
+        "rework_rounds_before_pass": {
+            "average": round(sum(rounds) / len(rounds), 2) if rounds else None,
+            "max": rounds[-1] if rounds else None,
+        },
+        "subjects_never_passed": len(first) - len(passed),
+        "human_messages": messages,
+        "human_messages_per_passed_subject": (
+            round(messages / len(passed), 2) if passed else None
+        ),
         "state": status.get("state", ""),
         "open_questions": open_questions(board / "status.md"),
     }
@@ -183,6 +230,21 @@ def show(report: dict) -> str:
         f"  longest fail streak by role: {f'{by_role[0]} {by_role[1]}' if by_role else 'none'}"
     )
     lines.append(f"  results without subject: {report['results_without_subject']}")
+    rate = report["first_round_pass_rate"]
+    rework = report["rework_rounds_before_pass"]
+    average, most = (
+        "-" if value is None else value for value in (rework["average"], rework["max"])
+    )
+    lines.append(
+        f"  first-round pass rate: {'-' if rate is None else rate}, "
+        f"rework rounds before pass: average {average}, max {most}, "
+        f"subjects never passed {report['subjects_never_passed']}"
+    )
+    per = report["human_messages_per_passed_subject"]
+    lines.append(
+        f"  messages from the human: {report['human_messages']}, "
+        f"per passed subject {'-' if per is None else per}"
+    )
     return "\n".join(lines)
 
 
