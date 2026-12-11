@@ -205,8 +205,9 @@ def test_pages_list_fleets_a_fleet_a_file_and_a_seat(
             token = read_desk_token()
             status, body = _open(port, token, f"projects/{key}")
             assert status == 200
-            assert b"rank 0 question: Ship it?" in body
-            assert b"rank 4 done:" in body
+            assert b"Waiting for you" in body
+            assert b"Ship it?" not in body
+            assert b"Done" in body
             assert b"Secrets are masked as a best effort." in body
 
             status, body = _open(port, token, f"projects/{key}/fleets/main")
@@ -467,7 +468,7 @@ def test_a_symlinked_status_keeps_other_inbox_items(
             status_code, body = _open(port, token, f"projects/{key}")
             text = body.decode()
             assert status_code == 200
-            assert "fleet paused" in text
+            assert "Paused" in text
             assert "foreign goal" not in text
             status_code, body = _open(port, token, f"projects/{key}/fleets/main")
             text = body.decode()

@@ -6,6 +6,43 @@ const acted = new Set();
 const cardRefused = new Map();
 const HOME_SECTIONS = ["#questions", "#fleets", "#plan", "#watches", "#modes"];
 
+const PANELS = {
+  "#fleets": "home-panel",
+  "#conversation": "conversation-panel",
+  "#more": "more-panel",
+};
+let restore = "";
+
+function currentPanel() {
+  const hash = location.hash || "#fleets";
+  return PANELS[hash] || "home-panel";
+}
+
+function showPanel() {
+  const wanted = currentPanel();
+  for (const node of document.querySelectorAll("main .panel")) {
+    node.hidden = node.id !== wanted;
+  }
+  for (const tab of document.querySelectorAll("nav.tabs .tab")) {
+    const active = tab.dataset.panel === wanted;
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+}
+
+function switchPanel() {
+  if (restore && `#${restore}` !== location.hash) {
+    restore = "";
+  }
+  showPanel();
+  if (restore) {
+    const node = document.getElementById(restore);
+    restore = "";
+    if (node) node.focus();
+  }
+}
+
 function drafting() {
   const box = document.querySelector("#questions");
   for (const field of box.querySelectorAll("textarea")) {
@@ -22,6 +59,10 @@ function markLoading() {
     box.replaceChildren();
     line(box, "Loading.", "quiet");
   }
+  const count = document.querySelector("#fleet-count");
+  if (count) count.textContent = "Loading.";
+  const needs = document.querySelector("#needs-you");
+  if (needs) needs.textContent = "Loading.";
   const list = document.querySelector("#thread");
   list.replaceChildren();
   const item = document.createElement("li");
@@ -41,6 +82,13 @@ function markFailed() {
     button.textContent = "Try again";
     button.addEventListener("click", () => load(true));
     box.append(button);
+  }
+  const count = document.querySelector("#fleet-count");
+  if (count) count.textContent = "";
+  const needs = document.querySelector("#needs-you");
+  if (needs) {
+    needs.replaceChildren();
+    line(needs, "The result could not be loaded.", "quiet");
   }
   const list = document.querySelector("#thread");
   list.replaceChildren();
@@ -76,6 +124,16 @@ function linkFor(parent, item) {
   parent.append(anchor);
 }
 
+function questionLink(row) {
+  const anchor = document.createElement("a");
+  const target = "projects/" + row.project + "/fleets/" + row.fleet;
+  anchor.href =
+    "/evidence?" + new URLSearchParams({ target, token }).toString() + "#q-" + row.id;
+  anchor.className = "tap ask";
+  anchor.textContent = row.ask || row.id;
+  return anchor;
+}
+
 function showQuestions(rows) {
   const box = document.querySelector("#questions");
   box.replaceChildren();
@@ -88,7 +146,8 @@ function showQuestions(rows) {
     card.className = "card";
     card.dataset.card = "q/" + row.project + "/" + row.fleet + "/" + row.id;
     line(card, row.fleet ? row.project + " / " + row.fleet : row.project, "who");
-    line(card, row.ask || row.id);
+    if (row.state === "open" && row.fleet) card.append(questionLink(row));
+    else line(card, row.ask || row.id);
     if (row.why) line(card, row.why, "quiet");
     if (row.recommended) line(card, "Recommended: " + row.recommended, "quiet");
     for (const item of row.links || []) linkFor(card, item);
@@ -105,7 +164,9 @@ function showQuestions(rows) {
       }
       const words = document.createElement("textarea");
       words.rows = 2;
+      words.id = "words-" + row.project + "-" + row.fleet + "-" + row.id;
       const label = document.createElement("label");
+      label.htmlFor = words.id;
       label.textContent = "Or reply in words";
       const button = document.createElement("button");
       button.type = "button";
@@ -155,30 +216,90 @@ function showCard(item, row) {
   item.append(card);
 }
 
-function showFleets(groups) {
+function fleetHref(row) {
+  const query = new URLSearchParams({ target: row.target, token });
+  return "/evidence?" + query.toString();
+}
+
+function evidenceHref(target) {
+  return "/evidence?" + new URLSearchParams({ target, token }).toString();
+}
+
+function showNeeds(node, rows, summary) {
+  node.replaceChildren();
+  const waiting = rows.filter((row) => row.waiting);
+  if (!waiting.length) {
+    line(node, "Nothing needs you.");
+    return;
+  }
+  const total = (summary && summary.questions) || 0;
+  if (total) {
+    const label = total === 1 ? "1 question" : total + " questions";
+    line(node, "Needs you  " + label);
+  } else {
+    line(node, "Needs you");
+  }
+  const ask = rows.filter((row) => row.questions > 0)[0] || waiting[0];
+  const detail = document.createElement("p");
+  detail.className = "quiet";
+  detail.textContent = ask.fleet + " · " + (ask.reason || ask.headline);
+  node.append(detail);
+}
+
+function showFleets(groups, summary) {
   const box = document.querySelector("#fleets");
   box.replaceChildren();
+  const rows = (summary && summary.fleets) || [];
+  const count = document.querySelector("#fleet-count");
+  const needs = document.querySelector("#needs-you");
+  if (count) count.textContent = rows.length === 1 ? "1 fleet" : rows.length + " fleets";
+  if (needs) showNeeds(needs, rows, summary);
   if (!groups.length) {
     line(box, "No fleet.", "quiet");
     return;
   }
+  const shown = new Map(rows.map((row) => [row.project + "/" + row.fleet, row]));
   for (const group of groups) {
-    line(box, group.project, "who");
+    const head = document.createElement("p");
+    head.className = "who";
+    const project = document.createElement("a");
+    project.href = evidenceHref("projects/" + group.project);
+    project.className = "tap";
+    project.textContent = group.project;
+    head.append(project);
+    box.append(head);
     const list = document.createElement("ul");
-    for (const row of group.fleets) {
-      const item = document.createElement("li");
+    list.className = "fleets";
+    for (const item of group.fleets) {
+      const row = shown.get(group.project + "/" + item.fleet) || {
+        ...item,
+        project: group.project,
+        state: "State unavailable",
+        headline: "State unavailable",
+        mark: "○",
+        reason: item.title || "",
+      };
+      const cell = document.createElement("li");
       const anchor = document.createElement("a");
-      const query = new URLSearchParams({ target: row.target, token });
-      anchor.href = "/evidence?" + query.toString();
-      anchor.textContent = row.fleet;
-      item.append(anchor);
-      const detail = document.createElement("span");
-      detail.textContent =
-        row.rank === null
-          ? " No inbox item."
-          : " rank " + row.rank + " " + row.kind + ": " + row.title;
-      item.append(detail);
-      list.append(item);
+      anchor.href = fleetHref(row);
+      anchor.className = "row";
+      anchor.setAttribute("aria-label", group.project + " " + row.fleet + " " + row.headline);
+      const name = document.createElement("span");
+      name.className = "fleet-name";
+      name.textContent = row.fleet;
+      const mark = document.createElement("span");
+      mark.className = "state-mark";
+      mark.dataset.state = row.headline;
+      mark.textContent = row.mark + " " + row.headline;
+      anchor.append(name, mark);
+      if (row.reason) {
+        const reason = document.createElement("span");
+        reason.className = "fleet-reason";
+        reason.textContent = row.reason;
+        anchor.append(reason);
+      }
+      cell.append(anchor);
+      list.append(cell);
     }
     box.append(list);
   }
@@ -300,8 +421,7 @@ async function readError(response) {
   }
 }
 
-const LEDE =
-  "The conversation with the master on this machine. It is the mail, so it stays when the master renews.";
+const LEDE = "The conversation with the master on this machine.";
 let loadSeq = 0;
 let recoveryEpoch = 0;
 
@@ -412,7 +532,24 @@ function homeShape(body) {
   if (!planLog(body.log)) return false;
   if (!Array.isArray(body.watches) || !body.watches.every(watchEntry)) return false;
   if (!Array.isArray(body.modes) || !body.modes.every(modeEntry)) return false;
+  if (body.summary !== undefined && !summaryView(body.summary)) return false;
   return true;
+}
+
+function summaryRow(row) {
+  if (!isObject(row) || !strings(row, ["fleet", "project", "state", "headline"])) return false;
+  if (!optionalString(row, "reason") || !optionalString(row, "next")) return false;
+  if (typeof row.waiting !== "boolean") return false;
+  if (typeof row.questions !== "number" || typeof row.merge !== "boolean") return false;
+  if (row.mark !== undefined && typeof row.mark !== "string") return false;
+  if (!Array.isArray(row.seats)) return false;
+  return row.seats.every((seat) => isObject(seat) && strings(seat, ["name", "template", "state"]));
+}
+
+function summaryView(summary) {
+  if (!isObject(summary) || !Array.isArray(summary.fleets)) return false;
+  if (typeof summary.questions !== "number") return false;
+  return summary.fleets.every(summaryRow);
 }
 
 function painted() {
@@ -479,7 +616,7 @@ async function load(again) {
     delete lede.dataset.recover;
   }
   showWorking(body.working);
-  showFleets(body.fleets);
+  showFleets(body.fleets, body.summary);
   showPlan(body.log);
   showWatches(body.watches);
   showModes(body.modes);
@@ -523,6 +660,7 @@ async function reply(row, text, card) {
       text,
     });
     await load();
+    if (card && card.isConnected) line(card, "answered, waiting for lead");
   } catch (error) {
     if (failed(error)) {
       unreachable("#lede");
@@ -721,6 +859,7 @@ async function subscribe(publicKey) {
 
 let opened = "";
 let openSeq = 0;
+let highlighted = null;
 
 async function openCard() {
   const box = document.querySelector("#opened");
@@ -735,6 +874,8 @@ async function openCard() {
     openSeq += 1;
     if (opened !== card) node.scrollIntoView({ block: "nearest" });
     box.replaceChildren();
+    if (highlighted && highlighted !== node) highlighted.removeAttribute("aria-current");
+    highlighted = node;
     node.setAttribute("aria-current", "true");
     opened = card;
     return;
@@ -794,6 +935,8 @@ async function openCard() {
 }
 
 window.loadHome = load;
+showPanel();
+window.addEventListener("hashchange", switchPanel);
 load();
 loadNotify();
 

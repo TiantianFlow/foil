@@ -60,6 +60,7 @@ _SHELL = {
     "/seat.js": ("seat.js", "text/javascript", "max-age=0"),
     "/term.js": ("term.js", "text/javascript", "max-age=0"),
     "/controls.js": ("controls.js", "text/javascript", "max-age=0"),
+    "/fleet.js": ("fleet.js", "text/javascript", "max-age=0"),
     "/quote.js": ("quote.js", "text/javascript", "max-age=0"),
     "/recover.js": ("recover.js", "text/javascript", "max-age=0"),
     "/offline": ("offline.html", "text/html", "max-age=0"),

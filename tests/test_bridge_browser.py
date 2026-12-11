@@ -169,6 +169,7 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                 }"""
             )
             expect(page.locator("#fleets")).to_contain_text("newer")
+            expect(page.locator("#fleets")).to_contain_text("State unavailable")
             expect(page.locator("#fleets")).not_to_contain_text("No fleet.")
             page.unroute("**/v1/home")
             page.route(
@@ -307,12 +308,15 @@ def test_home_answers_on_a_tap_and_leaves_a_card_until_then(
         try:
             page.goto(f"{origin}/?token={token}")
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            _one_tap(page, "Conversation")
             expect(page.get_by_role("button", name="Apply this setting")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "auto"
+            _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("answered, waiting for lead")).to_be_visible()
             mail = _lead_mail(repo)[0].read_text(encoding="utf-8")
             assert mail.split("---", 2)[2].lstrip("\n").startswith("question: reading\n")
+            _one_tap(page, "Conversation")
             page.get_by_role("button", name="Apply this setting").click()
             expect(page.get_by_role("button", name="Done.")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "ask"
@@ -479,6 +483,7 @@ def test_a_stale_settings_card_shows_the_diff_on_the_home(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.goto(f"{origin}/?token={token}")
+            _one_tap(page, "Conversation")
             page.get_by_role("button", name="Apply this setting").click()
             expect(page.get_by_text("now: ask")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "ask"
@@ -584,6 +589,7 @@ def test_home_shows_the_next_step_and_remove_clears_a_watch(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.goto(f"{origin}/?token={token}")
+            _one_tap(page, "More")
             expect(page.locator("#plan")).to_contain_text("record the choice")
             expect(page.locator("#watches")).to_contain_text("the review")
             page.get_by_role("button", name="Remove").click()
@@ -646,19 +652,24 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             token = paired.json()["token"]
             page.goto(f"{origin}/?{urlencode({'token': token})}")
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            page.get_by_role("link", name=f"{key} main Waiting for you").click()
             expect(page.get_by_role("button", name="Merge this fleet")).to_be_visible()
+            page.get_by_role("button", name="Merge this fleet").click()
+            expect(page.get_by_role("button", name="Merged.", exact=True)).to_be_visible()
+            assert (repo / "from-goal.txt").read_text(encoding="utf-8") == "from the goal\n"
+            page.get_by_role("link", name="‹ Home").click()
+            expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            _one_tap(page, "Conversation")
             message = page.locator("#message")
             message.fill("fix the calc")
             page.locator("#say").get_by_role("button", name="Send").click()
             expect(page.get_by_text("fix the calc", exact=True)).to_be_visible()
             assert _lead_mail(repo) == []
+            _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("answered, waiting for lead")).to_be_visible()
             mail = _lead_mail(repo)[0].read_text(encoding="utf-8")
             assert mail.split("---", 2)[2].lstrip("\n").startswith("question: reading\n")
-            page.get_by_role("button", name="Merge this fleet").click()
-            expect(page.get_by_role("button", name="Done.", exact=True)).to_be_visible()
-            assert (repo / "from-goal.txt").read_text(encoding="utf-8") == "from the goal\n"
         finally:
             context.close()
             server.stopped.set()
@@ -677,6 +688,12 @@ _HOME_BODY = (
     '{"fleets":[],"messages":[],"questions":[],"watches":[],"modes":[],'
     '"log":{"fleets":[]},"working":{"running":false,"tail":""}}'
 )
+
+
+def _one_tap(page: Page, name: str) -> None:
+    """Open a destination tab the way a person does, by its bottom navigation name."""
+
+    page.get_by_role("tab", name=name).click()
 
 
 def _release_home_after_recovery(page: Page, status: int) -> None:
@@ -703,6 +720,7 @@ def _release_home_after_recovery(page: Page, status: int) -> None:
         }}"""
     )
     page.wait_for_function("() => typeof window.__late === 'function'", timeout=5000)
+    _one_tap(page, "Conversation")
     page.locator("#message").fill("late")
     page.locator("#say").get_by_role("button", name="Send").click()
     expect(page.locator("#lede")).to_contain_text(_RECOVERY)
@@ -1207,11 +1225,14 @@ def test_a_card_403_is_not_gone_and_try_again_does_not_subscribe(
                 if route.request.method == "POST"
                 else route.continue_(),
             )
+            page.goto(f"{origin}/?token={token}")
+            _one_tap(page, "More")
             page.locator("#notify input[data-kind=question]").check()
             expect(page.locator("#lede")).to_contain_text(_RECOVERY)
             assert posts["n"] == 1
             page.locator("#lede").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
+            _one_tap(page, "Home")
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 1
@@ -1282,8 +1303,9 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             expect(page.locator("#questions [data-stale]")).to_have_count(0)
             page.unroute("**/v1/home")
             page.unroute("**/v1/events**")
-            page.reload()
+            page.goto(f"{origin}/?token={token}")
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
+            _one_tap(page, "More")
             box = page.locator("#notify input[data-kind=question]")
             expect(box).to_have_attribute("data-saved", "off")
             expect(box).not_to_be_checked()
@@ -1309,9 +1331,11 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             page.route("**/*", _count_posts)
             page.locator("#notify-note").get_by_role("button", name="Try again").click()
             expect(page).to_have_url(re.compile(r"again=1"))
+            _one_tap(page, "Home")
             expect(page.get_by_text("Which reading?", exact=True)).to_be_visible()
             page.wait_for_timeout(300)
             assert posts["n"] == 0
+            _one_tap(page, "More")
             page.unroute("**/*")
             page.unroute("**/v1/push/settings")
             box = page.locator("#notify input[data-kind=question]")
@@ -1341,6 +1365,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                 lambda route: route.fulfill(status=500, body=b'{"error":"no"}'),
             )
             before = len(_lead_mail(repo))
+            _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("no", exact=True)).to_be_visible()
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
@@ -1385,6 +1410,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                 if route.request.method == "POST"
                 else route.continue_(),
             )
+            _one_tap(page, "More")
             page.locator("#notify input[data-kind=seat]").check()
             expect(page.locator("#notify-note")).to_contain_text(_UNREACHABLE)
             expect(page.locator("#notify-note")).not_to_contain_text("did not subscribe")
