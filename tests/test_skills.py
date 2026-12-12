@@ -990,6 +990,7 @@ def _example_model_problems(label: str, text: str, models: dict[str, set[str]]) 
     for match in _EXAMPLE_MODEL.finditer(text):
         quoted, bare = match.group(1), match.group(2)
         model = quoted or bare
+        model = model.rpartition("#")[0] or model
         if model in _PLACEHOLDER_MODEL or model.startswith("<"):
             continue
         # A quoted model belongs to the harness the example just named.
@@ -1013,6 +1014,8 @@ def _example_model_problems(label: str, text: str, models: dict[str, set[str]]) 
             if "/" not in pair:
                 continue
             harness, model = pair.split("/", 1)
+            # An entry's #EFFORT is not part of its model (F49).
+            model = model.rpartition("#")[0] or model
             if model in _PLACEHOLDER_MODEL or harness == "ID":
                 continue
             listed = models.get(harness)

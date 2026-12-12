@@ -75,7 +75,7 @@ Each role wants a kind of model, not a name. Names, prices, and allowances chang
 - The reviewer: strong, and from another model family than the implementer.
 - The verifier and the researcher: economical and literal, with reliable tool use, called when a task needs them.
 
-Reasoning effort is part of the model id or of the harness's own settings. Judge cost by the accepted task, not the call: a cheap implementer whose work keeps failing review costs more than a stronger one. Spend scarce allowance on the advisors and the reviewer first.
+A role's reasoning effort is set on its harness entry, after the model, as in `ID/MODEL#high`, and rides every turn. Judge cost by the accepted task, not the call: a cheap implementer whose work keeps failing review costs more than a stronger one. Spend scarce allowance on the advisors and the reviewer first.
 
 ## How you decide
 
