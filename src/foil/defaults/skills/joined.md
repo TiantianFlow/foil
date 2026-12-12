@@ -22,7 +22,7 @@ You are the human's own agent, the operator, and you joined the fleet as its lea
 Nobody types into your session. Mail to `lead` and room posts that wake `lead` wait on the board until you look. The brief names the route for your harness:
 
 - A background `foil mail wait`, when your harness wakes you on a finished background command.
-- `foil mail wait --wake`, for a harness that does not resume on a finished command and whose preset has a `wake` command. When something is new, Foil runs that command once, without a shell, with your recorded session id and one line naming each sender and path:
+- `foil mail wait --wake`, for a harness that does not resume on a finished command and whose preset has a `wake` command. When something is new, Foil runs that command once, without a shell, with your recorded session id and one line naming each sender and path, ending with the line that names your instruction file:
 
 ```text
 foil mail wait --wake

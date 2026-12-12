@@ -422,7 +422,6 @@ def raise_lesson(board: Path, seat: str) -> None:
 LESSONS = "Accepted lessons changed. Read them in your instruction file."
 
 
-
 def reminder(path: str) -> str:
     """The wake line for a seat whose harness has no system slot (F24)."""
 

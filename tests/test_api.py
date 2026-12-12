@@ -269,10 +269,18 @@ def test_all_fleets_follows_each_fleets_joined_lead(
     side_lead = _plant(repo, "side", "lead", "user", "not this fleet's caller", "20260930T120002Z")
     capsys.readouterr()
     assert main(["mail", "wait", "--timeout", "0", "--all-fleets", "--json"]) == 0
-    paths = [item["path"] for item in json.loads(capsys.readouterr().out)["items"]]
+    result = json.loads(capsys.readouterr().out)
+    paths = [item["path"] for item in result["items"]]
     assert str(lead_mail.resolve()) in paths
     assert str(side_user.resolve()) in paths
     assert str(side_lead.resolve()) not in paths
+    # Only a fleet with a joined lead and new items names the lead's file (F24).
+    lead_file = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "lead.md"
+    assert result["instructions"] == [{"fleet": "main", "path": str(lead_file.resolve())}]
+    _plant(repo, "side", "user", "lead", "only the human there", "20260930T120004Z")
+    _plant(repo, "side", "lead", "user", "still not this caller", "20260930T120005Z")
+    assert main(["mail", "wait", "--timeout", "0", "--all-fleets", "--json"]) == 0
+    assert "instructions" not in json.loads(capsys.readouterr().out)
     human = _plant(repo, "main", "user", "lead", "for the human here", "20260930T120003Z")
     assert main(["--as", "user", "mail", "wait", "--timeout", "0", "--all-fleets", "--json"]) == 0
     human_paths = [item["path"] for item in json.loads(capsys.readouterr().out)["items"]]

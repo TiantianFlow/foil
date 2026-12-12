@@ -246,14 +246,38 @@ def system_slot(preset: dict[str, Any]) -> bool:
     )
 
 
-def fill_set_env(preset: dict[str, Any], instruction: str) -> dict[str, str]:
-    """``set_env`` with ``{instruction}`` as the file's path, escaped for a JSON string."""
+def fill_set_env(preset: dict[str, Any], instruction: str | None) -> dict[str, str]:
+    """``set_env`` with ``{instruction}`` as the file's path, escaped for a JSON string.
 
-    escaped = json.dumps(instruction, ensure_ascii=False)[1:-1]
-    return {
-        name: value.replace("{instruction}", escaped)
-        for name, value in preset.get("set_env", {}).items()
-    }
+    With no instruction file, as for the master, a JSON list item that is only
+    ``{instruction}`` is dropped, and any other value that holds it is left out.
+    """
+
+    filled = {}
+    for name, value in preset.get("set_env", {}).items():
+        if "{instruction}" not in value:
+            filled[name] = value
+        elif instruction is not None:
+            filled[name] = value.replace(
+                "{instruction}", json.dumps(instruction, ensure_ascii=False)[1:-1]
+            )
+        else:
+            try:
+                pruned = _without_instruction(json.loads(value))
+            except ValueError:
+                continue
+            text = json.dumps(pruned, separators=(",", ":"), ensure_ascii=False)
+            if "{instruction}" not in text:
+                filled[name] = text
+    return filled
+
+
+def _without_instruction(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_without_instruction(item) for item in value if item != "{instruction}"]
+    if isinstance(value, dict):
+        return {key: _without_instruction(item) for key, item in value.items()}
+    return value
 
 
 def _parse_preset(text: str, harness_id: str) -> dict[str, Any]:

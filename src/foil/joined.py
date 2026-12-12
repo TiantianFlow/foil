@@ -470,7 +470,7 @@ def mail_wait(
     if pointers:
         result["pointers"] = pointers
     # Foil does not set a joined lead's system prompt, so each wake names its file (F24).
-    instructions = [] if not items else _joined_instructions(root, fleets)
+    instructions = _joined_instructions(root, list(dict.fromkeys(fleet for fleet, _ in found)))
     if instructions:
         result["instructions"] = instructions
     show_mail_wait(result, as_json=as_json)

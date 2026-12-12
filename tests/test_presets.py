@@ -1064,6 +1064,18 @@ def test_a_preset_may_hand_over_the_plain_text_or_name_the_file_in_set_env(
     filled = fill_set_env(preset, '/a "b"\\c.md')
     assert json.loads(filled["CONFIG"]) == {"instructions": ['/a "b"\\c.md']}
     assert preset["set_env"]["CONFIG"] == config
+    # The master has no instruction file: the list item goes, the rest stays.
+    assert json.loads(fill_set_env(preset, None)["CONFIG"]) == {"instructions": []}
+    opencode = load_preset(tmp_path, "opencode")
+    assert json.loads(fill_set_env(opencode, None)["OPENCODE_CONFIG_CONTENT"]) == {
+        "permission": {"question": "deny"}, "instructions": []
+    }
+    (folder / "grok.toml").write_text(
+        f'{head}start = ["grok", "{{prompt}}"]\nturn = ["grok", "{{session_id}}", "{{prompt}}"]\n'
+        "set_env = { RULES = '{instruction}', KEEP = 'x' }\n",
+        encoding="utf-8",
+    )
+    assert fill_set_env(load_preset(tmp_path, "grok"), None) == {"KEEP": "x"}
     (folder / "grok.toml").write_text(
         f'{head}start = ["grok", "{{prompt}}"]\nturn = ["grok", "{{session_id}}", "{{prompt}}"]\n'
         "set_env = { CONFIG = '{}' }\n",
