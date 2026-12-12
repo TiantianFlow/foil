@@ -287,7 +287,7 @@ def test_scenario_11_a_restart_delivers_the_in_flight_items_again(
         _wait(repo, lambda: len(_turns(repo, "lead")) == 2)
         window = load_registry(repo)["seats"]["lead"]["window_id"]
         subprocess.run(["tmux", "kill-window", "-t", window], check=True)
-        _wait(repo, lambda: _rows(capsys)["lead"]["state"] == "dead")
+        _wait(repo, lambda: _rows(capsys)["lead"]["state"] == "dead", deaths=True)
         assert main(["seat", "resume", "lead"]) == 0
         _wait(repo, lambda: len(_turns(repo, "lead")) == 3)
         first, _, again = _turns(repo, "lead")

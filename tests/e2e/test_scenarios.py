@@ -20,6 +20,8 @@ import pytest
 from foil import __version__
 from foil.board_ops import split_front_matter
 from foil.cli import main
+from foil.errors import FoilError
+from foil.lifecycle import _state as seat_state
 from foil.project import foil_root, store_root
 from foil.store import load_registry
 
@@ -97,11 +99,37 @@ def _logs(repo: Path) -> str:
     return "\n".join(chunks)
 
 
-def _wait(repo: Path, predicate, timeout: float = 90) -> None:
+def _dead(repo: Path) -> set[str]:
+    """Each seat of each fleet whose recorded window no longer runs it, with that window."""
+
+    fleets = foil_root(repo) / "fleets"
+    found: set[str] = set()
+    for fleet in sorted(path.name for path in fleets.glob("*") if path.is_dir()):
+        try:
+            registry = load_registry(repo, fleet)
+        except FoilError:
+            continue
+        for name, record in registry["seats"].items():
+            if seat_state(registry, name, record) == "dead":
+                found.add(f"{fleet}/{name} {record.get('window_id') or '-'}")
+    return found
+
+
+def _wait(repo: Path, predicate, timeout: float = 90, *, deaths: bool = False) -> None:
+    """Wait for ``predicate``. A seat that dies ends the wait at once unless ``deaths``."""
+
     deadline = time.monotonic() + timeout
+    checked = time.monotonic()
+    dead: set[str] = set()
     while time.monotonic() < deadline:
         if predicate():
             return
+        if not deaths and time.monotonic() - checked >= 1:
+            # Dead on two checks a second apart, on the same window, is not a launch in progress.
+            now = _dead(repo)
+            if now & dead:
+                raise AssertionError(f"died: {', '.join(sorted(now & dead))}\n{_logs(repo)}")
+            dead, checked = now, time.monotonic()
         time.sleep(0.2)
     raise AssertionError(f"timed out\n{_logs(repo)}")
 
@@ -1154,3 +1182,21 @@ def test_e2e_harness_override_rewrites_the_three_templates(
     _prepare(tmp_path, "scenario-6", monkeypatch, fake=False)
     text = (store_root() / "mapping.toml").read_text(encoding="utf-8")
     assert text.count('harness = "codex"') >= 3
+
+
+def test_a_wait_ends_at_once_when_a_seat_dies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _prepare(tmp_path, "scenario-2", monkeypatch)
+    try:
+        assert main(["seat", "spawn", "lead"]) == 0
+        window = load_registry(repo)["seats"]["lead"]["window_id"]
+        subprocess.run(["tmux", "kill-window", "-t", window], check=True)
+        started = time.monotonic()
+        with pytest.raises(AssertionError, match=f"died: main/lead {window}"):
+            _wait(repo, lambda: False, timeout=30)
+        assert time.monotonic() - started < 10
+        with pytest.raises(AssertionError, match="timed out"):
+            _wait(repo, lambda: False, timeout=3, deaths=True)
+    finally:
+        _close(repo)

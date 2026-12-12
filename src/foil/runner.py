@@ -1113,6 +1113,11 @@ def execute_turn(
         code = child.wait(timeout=timeout)
         code = 128 - code if code < 0 else code
     except subprocess.TimeoutExpired:
+        # Reap the turn first: its zombie would keep the group check waiting.
+        with contextlib.suppress(OSError):
+            os.killpg(child.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            child.wait(timeout=LEFTOVER_GRACE)
         end_group(child.pid)
         child.wait()
         code = -1
