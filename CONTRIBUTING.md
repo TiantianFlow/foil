@@ -46,7 +46,9 @@ uv run --frozen --extra dev pytest
 ```
 
 pytest runs the tests in parallel, one worker per CPU (pytest-xdist's
-`-n auto`). Add `-n 0` to run them in one process, for example to use
+`-n auto`), and an idle worker takes queued tests from a busy one
+(`--dist worksteal`), so the slow end-to-end scenarios do not all queue on
+one worker. Add `-n 0` to run them in one process, for example to use
 `pdb` or to time a single test.
 
 The end-to-end tests start real tmux sessions. The default tier points

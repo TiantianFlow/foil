@@ -191,6 +191,92 @@ def test_a_turn_killed_by_a_signal_records_128_plus_n(tmp_path: Path) -> None:
         runner.wait()
 
 
+def test_a_timed_out_turn_ends_without_waiting_out_the_leftover_grace(tmp_path: Path) -> None:
+    """The turn's own exited process is not a leftover in its group (F43)."""
+
+    from foil.runner import LEFTOVER_GRACE, execute_turn
+
+    runner = Runner(_write(tmp_path, _plan(tmp_path)))
+    children: list[subprocess.Popen | None] = []
+    started = time.monotonic()
+    code = execute_turn(
+        [sys.executable, "-c", "import time; time.sleep(600)"],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+        timeout=1,
+        learn=False,
+        relay=None,
+        on_child=children.append,
+        end_group=runner._end_group,
+    )
+    elapsed = time.monotonic() - started
+    assert code == -1
+    assert children[0] is not None and children[0].returncode is not None
+    assert children[-1] is None
+    assert elapsed < 1 + LEFTOVER_GRACE
+
+
+def test_a_timed_out_turn_that_ignores_sigterm_is_killed_after_one_grace(tmp_path: Path) -> None:
+    """A turn that ignores the stop signal is killed after one grace, not two (F43)."""
+    from foil.runner import LEFTOVER_GRACE, execute_turn
+
+    runner = Runner(_write(tmp_path, _plan(tmp_path)))
+    children: list[subprocess.Popen | None] = []
+    script = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"
+    started = time.monotonic()
+    code = execute_turn(
+        [sys.executable, "-c", script],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+        timeout=1,
+        learn=False,
+        relay=None,
+        on_child=children.append,
+        end_group=runner._end_group,
+    )
+    elapsed = time.monotonic() - started
+    assert code == -1
+    assert children[0] is not None and children[0].returncode == -signal.SIGKILL
+    assert elapsed < 1 + LEFTOVER_GRACE + 1
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
+def test_a_timed_out_turn_s_leftover_processes_are_ended(tmp_path: Path) -> None:
+    """A process the timed-out turn left in its group is ended too (F43)."""
+    from foil.runner import execute_turn
+
+    runner = Runner(_write(tmp_path, _plan(tmp_path)))
+    pid_file = tmp_path / "leftover.pid"
+    leftover = (
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"
+    )
+    script = (
+        "import subprocess, sys, time; "
+        f"p = subprocess.Popen([sys.executable, '-c', {leftover!r}]); "
+        f"open({str(pid_file)!r}, 'w').write(str(p.pid)); time.sleep(600)"
+    )
+    code = execute_turn(
+        [sys.executable, "-c", script],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+        timeout=1,
+        learn=False,
+        relay=None,
+        on_child=lambda child: None,
+        end_group=runner._end_group,
+    )
+    assert code == -1
+    pid = int(pid_file.read_text())
+    _until(lambda: not Path(f"/proc/{pid}").exists() or "Z" in _proc_state(pid), timeout=5)
+
+
+def _proc_state(pid: int) -> str:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return "Z"
+
+
 def test_stopping_the_runner_ends_the_turn_and_its_children(tmp_path: Path) -> None:
     child = tmp_path / "child.pid"
     (tmp_path / "probe.py").write_text(
@@ -451,8 +537,7 @@ def test_timeouts_before_a_session_pause_after_the_retry_waits(tmp_path: Path) -
     save_record(board, "seat-1", seeded)
     runner = _run(tmp_path, plan)
     try:
-        # Each timed-out turn pays the runner's leftover grace before the next wait.
-        _until(lambda: load_record(board, "seat-1")["paused"], timeout=45)
+        _until(lambda: load_record(board, "seat-1")["paused"])
         record = load_record(board, "seat-1")
         assert record["failures"] == 4
         assert record["last_exit"] == -1
@@ -648,6 +733,8 @@ def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
         assert len(notes) == 1
         assert "seat-1 is on turn 25 of this session" in notes[0]
         assert "foil seat renew seat-1" in notes[0]
+        # The runner saves the marker just after the mail file exists.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True, timeout=5)
         stored = load_record(board, "seat-1")
         assert stored["turns"] == TURN_LIMIT and stored["turns_reminded"] is True
         # A later turn of the same session does not mail again.
