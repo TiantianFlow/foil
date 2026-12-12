@@ -97,7 +97,7 @@ foil-ai = { workspace = true }
 foil-bridge = { workspace = true }
 
 [tool.pytest.ini_options]
-addopts = "-ra -n auto"
+addopts = "-ra -n auto --dist worksteal"
 testpaths = ["tests"]
 pythonpath = ["src", "addons/bridge/src", "."]
 markers = [
