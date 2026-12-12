@@ -1116,10 +1116,13 @@ def execute_turn(
         # Reap the turn first: its zombie would keep the group check waiting.
         with contextlib.suppress(OSError):
             os.killpg(child.pid, signal.SIGTERM)
-        with contextlib.suppress(subprocess.TimeoutExpired):
+        try:
             child.wait(timeout=LEFTOVER_GRACE)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(OSError):
+                os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
         end_group(child.pid)
-        child.wait()
         code = -1
     end_group(child.pid)
     if reader is not None:
