@@ -589,6 +589,7 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                         instruction
                     )
                 elif harness == "codex":
+                    assert flags.count("-c") == 1, harness
                     given = flags[flags.index("-c") + 1]
                     assert given == "developer_instructions=" + json.dumps(
                         text, ensure_ascii=False
@@ -598,7 +599,9 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                 # No entry here names an effort, so no turn passes one.
                 assert turn["effort"] == "", harness
                 assert not {"--effort", "--variant"} & set(flags), harness
-                assert not any("model_reasoning_effort" in flag for flag in flags), harness
+                assert not any(
+                    flag.startswith("model_reasoning_effort=") for flag in flags
+                ), harness
             if harness in ("claude", "codex"):
                 assert "Re-read" not in first["prompt"] + second["prompt"], harness
                 assert text.split("\n", 1)[0] not in first["prompt"], harness
@@ -633,7 +636,7 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
         _close(repo)
 
 
-def test_stand_ins_run_each_entrys_effort_in_the_form_its_docs_give(
+def test_scenario_16_with_effort_each_stand_in_runs_it_in_its_documented_form(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     stand_ins: Path,

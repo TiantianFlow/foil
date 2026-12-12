@@ -37,14 +37,20 @@ def _flags(name: str, argv: list[str]) -> tuple[dict[str, str], set[str], list[s
     while index < len(rest):
         token = rest[index]
         if (token in valued and index + 1 < len(rest)
-                and (token not in values or token in _REPEATED)
                 and rest[index + 1] and not rest[index + 1].startswith("-")):
+            if token in values and token not in _REPEATED:
+                # Stricter than the CLIs, which may take the last one: catches a
+                # preset that passes the same flag twice.
+                raise SystemExit(f"{name} stand-in: repeated flag {token}")
             if token == "-c":
                 key, equals, value = rest[index + 1].partition("=")
                 if not equals or key not in _CODEX_KEYS:
                     raise SystemExit(f"codex stand-in: unexpected -c {key}")
+                if not value:
+                    raise SystemExit(f"codex stand-in: empty -c {key}")
                 configs[key] = value  # a later -c for the same key wins, as in codex
-            values[token] = rest[index + 1]
+            else:
+                values[token] = rest[index + 1]
             index += 2
             continue
         if token in bare and token not in flags:
