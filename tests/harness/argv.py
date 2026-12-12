@@ -1,16 +1,27 @@
 from __future__ import annotations
 
+import sys
+
+# The flags each CLI documents for a headless turn. Effort, per each CLI's docs:
+# `--effort LEVEL` for claude, agy and grok, `--variant NAME` for opencode, and
+# `-c model_reasoning_effort=LEVEL` for codex, whose `-c` may be given more than once.
 _SHAPES = {
     "claude": ({"-p", "--disallowedTools", "--session-id", "--resume", "--model",
-                "--permission-mode", "--append-system-prompt-file"}, set(), []),
-    "agy": ({"-p", "--output-format", "--conversation", "--model"},
+                "--permission-mode", "--append-system-prompt-file", "--effort"}, set(), []),
+    "agy": ({"-p", "--output-format", "--conversation", "--model", "--effort"},
             {"--dangerously-skip-permissions"}, []),
-    "grok": ({"-p", "--session-id", "--resume", "--model"}, {"--always-approve"}, []),
+    "grok": ({"-p", "--session-id", "--resume", "--model", "--effort"},
+             {"--always-approve"}, []),
     "codex": (
         {"--model", "-c"}, {"--json", "--dangerously-bypass-approvals-and-sandbox"}, ["exec"]
     ),
-    "opencode": ({"--format", "--session", "--model"}, {"--auto"}, ["run"]),
+    "opencode": ({"--format", "--session", "--model", "--variant"}, {"--auto"}, ["run"]),
 }
+_REPEATED = {"-c"}
+_CODEX_KEYS = ("developer_instructions", "model_reasoning_effort")
+# Claude Code 2.1.346 lists these in --help, and for any other value prints this
+# warning and runs at its default effort.
+_CLAUDE_LEVELS = ("low", "medium", "high", "xhigh", "max")
 
 
 def _flags(name: str, argv: list[str]) -> tuple[dict[str, str], set[str], list[str]]:
@@ -18,15 +29,28 @@ def _flags(name: str, argv: list[str]) -> tuple[dict[str, str], set[str], list[s
     if argv[: len(words)] != words:
         raise SystemExit(f"{name} stand-in: expected {' '.join(words)}")
     values: dict[str, str] = {}
+    configs: dict[str, str] = {}
     flags: set[str] = set()
     positional: list[str] = []
     rest = argv[len(words):]
     index = 0
     while index < len(rest):
         token = rest[index]
-        if (token in valued and index + 1 < len(rest) and token not in values
+        if (token in valued and index + 1 < len(rest)
                 and rest[index + 1] and not rest[index + 1].startswith("-")):
-            values[token] = rest[index + 1]
+            if token in values and token not in _REPEATED:
+                # Stricter than the CLIs, which may take the last one: catches a
+                # preset that passes the same flag twice.
+                raise SystemExit(f"{name} stand-in: repeated flag {token}")
+            if token == "-c":
+                key, equals, value = rest[index + 1].partition("=")
+                if not equals or key not in _CODEX_KEYS:
+                    raise SystemExit(f"codex stand-in: unexpected -c {key}")
+                if not value:
+                    raise SystemExit(f"codex stand-in: empty -c {key}")
+                configs[key] = value  # a later -c for the same key wins, as in codex
+            else:
+                values[token] = rest[index + 1]
             index += 2
             continue
         if token in bare and token not in flags:
@@ -36,7 +60,26 @@ def _flags(name: str, argv: list[str]) -> tuple[dict[str, str], set[str], list[s
         else:
             positional.append(token)
         index += 1
+    values.update({f"-c {key}": value for key, value in configs.items()})
     return values, flags, positional
+
+
+def effort(name: str, argv: list[str]) -> str:
+    """Return the reasoning effort the CLI would run this turn at, empty for its default."""
+
+    if name == "foil-fake":
+        return ""
+    values = _flags(name, argv)[0]
+    if name == "codex":
+        return values.get("-c model_reasoning_effort", "")
+    if name == "opencode":
+        return values.get("--variant", "")
+    level = values.get("--effort", "")
+    if name == "claude" and level and level not in _CLAUDE_LEVELS:
+        print(f"Warning: Unknown --effort value '{level}' — ignoring it and using the "
+              f"default effort. Valid values: {', '.join(_CLAUDE_LEVELS)}.", file=sys.stderr)
+        return ""
+    return level
 
 
 def parse(name: str, argv: list[str]) -> tuple[str, str, bool]:
@@ -69,8 +112,6 @@ def parse(name: str, argv: list[str]) -> tuple[str, str, bool]:
     if name == "codex":
         if "--json" not in flags:
             raise SystemExit("codex stand-in: --json")
-        if "-c" in values and not values["-c"].startswith("developer_instructions="):
-            raise SystemExit("codex stand-in: expected developer_instructions")
         if len(positional) == 1:
             return positional[0], "", True
         if len(positional) == 3 and positional[0] == "resume" and positional[1]:

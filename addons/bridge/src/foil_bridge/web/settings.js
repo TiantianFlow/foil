@@ -62,7 +62,8 @@ async function post(path, payload) {
 }
 
 function pairLabel(entry) {
-  return entry.model ? entry.id + "/" + entry.model : entry.id;
+  const label = entry.model ? entry.id + "/" + entry.model : entry.id;
+  return entry.effort ? label + "#" + entry.effort : label;
 }
 
 function orderOf(list) {

@@ -7,6 +7,7 @@ Notable changes to Foil, newest first.
 ### Added
 
 - **An architect advises the lead on structure and design.** Hard design calls no longer fall to the lead or to whichever seat is free. `foil init` now writes an `architect` role beside the other default roles. It proposes how the work splits into tasks, the design and its invariants, and how each task is verified. When one piece of work fails twice for the same kind of reason, it proposes a change that removes that kind of failure. It recommends and the lead decides.
+- **Each role can set its reasoning effort.** A roster entry takes an effort beside its model, as `effort = "high"` in `mapping.toml` or `harness=claude/opus#high` with `foil roster update`, and Foil passes it to that harness on every turn: `--effort` for Claude Code, Grok, and Antigravity, `-c model_reasoning_effort=` for Codex, and `--variant` for OpenCode. Before this, effort could only ride in a model id or in the harness's own settings, for every seat at once. Spawn and renew record it on the seat, a fallback runs at its own entry's effort, `foil seat model NAME MODEL#EFFORT` and `foil seat renew NAME --harness ID/MODEL#EFFORT` change it, `seat list` shows it, and the Bridge keeps it when you reorder a list. Foil does not check the level, because each harness says the levels depend on the model. The Claude Code, Codex, and OpenCode flags were checked against each installed CLI's `--help`; the Grok and Antigravity flags only against their docs, and no turn has run with an effort yet.
 
 ### Changed
 
