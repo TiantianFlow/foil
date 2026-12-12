@@ -144,7 +144,7 @@ Re-check each preset's model ids in `src/foil/defaults/harnesses.toml` against t
 
 `fake` has no vendor model list.
 
-Re-check each preset's `effort` words against the same docs and the CLI's `--help`: `--effort` for `agy`, `claude`, and `grok`, `-c model_reasoning_effort=` for `codex`, and `--variant` for `opencode`. Foil keeps no list of levels, so check only the flag.
+Re-check each preset's `effort` words against the same docs and the CLI's `--help`: `--effort` for `agy`, `claude`, and `grok`, `-c model_reasoning_effort=` for `codex` (codex 0.177 labels `-c` deprecated but has no dedicated effort flag), and `--variant` for `opencode`. Foil keeps no list of levels, so check only the flag.
 
 Run the live tier against each harness CLI installed and logged in on your
 machine, with `FOIL_E2E_HARNESS` naming one harness per run, and commit

@@ -1104,13 +1104,10 @@ def _fallback(
     model: str,
     permission: str,
     instruction: str,
-    effort: str = "",
 ) -> list[dict]:
     """The argv of each model a failed turn moves to, in order (F48)."""
 
-    models = fallback_models(
-        root, template["name"], template["harness"], preset["id"], model, effort=effort
-    )
+    models = fallback_models(root, template["name"], template["harness"], preset["id"], model)
     return [
         {
             "model": item["model"],
@@ -1158,7 +1155,7 @@ def _write_plan(
         **argv,
         "model": model,
         "fallback": _fallback(
-            root, template, preset, model, template["permission"], str(instruction), effort
+            root, template, preset, model, template["permission"], str(instruction)
         ),
         "session_key": preset["session_key"],
         "session_id": session_id,
@@ -1995,7 +1992,7 @@ def _swapped_plan(
         plan["model"] = model
         # The new model is the seat's own. The rest of the list follows it.
         plan["fallback"] = _fallback(
-            root, template, preset, model, permission, str(plan["instruction"]), effort
+            root, template, preset, model, permission, str(plan["instruction"])
         )
         scan(plan)
     except (OSError, ValueError, FoilError) as exc:

@@ -254,6 +254,33 @@ def test_seat_model_sets_or_keeps_the_effort(
     assert main(["seat", "model", "worker", "opus#lo w"]) == 1
 
 
+def test_a_dead_seat_s_new_effort_is_what_resume_launches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _launch(monkeypatch)
+    _worker(repo, [("claude", "sonnet", "high")])
+    _started(repo, "worker")
+    assert main(["seat", "model", "worker", "sonnet#low"]) == 0
+    assert load_registry(repo)["seats"]["worker"]["effort"] == "low"
+    assert main(["seat", "resume", "worker"]) == 0
+    assert _after(_plan(repo, "worker")["turn"], "--effort") == "low"
+
+
+def test_an_alive_seat_s_renew_plan_carries_the_effort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _launch(monkeypatch)
+    _worker(repo, [("claude", "sonnet", "high")])
+    _handoff(repo, "worker")
+    _alive(monkeypatch)
+    assert main(["seat", "renew", "worker", "--harness", "claude/opus#max"]) == 0
+    plan = _plan(repo, "worker")
+    assert _after(plan["start"], "--effort") == "max" and _after(plan["start"], "--model") == "opus"
+    assert (fleet_dir(repo) / "run" / "turns" / "worker.renew").is_file()
+
+
 def test_renew_keeps_the_effort_on_its_own_harness_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -279,7 +306,7 @@ def test_renew_keeps_the_effort_on_its_own_harness_only(
     assert seat() == ("claude", "sonnet", "high")
 
 
-def test_a_fallback_runs_at_its_entry_s_effort_or_the_seat_s(
+def test_a_fallback_runs_at_its_own_entry_s_effort(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     entries = [
@@ -288,8 +315,9 @@ def test_a_fallback_runs_at_its_entry_s_effort_or_the_seat_s(
         {"id": "claude", "model": "haiku", "effort": "low"},
     ]
     root = Path("/nonexistent")
-    found = fallback_models(root, "worker", entries, "claude", "sonnet", None, "high")
-    assert found == [{"model": "opus", "effort": "high"}, {"model": "haiku", "effort": "low"}]
+    found = fallback_models(root, "worker", entries, "claude", "sonnet")
+    # The levels depend on the model, so an entry with no effort passes none.
+    assert found == [{"model": "opus", "effort": ""}, {"model": "haiku", "effort": "low"}]
     repo = _repo(tmp_path, monkeypatch)
     _launch(monkeypatch)
     _worker(
@@ -297,7 +325,7 @@ def test_a_fallback_runs_at_its_entry_s_effort_or_the_seat_s(
     )
     fallback = _plan(repo, "worker")["fallback"]
     assert [(item["model"], _after(item["turn"], "--effort")) for item in fallback] == [
-        ("opus", "high"),
+        ("opus", None),
         ("haiku", "low"),
     ]
     assert {key for item in fallback for key in item} == {"model", "start", "turn"}

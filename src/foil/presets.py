@@ -711,14 +711,13 @@ def fallback_models(
     harness: str,
     model: str,
     fleet: str | None = None,
-    effort: str = "",
 ) -> list[dict[str, str]]:
     """The models a failed turn of a seat on ``harness``/``model`` moves to, in order (F48).
 
     The role's list as spawn reads it, kept to the seat's harness, because a
     session cannot move to another harness. The order starts after the seat's
     own model and wraps, so each seat falls back through the rest of the list.
-    Each keeps its entry's effort, or the seat's ``effort`` when it sets none.
+    Each runs at its own entry's effort: the levels depend on the model.
     """
 
     rows = [item for item in fleet_overrides(toplevel, fleet) if item["role"] == role]
@@ -736,7 +735,7 @@ def fallback_models(
     found: list[dict[str, str]] = []
     for item in pairs:
         if item["model"] != model and item["model"] not in [seen["model"] for seen in found]:
-            found.append({"model": item["model"], "effort": item.get("effort") or effort})
+            found.append({"model": item["model"], "effort": item.get("effort", "")})
     return found
 
 
