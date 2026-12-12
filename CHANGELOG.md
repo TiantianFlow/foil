@@ -2,6 +2,21 @@
 
 Notable changes to Foil, newest first.
 
+## Unreleased
+
+### Added
+
+- **An architect advises the lead on structure and design.** Hard design calls no longer fall to the lead or to whichever seat is free. `foil init` now writes an `architect` role beside the other default roles. It proposes how the work splits into tasks, the design and its invariants, and how each task is verified. When one piece of work fails twice for the same kind of reason, it proposes a change that removes that kind of failure. It recommends and the lead decides.
+
+### Changed
+
+- **The lead coordinates, and buys hard thinking from advisors.** A fleet now runs like a small software team in three nested loops. The lead stays for the whole goal on an economical long-context model: it explores, splits the goal into tasks, runs each task, integrates, and takes the next slice. The `requirements-analyst`, the `architect`, and a researcher as the explorer are called for the few decisions and big reads that need them. The lead's instructions name the kind of model each role wants, not model names, so your mapping stays the place for names and prices.
+- **Each task runs in a squad that reviews its own rounds.** An economical implementer and a strong reviewer on another model family work the task in their own room, so their rounds do not fill the lead's context. The reviewer runs the tests on the commit itself. A verifier joins only for checks beyond code, such as a browser or the real checkout, and runs the full suite once a slice is merged.
+- **Review loops end in two rounds, with a clear next step.** Fleet boards showed implementers passing 97% of their own results while reviewers failed about half, and one review loop ran seven failed rounds. Now after two failed rounds the squad hands back, and the lead does not judge the code itself: it decides what kind of failure it is and who settles it, whether the architect, the requirements analyst or you, a stronger implementer, a second reviewer, or a researcher.
+- **Seats carry a smaller fixed prompt and read the rest when they need it.** A launched lead's always-loaded instructions drop from about 46 KB to about 31 KB, and a worker's from about 16 KB to about 12.5 KB, so a small lead model keeps its context for the goal. How to spawn and renew seats, rooms, the roster, the checklist, methods, and lessons now sit in sections Foil writes for each seat, and the core names when to read each one. Every rule a seat must follow without being asked stays in the core. N10 caps each seat's core, persona included, at 40 KiB, measured for a launched lead, a joined lead, and workers, in place of a 30 KB check that measured only the joined lead without its persona.
+- **Instruction rules were audited against what they are for.** Rules that were rules of thumb from earlier designs were changed or dropped: the persistent lead no longer renews itself every 25 turns, only at the end of a slice or near its context limit; a squad seat about to finish its task just finishes; a worker given part of a fix does that part instead of refusing the task; the reviewer, not an unnamed acceptance owner, runs the full suite once per round; and the skills no longer repeat the contracts and command list the instruction file already gives.
+- Squads run side by side only once the goal branch has a green check, and any seat may stop the line. The requirements analyst names the guarantee for shared state and the docs claims a reviewer may check, and a fix for a class of finding adds one test for the whole class.
+
 ## [0.7.4] - 2026-12-10
 
 `foil --version` prints 0.7.4.

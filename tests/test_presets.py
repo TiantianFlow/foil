@@ -518,6 +518,7 @@ def test_init_copies_every_persona_and_keeps_an_edit(
     packaged = files("foil").joinpath("defaults", "personas")
     names = sorted(path.name for path in packaged.iterdir() if path.name.endswith(".md"))
     assert names == [
+        "architect.md",
         "documentation-writer.md",
         "domain-designer.md",
         "implementer.md",
@@ -543,6 +544,7 @@ def test_init_copies_every_persona_and_keeps_an_edit(
         "reviewer",
         "researcher",
         "requirements-analyst",
+        "architect",
         "ux-designer",
         "verifier",
         "role-designer",

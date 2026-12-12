@@ -1029,7 +1029,11 @@ def test_f24_instruction_offers_unanswered_room_threads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _repo(tmp_path, monkeypatch)
+    from foil.lifecycle import _skill_parts
+
     lead = _instruction(repo, "lead", load_template(repo, "lead"), restarted=False)
+    # The room rules a lead needs to reply are in its on-demand Room section (F24).
+    lead += "\n".join(_skill_parts(repo, "lead", True, False)[1].values())
     worker = _instruction(
         repo, "implementer-1", load_template(repo, "implementer"), restarted=False
     )

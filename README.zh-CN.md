@@ -26,7 +26,7 @@
 ```text
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
-它会安装运筹并启动主座 `lead`。`foil init` 会在 `mapping.toml` 的默认映射和 `roles.toml` 的角色模板里写好能覆盖整个循环的名册：`implementer`、`reviewer`、`researcher`、`requirements-analyst`、`ux-designer`、`verifier` 和 `role-designer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
+它会安装运筹并启动主座 `lead`。`foil init` 会在 `mapping.toml` 的默认映射和 `roles.toml` 的角色模板里写好能覆盖整个循环的名册：`implementer`、`reviewer`、`researcher`、`requirements-analyst`、`architect`、`ux-designer`、`verifier` 和 `role-designer`。先自己把每个 CLI 运行一次，接受更新、首次运行和意见征集提示；它把这些留给你。只把主座设成 `auto` 不会让工人席位无人值守，所以无人值守前请先读[限制](#限制)。
 
 你的 Agent 始终是你的操作员：它为每个目标启动一个主座，把主座的问题带给你，你同意后再合并；目标由主座推进，具体工作由席位完成。你想亲自把握某个决定时，Agent 可以暂时加入主座，但这时每个舰队事件都消耗它自己的 token，所以加入是可选的，那个决定做完它就离开。
 ### 手动操作

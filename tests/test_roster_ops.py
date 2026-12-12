@@ -95,7 +95,7 @@ def test_roster_list_json_format(project: Path, capsys: pytest.CaptureFixture[st
     data = json.loads(out)
     assert "templates" in data
     assert "personas" in data
-    assert len(data["templates"]) == 8  # the default roles
+    assert len(data["templates"]) == 9  # the default roles
     assert isinstance(data["personas"], list)
     assert data["personas"]
     assert {"name", "description"} <= set(data["personas"][0])
