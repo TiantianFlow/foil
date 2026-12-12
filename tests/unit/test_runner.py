@@ -733,6 +733,8 @@ def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
         assert len(notes) == 1
         assert "seat-1 is on turn 25 of this session" in notes[0]
         assert "foil seat renew seat-1" in notes[0]
+        # The runner saves the marker just after the mail file exists.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True, timeout=5)
         stored = load_record(board, "seat-1")
         assert stored["turns"] == TURN_LIMIT and stored["turns_reminded"] is True
         # A later turn of the same session does not mail again.
