@@ -228,6 +228,17 @@ def test_a_fleet_override_row_carries_its_effort(
     assert main(["seat", "spawn", "worker", "--name", "second"]) == 0
     seat = load_registry(repo)["seats"]["second"]
     assert (seat["harness"], seat["model"], seat["effort"]) == ("claude", "opus", "high")
+    # A fallback reads those rows the same way: each keeps the entry's effort
+    # unless it sets its own.
+    overrides.write_text(
+        '[[override]]\nrole = "worker"\nmodel = "opus"\n'
+        '[[override]]\nrole = "worker"\nmodel = "haiku"\n'
+        '[[override]]\nrole = "worker"\nmodel = "sonnet"\neffort = "low"\n',
+        encoding="utf-8",
+    )
+    entries = [{"id": "claude", "model": "sonnet", "effort": "high"}]
+    found = fallback_models(repo, "worker", entries, "claude", "opus", "main")
+    assert found == [{"model": "haiku", "effort": "high"}, {"model": "sonnet", "effort": "low"}]
 
 
 def test_seat_model_sets_or_keeps_the_effort(

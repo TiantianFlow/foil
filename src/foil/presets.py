@@ -722,9 +722,14 @@ def fallback_models(
 
     rows = [item for item in fleet_overrides(toplevel, fleet) if item["role"] == role]
     if rows:
-        # A model-only row keeps the id of a one-entry list, as spawn does.
-        alone = entries[0]["id"] if len(entries) == 1 else ""
-        listed = [{**row, "id": row["id"] or alone} for row in rows]
+        # A model-only row keeps the id of a one-entry list, and its effort unless
+        # the row sets one, as spawn does.
+        alone = entries[0] if len(entries) == 1 else {"id": "", "effort": ""}
+        listed = [
+            row if row["id"] else
+            {**row, "id": alone["id"], "effort": row["effort"] or alone["effort"]}
+            for row in rows
+        ]
     else:
         listed = entries
     pairs = [item for item in listed if item["id"] == harness]
