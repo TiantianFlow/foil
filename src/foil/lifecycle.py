@@ -580,6 +580,45 @@ def _for_lead(text: str, *, joined: bool) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).strip()
 
 
+_ON_DEMAND = re.compile(r"^<!-- on demand: (.+) -->$")
+
+
+def _instruction_path(root: Path, seat: str) -> Path:
+    return (fleet_dir(root) / "run" / "instructions" / f"{seat}.md").resolve()
+
+
+def _skill_parts(root: Path, seat: str, lead: bool, joined: bool) -> tuple[str, dict[Path, str]]:
+    """The seat's role skill: the always-loaded core, and each on-demand section's file (F24)."""
+
+    text = _builtin("skills", "lead.md" if lead else "worker.md").strip()
+    if lead:
+        text = _for_lead(text, joined=joined)
+    # A heading inside a code fence is example text, not a section.
+    parts: list[list[str]] = [[]]
+    fenced = False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        if line.startswith("## ") and not fenced:
+            parts.append([])
+        parts[-1].append(line)
+    # Its own folder per seat, so no seat name can reach another seat's file. Not
+    # resolved, so the write's symlink check still sees a linked folder.
+    folder = fleet_dir(root) / "run" / "sections" / seat
+    core: list[str] = []
+    files: dict[Path, str] = {}
+    for lines in parts:
+        mark = _ON_DEMAND.match(lines[1]) if len(lines) > 1 else None
+        if not mark:
+            core.append("\n".join(lines))
+            continue
+        slug = re.sub(r"[^a-z0-9]+", "-", lines[0][3:].lower()).strip("-")
+        path = folder / f"{slug}.md"
+        files[path] = "\n".join([lines[0], "", *lines[2:]]).strip() + "\n"
+        core.append(f"{lines[0]}\n\n{mark.group(1)}, read `{path}`.\n")
+    return "\n".join(core).strip(), files
+
+
 def _persona_line(template: dict) -> str:
     return persona_text(template).strip() or "none"
 
@@ -612,9 +651,7 @@ def _instruction(
 ) -> str:
     board = (fleet_dir(root) / "board").resolve()
     lead = template["name"] == "lead"
-    skill_text = _builtin("skills", "lead.md" if lead else "worker.md").strip()
-    if lead:
-        skill_text = _for_lead(skill_text, joined=joined)
+    skill_text, _ = _skill_parts(root, seat, lead, joined)
     work = (
         "Stay in your worktree. Do not modify the project toplevel. "
         "Killing you will not delete your branch."
@@ -950,7 +987,7 @@ def _write_instruction(
     system: bool = False,
     predecessor: tuple[str, str] | None = None,
 ) -> Path:
-    path = (fleet_dir(root) / "run" / "instructions" / f"{seat}.md").resolve()
+    path = _instruction_path(root, seat)
     board = _board(root)
     lock = record_path(board, seat).with_suffix(".lock")
     lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -1009,6 +1046,10 @@ def _render_instruction(
         reread = f"Re-read `{path}` after your harness compacts this conversation, or when unsure."
     text = f"{body}\n{reread}\n"
     scan(text)
+    _, sections = _skill_parts(root, seat, template["name"] == "lead", joined)
+    for section, section_text in sections.items():
+        scan(section_text)
+        write_bytes(section, section_text.encode())
     write_bytes(path, text.encode())
     return path
 

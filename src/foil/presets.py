@@ -72,6 +72,7 @@ DEFAULT_ROLES = (
     "reviewer",
     "researcher",
     "requirements-analyst",
+    "architect",
     "ux-designer",
     "verifier",
     "role-designer",

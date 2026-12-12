@@ -1082,10 +1082,9 @@ def test_skills_keep_seat_context_small() -> None:
     for sentence in (
         "Hand off at milestones too, and when `foil seat list` shows 25 turns",
         "Foil only reminds you. It does not renew the seat.",
-        "when your own wake says turn 25 of this session",
+        "When your own wake says turn 25 of this session, check your context",
         "Do not mail a checkpoint into a seat that keeps running.",
-        "A re-check after a fix checks the fix and every acceptance item that failed before",
-        "A full test suite runs once per round, by the seat that owns acceptance",
+        "The reviewer runs the full suite on the commit once per round",
         "New mail or a post starts your next turn, so end your turn instead of polling.",
         "double the wait",
         "`--members` on a reply sets the whole list",
@@ -1094,6 +1093,7 @@ def test_skills_keep_seat_context_small() -> None:
         assert sentence in lead, sentence
     assert "When the lead asks for a handoff, or your context is nearly full" in worker
     assert "read it instead of running the suite again" in worker
+    assert "A re-check after a fix checks the fix and every finding that failed before" in worker
     assert "You do not open a room." in worker
 
 
@@ -1135,6 +1135,12 @@ def test_each_lead_reads_only_its_own_paragraphs(
     launched = _instruction(
         repo, "lead", {"name": "lead", "worktree": False, "persona": "none"}, restarted=False
     )
+    from foil.lifecycle import _skill_parts
+
+    # The launched and joined paragraphs of on-demand sections are filtered too (F24).
+    joined_core = joined
+    joined += "\n".join(_skill_parts(repo, "lead", True, True)[1].values())
+    launched += "\n".join(_skill_parts(repo, "lead", True, False)[1].values())
     for text in (joined, launched):
         assert "<!--" not in text
     for line in (
@@ -1154,9 +1160,9 @@ def test_each_lead_reads_only_its_own_paragraphs(
     ):
         assert line in joined, line
     assert "## Dialogs" not in joined
-    assert joined.count("foil send user") == 1
+    assert joined_core.count("foil send user") == 1
     assert "not with `foil send user`" in joined
-    assert joined.count("## Roster") == 1
+    assert joined_core.count("## Roster") == 1
     for line in (
         "New mail or a post starts your next turn",
         "foil send user",
@@ -1165,4 +1171,66 @@ def test_each_lead_reads_only_its_own_paragraphs(
         assert line in launched, line
     for line in ("Nothing starts a turn for you", "The human reads your chat", "# Joined lead"):
         assert line not in launched, line
-    assert len(joined.encode()) < 30_000
+
+
+def test_each_seat_core_stays_under_n10(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """N10: a seat's always-loaded file, persona included, stays under 40 KiB."""
+    from foil.lifecycle import _instruction, init_project
+    from foil.presets import load_template
+
+    repo = tmp_path.resolve()
+    subprocess.run(["git", "-C", str(repo), "init", "--quiet"], check=True, capture_output=True)
+    monkeypatch.chdir(repo)
+    init_project(str(repo))
+    seats = [("lead", "lead", False), ("lead", "lead", True)]
+    seats += [(f"{role}-1", role, False) for role in ("implementer", "reviewer", "verifier")]
+    for seat, role, joined in seats:
+        text = _instruction(repo, seat, load_template(repo, role), restarted=False, joined=joined)
+        assert len(text.encode()) < 40 * 1024, (seat, joined, len(text.encode()))
+        assert "<!-- on demand" not in text
+
+
+def test_on_demand_sections_split_cleanly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F24: a heading inside a code fence is not a section, and each section has its own file."""
+    from foil.lifecycle import _skill_parts, init_project
+
+    repo = tmp_path.resolve()
+    subprocess.run(["git", "-C", str(repo), "init", "--quiet"], check=True, capture_output=True)
+    monkeypatch.chdir(repo)
+    init_project(str(repo))
+    for seat, lead, joined in (("lead", True, False), ("lead", True, True), ("w.x", False, False)):
+        core, sections = _skill_parts(repo, seat, lead, joined)
+        assert sections, seat
+        for text in (core, *sections.values()):
+            assert text.count("```") % 2 == 0, seat
+        assert len({path.name for path in sections}) == len(sections)
+        for path in sections:
+            assert path.parent.name == seat
+            assert f"read `{path}`." in core
+    skill = (SKILLS / "lead.md").read_text(encoding="utf-8")
+    marked = re.findall(r"^## (.+)\n<!-- on demand: ", skill, flags=re.MULTILINE)
+    assert len(marked) == len(set(marked))
+
+
+def test_a_linked_sections_folder_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F24: section files are never written through a symlink outside the store."""
+    from foil.errors import FoilError
+    from foil.lifecycle import _write_instruction, init_project
+    from foil.presets import load_template
+    from foil.store import fleet_dir
+
+    repo = (tmp_path / "repo").resolve()
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "--quiet"], check=True, capture_output=True)
+    monkeypatch.chdir(repo)
+    init_project(str(repo))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    run = fleet_dir(repo) / "run"
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "sections").symlink_to(outside)
+    with pytest.raises(FoilError, match="refusing symlink"):
+        _write_instruction(repo, "lead", load_template(repo, "lead"), restarted=False)
+    assert list(outside.rglob("*")) == []

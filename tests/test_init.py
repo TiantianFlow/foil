@@ -97,7 +97,8 @@ def test_init_prints_the_pointer_and_the_lead_permission(
     pointer = f"Read {operator_skill()}, then start a fleet. My goal: <goal>."
     ask = (
         "permission: lead auto, implementer auto, reviewer auto, researcher auto, "
-        "requirements-analyst auto, ux-designer auto, verifier auto, role-designer auto."
+        "requirements-analyst auto, architect auto, ux-designer auto, verifier auto, "
+        "role-designer auto."
     )
     rule = (
         "ask stops a seat at its first approval prompt; auto asks the harness to skip "
@@ -130,7 +131,7 @@ def test_init_prints_the_pointer_and_the_lead_permission(
     ) in first.out
     assert (
         "Wrote templates: lead, implementer, reviewer, researcher, requirements-analyst, "
-        "ux-designer, verifier, role-designer\n"
+        "architect, ux-designer, verifier, role-designer\n"
     ) in first.out
     assert "documentation-writer" in first.out
     lead = store_root() / "roles.toml"
@@ -141,7 +142,7 @@ def test_init_prints_the_pointer_and_the_lead_permission(
     second = capsys.readouterr()
     assert (
         "Left templates: lead, implementer, reviewer, researcher, requirements-analyst, "
-        "ux-designer, verifier, role-designer\n"
+        "architect, ux-designer, verifier, role-designer\n"
     ) in second.out
     assert "Wrote templates: none" in second.out
     assert second.out.startswith(f"foil {__version__}\n")
@@ -409,7 +410,8 @@ def test_init_adds_the_cycle_roles_to_an_install_that_has_only_the_core_three(
     assert main(["init"]) == 0
     out = capsys.readouterr().out
     assert (
-        "Wrote templates: researcher, requirements-analyst, ux-designer, verifier, role-designer\n"
+        "Wrote templates: researcher, requirements-analyst, architect, ux-designer, verifier, "
+        "role-designer\n"
     ) in out
     assert "Left templates: lead, implementer, reviewer\n" in out
     after = {item["id"]: item for item in read_roles(repo) or []}
@@ -419,6 +421,7 @@ def test_init_adds_the_cycle_roles_to_an_install_that_has_only_the_core_three(
         "reviewer",
         "researcher",
         "requirements-analyst",
+        "architect",
         "ux-designer",
         "verifier",
         "role-designer",

@@ -734,14 +734,13 @@ def test_launch_prompt_inlines_the_skill_and_only_system_presets_gain_a_flag(
         ).read_text(encoding="utf-8")
         assert Path(plan["instruction"]).read_text(encoding="utf-8") == text
         assert plan["start"].count("{prompt}") == 1
-        skill = "lead.md" if seat == "lead" else "worker.md"
-        packaged = Path(__file__).resolve().parents[1] / "src" / "foil" / "defaults" / "skills"
-        skill_text = (packaged / skill).read_text(encoding="utf-8").strip()
-        if seat == "lead":
-            from foil.lifecycle import _for_lead
+        from foil.lifecycle import _skill_parts
 
-            skill_text = _for_lead(skill_text, joined=False)
+        skill_text, sections = _skill_parts(repo, seat, seat == "lead", False)
         assert skill_text in text
+        for section, section_text in sections.items():
+            assert f"read `{section}`" in text
+            assert section.read_text(encoding="utf-8") == section_text
         reread = (
             foil_root(repo) / "fleets" / "main" / "run" / "instructions" / f"{seat}.md"
         ).resolve()
