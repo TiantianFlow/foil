@@ -9,6 +9,8 @@
 [[harness]]
 id = "agy"
 transcript = ""
+# No instructions: agy reads rules only from files it discovers, and headless mode
+# has no flag for one, so each wake names the instruction file instead (F24).
 unverified = ["start", "turn", "session-key", "permission-auto", "model-swap"]
 # stream-json prints conversation_id on its first line, so a killed turn keeps its id.
 start = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--model", "{model}"]
@@ -65,14 +67,16 @@ auto = ["--dangerously-bypass-approvals-and-sandbox"]
 [[harness]]
 id = "opencode"
 transcript = "opencode"
-unverified = ["start", "turn", "session-key", "permission-auto", "set-env-question-deny", "model-swap"]
+unverified = ["start", "turn", "session-key", "permission-auto", "set-env-question-deny", "instructions", "model-swap"]
 start = ["opencode", "run", "{permission}", "--format", "json", "--model", "{model}", "{prompt}"]
 turn = ["opencode", "run", "{permission}", "--format", "json", "--session", "{session_id}", "--model", "{model}", "{prompt}"]
 session_id = "output"
 session_key = "sessionID"
 env = []
-# The question tool is off: nobody reads a turn while it runs.
-set_env = { OPENCODE_CONFIG_CONTENT = '{"permission":{"question":"deny"}}' }
+# The question tool is off: nobody reads a turn while it runs. The role is one of
+# OpenCode's instruction files, added after its own prompt and AGENTS.md files.
+# opencode run has no flag for one, so it rides in this inline config.
+set_env = { OPENCODE_CONFIG_CONTENT = '{"permission":{"question":"deny"},"instructions":["{instruction}"]}' }
 models = ["anthropic/claude-sonnet-4-5", "openai/gpt-5.5"]
 
 [harness.permission]
@@ -82,9 +86,12 @@ auto = ["--auto"]
 [[harness]]
 id = "grok"
 transcript = "grok"
-unverified = ["start", "turn", "permission-auto", "model-swap"]
-start = ["grok", "-p", "{prompt}", "--session-id", "{session_id}", "--model", "{model}"]
-turn = ["grok", "-p", "{prompt}", "--resume", "{session_id}", "--model", "{model}"]
+unverified = ["start", "turn", "permission-auto", "instructions", "model-swap"]
+start = ["grok", "-p", "{prompt}", "--session-id", "{session_id}", "--model", "{model}", "{instructions}"]
+turn = ["grok", "-p", "{prompt}", "--resume", "{session_id}", "--model", "{model}", "{instructions}"]
+# --rules appends text to Grok's own system prompt. It takes no file, so the runner
+# fills the text in each turn.
+instructions = ["--rules", "{instruction_text}"]
 session_id = "generated"
 env = []
 models = ["grok-4.7"]

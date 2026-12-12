@@ -5,7 +5,7 @@ _SHAPES = {
                 "--permission-mode", "--append-system-prompt-file"}, set(), []),
     "agy": ({"-p", "--output-format", "--conversation", "--model"},
             {"--dangerously-skip-permissions"}, []),
-    "grok": ({"-p", "--session-id", "--resume", "--model"}, {"--always-approve"}, []),
+    "grok": ({"-p", "--session-id", "--resume", "--model", "--rules"}, {"--always-approve"}, []),
     "codex": (
         {"--model", "-c"}, {"--json", "--dangerously-bypass-approvals-and-sandbox"}, ["exec"]
     ),

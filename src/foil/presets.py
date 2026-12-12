@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import tomllib
@@ -21,8 +22,9 @@ _PLACEHOLDERS = (
     "{permission}",
     "{instructions}",
 )
-# What a preset's instructions may name: the instruction file, or its text as a TOML string.
-INSTRUCTION_PLACEHOLDERS = ("{instruction}", "{instruction_toml}")
+# What a preset's instructions may name: the instruction file, or its text, as a TOML
+# string or as it is.
+INSTRUCTION_PLACEHOLDERS = ("{instruction}", "{instruction_toml}", "{instruction_text}")
 WAKE_PLACEHOLDERS = ("{session_id}", "{text}")
 _PRESET_KEYS = {
     "id",
@@ -106,7 +108,7 @@ def _strings(
 
 
 def _instruction_tokens(value: Any) -> list[str]:
-    """Tokens that may hold ``{instruction}`` or ``{instruction_toml}`` inside a longer one."""
+    """Tokens that may hold an instruction placeholder inside a longer one."""
 
     if (
         not isinstance(value, list)
@@ -114,7 +116,9 @@ def _instruction_tokens(value: Any) -> list[str]:
         or any("\x00" in item for item in value)
     ):
         _fail("preset")
-    bare = [item.replace("{instruction_toml}", "").replace("{instruction}", "") for item in value]
+    bare = list(value)
+    for name in INSTRUCTION_PLACEHOLDERS:
+        bare = [item.replace(name, "") for item in bare]
     if any("{" in item or "}" in item for item in bare):
         _fail("preset")
     if not any(a != b for a, b in zip(value, bare, strict=True)):
@@ -232,6 +236,24 @@ def _set_env(raw: Any, forwarded: list[str]) -> dict[str, str]:
         values[name] = value
     assert_no_secret(values)
     return values
+
+
+def system_slot(preset: dict[str, Any]) -> bool:
+    """The CLI gets the instruction file as system instructions on every turn (F23)."""
+
+    return preset.get("instructions") is not None or any(
+        "{instruction}" in value for value in preset.get("set_env", {}).values()
+    )
+
+
+def fill_set_env(preset: dict[str, Any], instruction: str) -> dict[str, str]:
+    """``set_env`` with ``{instruction}`` as the file's path, escaped for a JSON string."""
+
+    escaped = json.dumps(instruction, ensure_ascii=False)[1:-1]
+    return {
+        name: value.replace("{instruction}", escaped)
+        for name, value in preset.get("set_env", {}).items()
+    }
 
 
 def _parse_preset(text: str, harness_id: str) -> dict[str, Any]:

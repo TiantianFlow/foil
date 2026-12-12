@@ -64,6 +64,7 @@ def main() -> int:
         "argv": [name, *arguments], "prompt": prompt, "session": session, "first": first,
         "stdin": "tty" if sys.stdin.isatty() else sys.stdin.read(), "cwd": cwd,
         "home": str(home), "start": time.monotonic(),
+        "config": os.environ.get("OPENCODE_CONFIG_CONTENT"),
     }
     record_path = directory / f"{turn:03d}.json"
     path = sessions.location(name, home, cwd, session, details["day"])

@@ -593,14 +593,26 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                     assert given == "developer_instructions=" + json.dumps(
                         text, ensure_ascii=False
                     )
+                elif harness == "grok":
+                    # The role is appended to the system prompt on every turn (#236).
+                    assert flags[flags.index("--rules") + 1] == text
+                elif harness == "opencode":
+                    # The inline config lists the instruction file on every turn (#236).
+                    config = json.loads(turn["config"])
+                    assert config["instructions"] == [str(instruction)], harness
                 else:
                     assert "-c" not in flags and "--append-system-prompt-file" not in flags
-            if harness in ("claude", "codex"):
+            if harness != "agy":
                 assert "Re-read" not in first["prompt"] + second["prompt"], harness
                 assert text.split("\n", 1)[0] not in first["prompt"], harness
             else:
+                # agy has no system slot: the file opens the first prompt, and every
+                # later wake names it again for after a compaction (#236).
                 assert first["prompt"].startswith(text.split("\n", 1)[0]), harness
-                assert "Re-read" not in second["prompt"], harness
+                assert second["prompt"].endswith(
+                    f"Your instructions are in {instruction}. "
+                    "Re-read it if your harness compacted this conversation.\n"
+                ), harness
             assert first["home"] == second["home"] == os.environ["HOME"]
             transcript = _transcript(seat)
             if harness == "agy":

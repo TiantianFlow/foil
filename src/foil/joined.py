@@ -15,8 +15,9 @@ from foil.board import items_for, write_mail
 from foil.errors import FoilError
 from foil.events import leave_flush, notice_flush
 from foil.journal import note, sent
-from foil.lifecycle import _state, _write_instruction, handoff_on_board
+from foil.lifecycle import _instruction_path, _state, _write_instruction, handoff_on_board
 from foil.presets import load_preset, load_template
+from foil.runner import reminder
 from foil.store import (
     SAFE_ID,
     SCHEMA_VERSION,
@@ -342,9 +343,13 @@ def leave_lead(root: Path) -> None:
     print("lead left. Mail to lead queues until a lead joins or is spawned.")
 
 
-def _wake(argv: list[str], session: str, items: list[dict[str, str]]) -> None:
+def _wake(
+    argv: list[str], session: str, items: list[dict[str, str]], tail: list[dict[str, str]]
+) -> None:
     listed = "; ".join(f"{item['from']} {item['path']}" for item in items)
-    values = {"{session_id}": session, "{text}": f"foil: {len(items)} new: {listed}"}
+    notes = "".join(f". {reminder(row['path'])}" for row in tail)
+    text = f"foil: {len(items)} new: {listed}{notes}"
+    values = {"{session_id}": session, "{text}": text}
     try:
         child = subprocess.Popen(
             [values.get(token, token) for token in argv],
@@ -402,6 +407,10 @@ def show_mail_wait(result: dict, *, as_json: bool) -> None:
     for item in result.get("pointers") or []:
         line = f"The human mailed {item['to']} directly: {item['time']} {item['path']}"
         print(f"{item['fleet']} {line}" if item.get("fleet") else line)
+    # The reminder goes to stderr: scripts read stdout one mail per line (F41).
+    for item in result.get("instructions") or []:
+        line = reminder(item["path"])
+        print(f"{item['fleet']} {line}" if item.get("fleet") else line, file=sys.stderr)
 
 
 def mail_wait(
@@ -460,13 +469,27 @@ def mail_wait(
     result = {"items": items, "quiet": quiet}
     if pointers:
         result["pointers"] = pointers
+    # Foil does not set a joined lead's system prompt, so each wake names its file (F24).
+    instructions = [] if not items else _joined_instructions(root, fleets)
+    if instructions:
+        result["instructions"] = instructions
     show_mail_wait(result, as_json=as_json)
     sys.stdout.flush()
     if wake_argv and items:
-        _wake(wake_argv, session, [item for _fleet, item in found])
+        _wake(wake_argv, session, [item for _fleet, item in found], instructions)
     if joined(root) and actor(root) == "lead":
         notice_flush(fleet_dir(root))
     return result
+
+
+def _joined_instructions(root: Path, fleets: list[str | None]) -> list[dict[str, str]]:
+    rows = []
+    for fleet in fleets:
+        with in_fleet(fleet):
+            if actor(root) == "lead" and joined(root):
+                row = {"path": str(_instruction_path(root, "lead"))}
+                rows.append(row if fleet is None else {**row, "fleet": fleet})
+    return rows
 
 
 def _printed(root: Path, item_path: str) -> None:
