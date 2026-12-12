@@ -644,6 +644,8 @@ def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
             return mailbox.is_dir() and any(mailbox.glob("*.md"))
 
         _until(mailed)
+        # The runner writes the mail, then the record that says it was sent.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True)
         notes = [path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")]
         assert len(notes) == 1
         assert "seat-1 is on turn 25 of this session" in notes[0]
