@@ -307,6 +307,41 @@ def test_stand_ins_refuse_an_unknown_flag_and_codex_queue_is_kept(tmp_path, monk
     assert list(Path.home().rglob("*")) == [path] and not (tmp_path / "run").exists()
 
 
+def test_stand_ins_take_effort_only_in_each_clis_documented_form(
+    tmp_path, monkeypatch, stand_ins
+):
+    monkeypatch.setenv("FOIL_SEAT_ID", "fixture")
+    forms = {
+        "agy": ["--effort", "high"],
+        "claude": ["--effort", "high"],
+        "grok": ["--effort", "high"],
+        "codex": ["-c", "model_reasoning_effort=high"],
+        "opencode": ["--variant", "high"],
+    }
+    runs = iter(range(100))
+
+    def run(harness, extra):
+        # Each run gets its own fleet, found from the instruction path in its prompt.
+        instructions = tmp_path / f"fleet-{next(runs)}" / "run" / "instructions" / "fixture.md"
+        args = _args(harness, f"Fixture instruction: {instructions}", instructions)
+        words = {"codex": 1, "opencode": 1}.get(harness, 0)
+        return _invoke(stand_ins / harness, [*args[:words], *extra, *args[words:]], tmp_path)
+
+    for harness, form in forms.items():
+        taken = run(harness, form)
+        assert taken.returncode == 0, (harness, taken.stderr)
+        for other, wrong in forms.items():
+            if wrong[0] != form[0]:
+                assert run(harness, wrong).returncode != 0, (harness, other)
+    # Claude Code warns about a level it does not list and runs at its default.
+    warned = run("claude", ["--effort", "huge"])
+    assert warned.returncode == 0, warned.stderr
+    assert "Unknown --effort value 'huge'" in warned.stderr
+    # Codex takes -c more than once, and any other config key is still refused.
+    refused = run("codex", ["-c", "model=other"])
+    assert refused.returncode != 0 and "model" in refused.stderr
+
+
 def test_capture_exports_only_a_complete_sanitized_session(tmp_path):
     raw = tmp_path / "raw"
     raw.mkdir()
