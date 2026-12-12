@@ -53,7 +53,19 @@ def main() -> int:
         known[session] = {"day": datetime.now(UTC).strftime("%Y/%m/%d"), "count": 0}
         state["current"] = session
     turn = state.get("count", 0)
+    config = script.load(root / "run" / "fake.json" if master else fake / f"{seat}.json")
+    fault_list = config.get("faults") or []
+    fault = fault_list[turn] if turn < len(fault_list) else {}
+    fault = fault if isinstance(fault, dict) else {}
     details = known[session]
+    # What the model sees: its CLI's system text, then the session's prompts.
+    # A `compact` fault drops the earlier prompts, as a harness compaction may.
+    if fault.get("compact"):
+        details["history"] = []
+    details.setdefault("history", []).append(prompt)
+    system = argv.system(name, arguments, os.environ.get("OPENCODE_CONFIG_CONTENT"))
+    role = script.role(root / "run" / "instructions" / f"{actor}.md", system,
+                       "\n".join(details["history"]))
     number = details["count"]
     details["count"] += 1
     state["count"] = turn + 1
@@ -64,7 +76,7 @@ def main() -> int:
         "argv": [name, *arguments], "prompt": prompt, "session": session, "first": first,
         "stdin": "tty" if sys.stdin.isatty() else sys.stdin.read(), "cwd": cwd,
         "home": str(home), "start": time.monotonic(),
-        "config": os.environ.get("OPENCODE_CONFIG_CONTENT"),
+        "config": os.environ.get("OPENCODE_CONFIG_CONTENT"), "role": role,
     }
     record_path = directory / f"{turn:03d}.json"
     path = sessions.location(name, home, cwd, session, details["day"])
@@ -75,10 +87,6 @@ def main() -> int:
     if name == "foil-fake":
         print(f"foil-fake {actor} turn {number}", flush=True)
 
-    config = script.load(root / "run" / "fake.json" if master else fake / f"{seat}.json")
-    fault_list = config.get("faults") or []
-    fault = fault_list[turn] if turn < len(fault_list) else {}
-    fault = fault if isinstance(fault, dict) else {}
     stopped = faults.interrupt(fault, root, fake, actor)
     tools = []
     if stopped is None:

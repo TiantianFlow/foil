@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+import tomllib
+from pathlib import Path
+
 _SHAPES = {
     "claude": ({"-p", "--disallowedTools", "--session-id", "--resume", "--model",
                 "--permission-mode", "--append-system-prompt-file"}, set(), []),
@@ -87,3 +91,32 @@ def queue(argv: list[str]) -> dict[str, str]:
             or any(not value or value.startswith("-") for value in argv[2:5:2])):
         raise SystemExit("codex stand-in: queue --thread ID --message TEXT --resume")
     return {"thread": argv[2], "message": argv[4]}
+
+
+def system(name: str, argv: list[str], config: str | None) -> str:
+    """The text each CLI's docs say it adds to its own system prompt on this turn.
+
+    `claude` reads `--append-system-prompt-file`, `codex` the `developer_instructions`
+    config value, `grok` `--rules`, and `opencode` each file in its inline config's
+    `instructions` list. `agy` has no such input.
+    """
+
+    if name in ("foil-fake", "agy"):
+        return ""
+    values, _flags_seen, _positional = _flags(name, argv)
+    if name == "claude":
+        return _text(values.get("--append-system-prompt-file", ""))
+    if name == "codex":
+        given = values.get("-c", "")
+        return tomllib.loads("v = " + given.split("=", 1)[1])["v"] if given else ""
+    if name == "grok":
+        return values.get("--rules", "")
+    listed = json.loads(config).get("instructions", []) if config else []
+    return "\n".join(_text(file) for file in listed)
+
+
+def _text(file: str) -> str:
+    """A named file's text. A file that is not there adds nothing."""
+
+    path = Path(file)
+    return path.read_text(encoding="utf-8") if file and path.is_file() else ""

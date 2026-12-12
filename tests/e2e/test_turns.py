@@ -552,7 +552,8 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
         seats = []
         for number, harness in enumerate(pairs, start=1):
             seat = f"implementer-{number}"
-            _script(repo, seat, {"steps": [
+            # The harness compacts the conversation before the second turn (#236).
+            _script(repo, seat, {"faults": [{}, {"compact": True}], "steps": [
                 {"when": {"mail_contains": "turn"}, "do": [{"send": "lead", "text": "ok"}]}
             ]})
             assert main(["seat", "spawn", "implementer", "--task", "first turn"]) == 0
@@ -581,6 +582,12 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
             assert recorded == first["session"], harness
             instruction = _fleet(repo, "main") / "run" / "instructions" / f"{seat}.md"
             text = instruction.read_text(encoding="utf-8")
+            # Each stand-in builds what its model sees from the CLI's documented
+            # inputs. After the compaction, the role is still in view.
+            if harness == "agy":
+                assert (first["role"], second["role"]) == ("conversation", "named")
+            else:
+                assert first["role"] == second["role"] == "system", harness
             for turn in (first, second):
                 flags = turn["argv"]
                 if harness == "claude":
