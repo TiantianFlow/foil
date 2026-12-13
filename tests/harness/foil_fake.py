@@ -32,6 +32,7 @@ def main() -> int:
     if bool(seat) == master:
         raise SystemExit("foil-fake: expected a seat or master identity")
     prompt, session, first = argv.parse(name, arguments)
+    effort = argv.effort(name, arguments)
     session = session or str(uuid.uuid4())
     if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
         raise SystemExit("foil-fake: invalid session id")
@@ -74,6 +75,7 @@ def main() -> int:
     cwd = str(Path.cwd())
     record = {
         "argv": [name, *arguments], "prompt": prompt, "session": session, "first": first,
+        "effort": effort,
         "stdin": "tty" if sys.stdin.isatty() else sys.stdin.read(), "cwd": cwd,
         "home": str(home), "start": time.monotonic(),
         "config": os.environ.get("OPENCODE_CONFIG_CONTENT"), "role": role,

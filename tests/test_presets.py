@@ -805,7 +805,7 @@ def test_legacy_string_harness_loads_as_one_entry() -> None:
     loaded = parse_template_text(
         'harness = "claude"\nmodel = "opus"\nworktree = false\npermission = "ask"\n'
     )
-    assert loaded["harness"] == [{"id": "claude", "model": "opus"}]
+    assert loaded["harness"] == [{"id": "claude", "model": "opus", "effort": ""}]
 
 
 def test_one_entry_list_always_selects_that_entry() -> None:

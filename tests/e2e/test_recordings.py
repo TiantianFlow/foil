@@ -307,6 +307,83 @@ def test_stand_ins_refuse_an_unknown_flag_and_codex_queue_is_kept(tmp_path, monk
     assert list(Path.home().rglob("*")) == [path] and not (tmp_path / "run").exists()
 
 
+def test_stand_ins_take_effort_only_in_each_clis_documented_form(
+    tmp_path, monkeypatch, stand_ins
+):
+    monkeypatch.setenv("FOIL_SEAT_ID", "fixture")
+    forms = {
+        "agy": ["--effort", "high"],
+        "claude": ["--effort", "high"],
+        "grok": ["--effort", "high"],
+        "codex": ["-c", "model_reasoning_effort=high"],
+        "opencode": ["--variant", "high"],
+    }
+    runs = iter(range(100))
+
+    def run(harness, extra):
+        # Each run gets its own fleet, found from the instruction path in its prompt.
+        fleet = tmp_path / f"fleet-{next(runs)}"
+        instructions = fleet / "run" / "instructions" / "fixture.md"
+        args = _args(harness, f"Fixture instruction: {instructions}", instructions)
+        words = {"codex": 1, "opencode": 1}.get(harness, 0)
+        done = _invoke(stand_ins / harness, [*args[:words], *extra, *args[words:]], tmp_path)
+        record = fleet / "run" / "fake" / "fixture.turns" / "000.json"
+        return done, json.loads(record.read_text()) if record.exists() else None
+
+    for harness, form in forms.items():
+        taken, record = run(harness, form)
+        assert taken.returncode == 0, (harness, taken.stderr)
+        assert record["effort"] == "high", harness
+        for other, wrong in forms.items():
+            if wrong[0] != form[0]:
+                refused, _ = run(harness, wrong)
+                assert refused.returncode != 0, (harness, other)
+                assert "unknown flag" in refused.stderr, (harness, other, refused.stderr)
+        repeated, _ = run(harness, [*form, *form])
+        if harness == "codex":
+            assert repeated.returncode == 0, repeated.stderr
+        else:
+            assert repeated.returncode != 0 and "repeated flag" in repeated.stderr, harness
+    # Claude Code warns about a level it does not list and runs at its default.
+    warned, record = run("claude", ["--effort", "huge"])
+    assert warned.returncode == 0, warned.stderr
+    assert "Unknown --effort value 'huge'" in warned.stderr
+    assert record["effort"] == ""
+    # Codex takes -c more than once, and the later value for a key wins.
+    later, record = run(
+        "codex", ["-c", "model_reasoning_effort=low", "-c", "model_reasoning_effort=high"]
+    )
+    assert later.returncode == 0 and record["effort"] == "high", later.stderr
+    # Any other config key, and an empty value, are refused.
+    refused, _ = run("codex", ["-c", "model=other"])
+    assert refused.returncode != 0 and "unexpected -c model" in refused.stderr
+    refused, _ = run("codex", ["-c", "model_reasoning_effort="])
+    assert refused.returncode != 0 and "empty -c model_reasoning_effort" in refused.stderr
+
+
+def test_recorded_argv_shapes_tell_effort_from_instructions():
+    instruction = "/fleet/run/instructions/fixture.md"
+    shapes = {
+        "claude": (["-p", "x", "--session-id", SESSION, "--effort", "high"],
+                   ["-p", "<prompt>", "--session-id", "<id>", "--effort", "<effort>"]),
+        "agy": (["-p", "x", "--output-format", "stream-json", "--effort", "high"],
+                ["-p", "<prompt>", "--output-format", "stream-json", "--effort", "<effort>"]),
+        "grok": (["-p", "x", "--session-id", SESSION, "--effort", "high"],
+                 ["-p", "<prompt>", "--session-id", "<id>", "--effort", "<effort>"]),
+        "opencode": (["run", "--format", "json", "--variant", "high", "x"],
+                     ["run", "--format", "json", "--variant", "<effort>", "<prompt>"]),
+        "codex": (["exec", "-c", f"developer_instructions={json.dumps(instruction)}",
+                   "-c", "model_reasoning_effort=high", "--json", "x"],
+                  ["exec", "-c", "developer_instructions=<instruction>",
+                   "-c", "model_reasoning_effort=<effort>", "--json", "<prompt>"]),
+    }
+    for harness, (argv, shape) in shapes.items():
+        if harness == "claude":
+            argv = [*argv, "--disallowedTools", "AskUserQuestion"]
+            shape = [*shape, "--disallowedTools", "AskUserQuestion"]
+        assert recordings.argv_shape(harness, [harness, *argv]) == [harness, *shape], harness
+
+
 def test_capture_exports_only_a_complete_sanitized_session(tmp_path):
     raw = tmp_path / "raw"
     raw.mkdir()

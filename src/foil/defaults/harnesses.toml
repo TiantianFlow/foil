@@ -5,16 +5,18 @@
 # model-swap in unverified: `foil seat model` resumes one session on another model
 # of the same harness. The live check moves a session from one provider's model to
 # another's through the same CLI config and checks the next turn exits 0.
+# effort is the words that pass an entry's reasoning effort, {level}, on every turn.
 
 [[harness]]
 id = "agy"
 transcript = ""
 # No instructions: agy reads rules only from files it discovers, and headless mode
 # has no flag for one, so each wake names the instruction file instead (F24).
-unverified = ["start", "turn", "session-key", "permission-auto", "model-swap"]
+unverified = ["start", "turn", "session-key", "permission-auto", "model-swap", "effort"]
 # stream-json prints conversation_id on its first line, so a killed turn keeps its id.
-start = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--model", "{model}"]
-turn = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--conversation", "{session_id}", "--model", "{model}"]
+start = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--model", "{model}", "{effort}"]
+turn = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--conversation", "{session_id}", "--model", "{model}", "{effort}"]
+effort = ["--effort", "{level}"]
 session_id = "output"
 session_key = "conversation_id"
 env = []
@@ -28,14 +30,15 @@ auto = ["--dangerously-skip-permissions"]
 [[harness]]
 id = "claude"
 transcript = "claude"
-unverified = ["start", "turn", "permission-auto", "instructions", "model-swap"]
+unverified = ["start", "turn", "permission-auto", "instructions", "model-swap", "effort"]
 # AskUserQuestion is off: nobody reads a turn while it runs. The tool list is
 # variadic, so the prompt comes before it and a flag always follows it.
-start = ["claude", "-p", "{prompt}", "--disallowedTools", "AskUserQuestion", "--session-id", "{session_id}", "--model", "{model}", "{instructions}"]
-turn = ["claude", "-p", "{prompt}", "--disallowedTools", "AskUserQuestion", "--resume", "{session_id}", "--model", "{model}", "{instructions}"]
+start = ["claude", "-p", "{prompt}", "--disallowedTools", "AskUserQuestion", "--session-id", "{session_id}", "--model", "{model}", "{effort}", "{instructions}"]
+turn = ["claude", "-p", "{prompt}", "--disallowedTools", "AskUserQuestion", "--resume", "{session_id}", "--model", "{model}", "{effort}", "{instructions}"]
 # The role goes on the end of Claude Code's own system prompt, never in place of it,
 # and on every turn: a resumed session may not keep it.
 instructions = ["--append-system-prompt-file", "{instruction}"]
+effort = ["--effort", "{level}"]
 session_id = "generated"
 env = []
 models = ["sonnet", "opus", "haiku", "fable"]
@@ -47,11 +50,13 @@ auto = ["--permission-mode", "auto"]
 [[harness]]
 id = "codex"
 transcript = "codex"
-unverified = ["start", "turn", "session-key", "permission-auto", "wake-queue", "instructions", "model-swap"]
-start = ["codex", "exec", "{permission}", "{instructions}", "--json", "--model", "{model}", "{prompt}"]
-turn = ["codex", "exec", "{permission}", "{instructions}", "--json", "--model", "{model}", "resume", "{session_id}", "{prompt}"]
+unverified = ["start", "turn", "session-key", "permission-auto", "wake-queue", "instructions", "model-swap", "effort"]
+start = ["codex", "exec", "{permission}", "{instructions}", "{effort}", "--json", "--model", "{model}", "{prompt}"]
+turn = ["codex", "exec", "{permission}", "{instructions}", "{effort}", "--json", "--model", "{model}", "resume", "{session_id}", "{prompt}"]
 # Codex has no file form: the runner fills the text in, as a TOML string, each turn.
 instructions = ["-c", "developer_instructions={instruction_toml}"]
+# A bare word is not TOML, so codex reads it as a string.
+effort = ["-c", "model_reasoning_effort={level}"]
 # Wakes a joined lead's thread with one line naming the new items (F41).
 wake = ["codex", "queue", "--thread", "{session_id}", "--message", "{text}", "--resume"]
 session_id = "output"
@@ -67,9 +72,11 @@ auto = ["--dangerously-bypass-approvals-and-sandbox"]
 [[harness]]
 id = "opencode"
 transcript = "opencode"
-unverified = ["start", "turn", "session-key", "permission-auto", "set-env-question-deny", "instructions", "model-swap"]
-start = ["opencode", "run", "{permission}", "--format", "json", "--model", "{model}", "{prompt}"]
-turn = ["opencode", "run", "{permission}", "--format", "json", "--session", "{session_id}", "--model", "{model}", "{prompt}"]
+unverified = ["start", "turn", "session-key", "permission-auto", "set-env-question-deny", "instructions", "model-swap", "effort"]
+start = ["opencode", "run", "{permission}", "--format", "json", "--model", "{model}", "{effort}", "{prompt}"]
+turn = ["opencode", "run", "{permission}", "--format", "json", "--session", "{session_id}", "--model", "{model}", "{effort}", "{prompt}"]
+# The model's variant: the names come from each model, not from opencode.
+effort = ["--variant", "{level}"]
 session_id = "output"
 session_key = "sessionID"
 env = []
@@ -86,9 +93,10 @@ auto = ["--auto"]
 [[harness]]
 id = "grok"
 transcript = "grok"
-unverified = ["start", "turn", "permission-auto", "instructions", "model-swap"]
-start = ["grok", "-p", "{prompt}", "--session-id", "{session_id}", "--model", "{model}", "{instructions}"]
-turn = ["grok", "-p", "{prompt}", "--resume", "{session_id}", "--model", "{model}", "{instructions}"]
+unverified = ["start", "turn", "permission-auto", "instructions", "model-swap", "effort"]
+start = ["grok", "-p", "{prompt}", "--session-id", "{session_id}", "--model", "{model}", "{effort}", "{instructions}"]
+turn = ["grok", "-p", "{prompt}", "--resume", "{session_id}", "--model", "{model}", "{effort}", "{instructions}"]
+effort = ["--effort", "{level}"]
 # --rules appends text to Grok's own system prompt. It takes no file, so the runner
 # fills the text in each turn.
 instructions = ["--rules", "{instruction_text}"]

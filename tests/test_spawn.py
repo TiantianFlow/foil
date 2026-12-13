@@ -1075,7 +1075,7 @@ def test_an_in_fleet_model_edits_the_fleet_list_and_names_its_harness(
     # An older model-only row becomes a row that names the mapping's harness.
     assert main(["roster", "update", "implementer", "model=big"]) == 0
     assert fleet_overrides(repo) == [
-        {"role": "implementer", "id": "claude", "model": "big", "note": ""}
+        {"role": "implementer", "id": "claude", "model": "big", "effort": "", "note": ""}
     ]
     assert main(["roster", "update", "implementer", "harness=codex/gpt-5.5"]) == 0
     assert main(["roster", "update", "implementer", "model=gpt-6"]) == 0

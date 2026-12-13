@@ -287,7 +287,7 @@ def test_scenario_11_a_restart_delivers_the_in_flight_items_again(
         _wait(repo, lambda: len(_turns(repo, "lead")) == 2)
         window = load_registry(repo)["seats"]["lead"]["window_id"]
         subprocess.run(["tmux", "kill-window", "-t", window], check=True)
-        _wait(repo, lambda: _rows(capsys)["lead"]["state"] == "dead")
+        _wait(repo, lambda: _rows(capsys)["lead"]["state"] == "dead", deaths=True)
         assert main(["seat", "resume", "lead"]) == 0
         _wait(repo, lambda: len(_turns(repo, "lead")) == 3)
         first, _, again = _turns(repo, "lead")
@@ -596,6 +596,7 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                         instruction
                     )
                 elif harness == "codex":
+                    assert flags.count("-c") == 1, harness
                     given = flags[flags.index("-c") + 1]
                     assert given == "developer_instructions=" + json.dumps(
                         text, ensure_ascii=False
@@ -609,6 +610,12 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                     assert config["instructions"] == [str(instruction)], harness
                 else:
                     assert "-c" not in flags and "--append-system-prompt-file" not in flags
+                # No entry here names an effort, so no turn passes one.
+                assert turn["effort"] == "", harness
+                assert not {"--effort", "--variant"} & set(flags), harness
+                assert not any(
+                    flag.startswith("model_reasoning_effort=") for flag in flags
+                ), harness
             if harness != "agy":
                 assert "Re-read" not in first["prompt"] + second["prompt"], harness
                 assert text.split("\n", 1)[0] not in first["prompt"], harness
@@ -644,6 +651,56 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                 assert transcript["tokens"] == {"input": 0, "output": 0}
             else:
                 assert transcript["tokens"] == {"input": 2, "output": 2}
+    finally:
+        _close(repo)
+
+
+def test_scenario_16_with_effort_each_stand_in_runs_it_in_its_documented_form(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stand_ins: Path,
+) -> None:
+    repo = _prepare(tmp_path, "scenario-2", monkeypatch)
+    entries = {
+        "claude": ("sonnet", "high"),
+        "codex": ("gpt-6.1-sol", "xhigh"),
+        "agy": ("gemini-3.8-flash-medium", "low"),
+        "opencode": ("anthropic/claude-sonnet-4-5", "max"),
+        "grok": ("grok-4.7", "medium"),
+    }
+    listed = ",".join(
+        f"{harness}/{model}#{effort}" for harness, (model, effort) in entries.items()
+    )
+    try:
+        assert main(["roster", "update", "implementer", f"harness={listed}"]) == 0
+        assert main(["seat", "spawn", "lead"]) == 0
+        seats = []
+        for number, harness in enumerate(entries, start=1):
+            seat = f"implementer-{number}"
+            _script(repo, seat, {"steps": []})
+            assert main(["seat", "spawn", "implementer", "--task", "first turn"]) == 0
+            assert load_registry(repo)["seats"][seat]["effort"] == entries[harness][1]
+            seats.append((seat, harness))
+        for seat, _harness in seats:
+            _wait(repo, lambda seat=seat: _completed(repo, seat, 1))
+            assert main(["send", seat, "second turn"]) == 0
+        for seat, harness in seats:
+            _wait(repo, lambda seat=seat: _completed(repo, seat, 2))
+            effort = entries[harness][1]
+            for turn in _turns(repo, seat):
+                # Each stand-in reads effort only from its CLI's documented flag.
+                assert turn["effort"] == effort, harness
+                flags = turn["argv"]
+                if harness == "codex":
+                    given = [flags[i + 1] for i, flag in enumerate(flags) if flag == "-c"]
+                    assert given[0].startswith("developer_instructions="), harness
+                    assert given[1:] == [f"model_reasoning_effort={effort}"], harness
+                elif harness == "opencode":
+                    assert flags[flags.index("--variant") + 1] == effort
+                    assert "--effort" not in flags
+                else:
+                    assert flags[flags.index("--effort") + 1] == effort, harness
+                    assert flags.count("--effort") == 1, harness
     finally:
         _close(repo)
 

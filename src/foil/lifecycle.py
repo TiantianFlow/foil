@@ -29,6 +29,7 @@ from foil.presets import (
     TURN_TIMEOUT,
     _builtin,
     _init_check,
+    effort_warning,
     entry_label,
     expand_argv,
     fallback_models,
@@ -47,6 +48,7 @@ from foil.presets import (
     rotation_index,
     rotation_key,
     spawn_entry,
+    split_effort,
     split_harness,
     system_slot,
     write_default_templates,
@@ -1078,8 +1080,10 @@ def _seat_cwd(root: Path, registry: dict, worktree: str) -> Path:
     return root
 
 
-def _model_argv(preset: dict, model: str, permission: str, instruction: str) -> dict:
-    """The start and turn argv on ``model``, with ``{prompt}`` left for the runner."""
+def _model_argv(
+    preset: dict, model: str, permission: str, instruction: str, effort: str = ""
+) -> dict:
+    """The start and turn argv on ``model`` at ``effort``, with ``{prompt}`` left for the runner."""
 
     return {
         kind: expand_argv(
@@ -1089,19 +1093,28 @@ def _model_argv(preset: dict, model: str, permission: str, instruction: str) -> 
             permission=permission,
             turn=kind == "turn",
             instruction=instruction,
+            effort=effort,
         )
         for kind in ("start", "turn")
     }
 
 
 def _fallback(
-    root: Path, template: dict, preset: dict, model: str, permission: str, instruction: str
+    root: Path,
+    template: dict,
+    preset: dict,
+    model: str,
+    permission: str,
+    instruction: str,
 ) -> list[dict]:
     """The argv of each model a failed turn moves to, in order (F48)."""
 
     models = fallback_models(root, template["name"], template["harness"], preset["id"], model)
     return [
-        {"model": item, **_model_argv(preset, item, permission, instruction)}
+        {
+            "model": item["model"],
+            **_model_argv(preset, item["model"], permission, instruction, item["effort"]),
+        }
         for item in models
     ]
 
@@ -1119,11 +1132,12 @@ def _write_plan(
     first: str,
     restarted: bool,
     instruction: Path,
+    effort: str = "",
 ) -> tuple[Path, Path]:
     """The plan the runner runs, and the directory it runs in (F43)."""
 
     cwd = _seat_cwd(root, registry, worktree)
-    argv = _model_argv(preset, model, template["permission"], str(instruction))
+    argv = _model_argv(preset, model, template["permission"], str(instruction), effort)
     forward = list(preset["env"])
     for name in ("PATH", "HOME"):
         if name not in forward:
@@ -1205,6 +1219,7 @@ def _open(
     handoff: Path | None = None,
     branch: str = "",
     predecessor: tuple[str, str] | None = None,
+    effort: str = "",
 ) -> str:
     instruction = _write_instruction(
         root,
@@ -1238,6 +1253,7 @@ def _open(
         first=first,
         restarted=restarted,
         instruction=instruction,
+        effort=effort,
     )
     return _launch(root, registry, seat, plan_path, cwd)
 
@@ -1315,10 +1331,9 @@ def spawn_seat(
     count = rotation_index(registry, role, key)
     chosen = spawn_entry(root, role, loaded["harness"], count)
     model = chosen["model"]
+    effort = chosen.get("effort", "")
     preset = load_preset(root, chosen["id"])
-    warning = model_warning(preset, model)
-    if warning:
-        print(warning, file=sys.stderr)
+    _warn(preset, model, effort)
     native = str(uuid.uuid4()) if preset["session_id"] == "generated" else ""
     lead = registry["seats"].get("lead") or {}
     goal = lead.get("branch", "") if lead.get("state") not in ("joined", "killed") else ""
@@ -1355,6 +1370,7 @@ def spawn_seat(
             first_launch=True,
             task=mailed,
             branch=branch if seat == "lead" else "",
+            effort=effort,
         )
         record = {key: "" for key in SEAT_FIELDS}
         record.update(
@@ -1363,6 +1379,7 @@ def spawn_seat(
                 "template": loaded["name"],
                 "harness": chosen["id"],
                 "model": model,
+                "effort": effort,
                 "window_id": window,
                 "worktree": worktree,
                 "branch": branch,
@@ -1532,6 +1549,7 @@ def _relaunch(
         worktree=record["worktree"],
         session_id=record["session_id"],
         model=record.get("model") or "",
+        effort=record.get("effort") or "",
         record=turns,
         **opened,
     )
@@ -1691,17 +1709,24 @@ def handoff_on_board(root: Path, name: str) -> Path | None:
     return handoff
 
 
-def _named_harness(root: Path, spec: str) -> tuple[str, str, dict]:
-    """The harness and model `--harness ID/MODEL` names. Unknown ids change nothing."""
+def _named_harness(root: Path, spec: str) -> tuple[str, str, str, dict]:
+    """What `--harness ID/MODEL#EFFORT` names. Unknown ids change nothing."""
 
-    harness, model = split_harness(spec)
+    text, effort = split_effort(spec)
+    harness, model = split_harness(text)
     try:
         preset = load_preset(root, harness)
     except FoilError as exc:
         if "unknown harness" in str(exc):
             raise FoilError(f"foil: unknown harness '{shown(harness)}'") from exc
         raise
-    return harness, model, preset
+    return harness, model, effort, preset
+
+
+def _warn(preset: dict, model: str, effort: str) -> None:
+    for warning in (model_warning(preset, model), effort_warning(preset, effort)):
+        if warning:
+            print(warning, file=sys.stderr)
 
 
 def _working(root: Path, registry: dict, name: str, record: dict) -> None:
@@ -1737,6 +1762,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     old_session = prior["session_id"] or session
     old_harness = str(record.get("harness") or "")
     old_model = str(record.get("model") or "")
+    old_effort = str(record.get("effort") or "")
     reserved: dict[str, object] = {}
 
     def apply(fresh: dict) -> None:
@@ -1761,10 +1787,21 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
                 "next": max(count, rotation_index(fresh, role, key)) + 1,
             }
         else:
-            harness_id, model, preset = named
-            chosen = {"id": harness_id, "model": model}
+            # A spec with no effort keeps the seat's, on the same harness only:
+            # each harness names its own levels.
+            harness_id, model, effort, preset = named
+            if not effort and harness_id == old_harness:
+                effort = old_effort
+            chosen = {"id": harness_id, "model": model, "effort": effort}
         native = str(uuid.uuid4()) if preset["session_id"] == "generated" else ""
-        current.update({"harness": chosen["id"], "model": chosen["model"], "session_id": native})
+        current.update(
+            {
+                "harness": chosen["id"],
+                "model": chosen["model"],
+                "effort": chosen.get("effort", ""),
+                "session_id": native,
+            }
+        )
         reserved.update(chosen=chosen, preset=preset, session_id=native, seat=dict(current))
 
     update_registry(root, apply)
@@ -1772,9 +1809,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     preset = reserved["preset"]
     record = reserved["seat"]
     assert isinstance(chosen, dict) and isinstance(preset, dict) and isinstance(record, dict)
-    warning = model_warning(preset, str(chosen["model"]))
-    if warning:
-        print(warning, file=sys.stderr)
+    _warn(preset, str(chosen["model"]), str(chosen.get("effort", "")))
     # Pending until the runner adopts or resume starts, so a clobbered turns file cannot
     # resume the new harness on the old session (output presets included).
     write_bytes(_fresh_path(root, name), b"")
@@ -1833,6 +1868,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
             first="start",
             restarted=False,
             instruction=instruction,
+            effort=record.get("effort") or "",
         )
         write_bytes(record_path(_board(root), name, ".renew"), json.dumps(present).encode())
     note(fleet_dir(root), "renew", seat=name)
@@ -1887,19 +1923,23 @@ def model_seat(root: Path, name: str, model: str) -> None:
         raise FoilError(f"foil: seat '{name}' is killed")
     harness = str(record.get("harness") or "")
     preset = load_preset(root, harness)
+    # MODEL#EFFORT sets both. A bare model keeps the seat's effort.
+    model, effort = split_effort(model)
+    effort = effort or str(record.get("effort") or "")
     model = _swap_target(root, name, harness, preset, model)
     old = str(record.get("model") or "")
-    if model == old:
-        print(f"foil: seat '{name}' is already on {entry_label({'id': harness, 'model': model})}")
+    label = entry_label({"id": harness, "model": model, "effort": effort})
+    if model == old and effort == str(record.get("effort") or ""):
+        print(f"foil: seat '{name}' is already on {label}")
         return
-    warning = model_warning(preset, model)
-    if warning:
-        print(warning, file=sys.stderr)
+    _warn(preset, model, effort)
     window = record.get("window_id") or ""
     session = record.get("session_id") or ""
     # An alive seat's new plan is built before anything is written, so a plan or
     # role that does not load leaves the seat as it was.
-    running = None if state == "dead" else _swapped_plan(root, name, record, preset, model)
+    running = (
+        None if state == "dead" else _swapped_plan(root, name, record, preset, model, effort)
+    )
 
     def apply(fresh: dict) -> None:
         current = fresh["seats"].get(name)
@@ -1916,6 +1956,7 @@ def model_seat(root: Path, name: str, model: str) -> None:
         ):
             raise FoilError(f"foil: seat '{shown(name)}' changed")
         current["model"] = model
+        current["effort"] = effort
 
     update_registry(root, apply)
     if running is None:
@@ -1925,7 +1966,7 @@ def model_seat(root: Path, name: str, model: str) -> None:
         write_bytes((fleet_dir(root) / "run" / "plans" / f"{name}.json").resolve(), running)
         write_bytes(record_path(_board(root), name, ".model"), model.encode())
     note(fleet_dir(root), "model", seat=name, model=model)
-    print(f"foil: seat '{name}' model {entry_label({'id': harness, 'model': model})}")
+    print(f"foil: seat '{name}' model {label}")
 
 
 def _swap_session_model(board: Path, name: str, session: str, model: str) -> None:
@@ -1935,7 +1976,9 @@ def _swap_session_model(board: Path, name: str, session: str, model: str) -> Non
         save_record(board, name, turns)
 
 
-def _swapped_plan(root: Path, name: str, record: dict, preset: dict, model: str) -> bytes:
+def _swapped_plan(
+    root: Path, name: str, record: dict, preset: dict, model: str, effort: str = ""
+) -> bytes:
     """The running plan with only its argv on the new model, built before any write (F47).
 
     The session, opening, restart flag, instruction, directory, and environment
@@ -1947,7 +1990,7 @@ def _swapped_plan(root: Path, name: str, record: dict, preset: dict, model: str)
         plan = load_plan(path)
         template = load_template(root, record["template"])
         permission = template["permission"]
-        plan.update(_model_argv(preset, model, permission, str(plan["instruction"])))
+        plan.update(_model_argv(preset, model, permission, str(plan["instruction"]), effort))
         plan["model"] = model
         # The new model is the seat's own. The rest of the list follows it.
         plan["fallback"] = _fallback(
@@ -2112,6 +2155,7 @@ def seat_rows(
                 "worktree": record["worktree"],
                 "harness": record.get("harness", ""),
                 "model": record.get("model", ""),
+                "effort": record.get("effort", ""),
                 # The model a failed turn moved the seat to, until it returns (F48).
                 "fallback": turns["fallback"] if state == "alive" else "",
                 "description": description,
@@ -2144,6 +2188,7 @@ def seat_list_rows(
         "worktree",
         "harness",
         "model",
+        "effort",
         "fallback",
         "session_id",
         "turn_started",
@@ -2168,14 +2213,18 @@ def show_seat_list(rows: list[dict], *, as_json: bool, archived: bool = False) -
         return
     if archived:
         for row in rows:
-            launched = f"{row['harness']}/{row['model']}" if row["model"] else row["harness"]
+            launched = entry_label(
+                {"id": row["harness"], "model": row["model"], "effort": row.get("effort", "")}
+            )
             print(
                 f"{row['name']}\t{row['template']}\t{row['state']}\t"
                 f"{row['worktree']}\t{launched}\t{row['branch']}"
             )
         return
     for row in rows:
-        launched = f"{row['harness']}/{row['model']}" if row["model"] else row["harness"]
+        launched = entry_label(
+            {"id": row["harness"], "model": row["model"], "effort": row.get("effort", "")}
+        )
         if row.get("fallback"):
             launched = f"{row['harness']}/{row['fallback']} (fallback)"
         lead = f"{row['fleet']}\t" if "fleet" in row else ""
