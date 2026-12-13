@@ -29,7 +29,7 @@ foil init
 ```
 
 ```text
-foil 0.7.4
+foil 0.7.5
 ...
 Project folder: /var/foil/projects/your-repo-1a2b3c
 Read .../site-packages/foil/defaults/skills/operator.md, then start a fleet. My goal: <goal>.
