@@ -30,6 +30,7 @@ from foil.merge import finish_block, merged_mark
 from foil.presets import (
     TURN_TIMEOUT,
     expand_argv,
+    fill_set_env,
     installed_harness,
     load_preset,
     model_warning,
@@ -434,7 +435,7 @@ def _plan_env(preset: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
     for name in ("PATH", "HOME"):
         if name not in forward:
             forward.append(name)
-    environment = {**preset.get("set_env", {}), "FOIL_MASTER": "1"}
+    environment = {**fill_set_env(preset, None), "FOIL_MASTER": "1"}
     for name in ("FOIL_HOME", "XDG_DATA_HOME"):
         value = os.environ.get(name)
         if value:

@@ -33,6 +33,7 @@ from foil.presets import (
     entry_label,
     expand_argv,
     fallback_models,
+    fill_set_env,
     fleet_overrides,
     harnesses_listing,
     installed_harness,
@@ -49,6 +50,7 @@ from foil.presets import (
     spawn_entry,
     split_effort,
     split_harness,
+    system_slot,
     write_default_templates,
 )
 from foil.project import (
@@ -969,7 +971,7 @@ def publish_lessons(root: Path) -> None:
                     first_launch=False,
                     joined=record.get("state") == "joined",
                     branch=record.get("branch", "") if name == "lead" else "",
-                    system=preset.get("instructions") is not None,
+                    system=system_slot(preset),
                     token=token,
                 )
             raise_lesson(board, name)
@@ -1141,7 +1143,7 @@ def _write_plan(
         if name not in forward:
             forward.append(name)
     environment = {
-        **preset.get("set_env", {}),
+        **fill_set_env(preset, str(instruction)),
         "FOIL_SEAT_ID": seat,
         "FOIL_PROJECT": project_key(common_dir(root)),
         "FOIL_FLEET": fleet_id(),
@@ -1163,7 +1165,7 @@ def _write_plan(
         "env": environment,
         "env_forward": forward,
         "instruction": str(instruction),
-        "system": preset.get("instructions") is not None,
+        "system": system_slot(preset),
         "board": str(_board(root)),
         "seat": seat,
         "reader": "user" if seat == "lead" else "lead",
@@ -1228,7 +1230,7 @@ def _open(
         task=task,
         handoff=handoff,
         branch=branch,
-        system=preset.get("instructions") is not None,
+        system=system_slot(preset),
         predecessor=predecessor,
     )
     # The instruction write stores the token. This record was built before that.
@@ -1851,7 +1853,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
     else:
         instruction = _write_instruction(
             root, name, loaded, restarted=False, handoff=handoff, branch=branch,
-            system=preset.get("instructions") is not None,
+            system=system_slot(preset),
             predecessor=(old_harness, old_session),
         )
         _write_plan(

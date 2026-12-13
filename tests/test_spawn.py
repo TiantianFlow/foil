@@ -11,7 +11,7 @@ import pytest
 from foil.cli import main
 from foil.errors import FoilError
 from foil.lifecycle import _git, _refused_worktree
-from foil.presets import BUILTIN_IDS, load_preset
+from foil.presets import BUILTIN_IDS, load_preset, system_slot
 from foil.project import foil_root, store_root
 from foil.store import load_registry, save_registry
 from foil.tmux import TmuxController, TmuxError, TmuxTarget
@@ -745,7 +745,7 @@ def test_launch_prompt_inlines_the_skill_and_only_system_presets_gain_a_flag(
             foil_root(repo) / "fleets" / "main" / "run" / "instructions" / f"{seat}.md"
         ).resolve()
         preset = load_preset(repo, harness)
-        if preset["instructions"] is None:
+        if not system_slot(preset):
             assert plan["system"] is False
             assert (
                 f"Re-read `{reread}` after your harness compacts this conversation, "
@@ -756,6 +756,11 @@ def test_launch_prompt_inlines_the_skill_and_only_system_presets_gain_a_flag(
             assert plan["system"] is True
             assert f"These instructions are also kept in `{reread}`." in text
             assert "whenever you are woken." not in text
+        if harness == "opencode":
+            # The CLI's own config names the file, added after its own prompt (F23).
+            config = json.loads(plan["env"]["OPENCODE_CONFIG_CONTENT"])
+            assert config["instructions"] == [str(reread)]
+            assert config["permission"] == {"question": "deny"}
         allowed = {
             token
             for token in (

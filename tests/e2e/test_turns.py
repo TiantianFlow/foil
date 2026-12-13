@@ -552,7 +552,8 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
         seats = []
         for number, harness in enumerate(pairs, start=1):
             seat = f"implementer-{number}"
-            _script(repo, seat, {"steps": [
+            # The harness compacts the conversation before the second turn (#236).
+            _script(repo, seat, {"faults": [{}, {"compact": True}], "steps": [
                 {"when": {"mail_contains": "turn"}, "do": [{"send": "lead", "text": "ok"}]}
             ]})
             assert main(["seat", "spawn", "implementer", "--task", "first turn"]) == 0
@@ -581,6 +582,12 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
             assert recorded == first["session"], harness
             instruction = _fleet(repo, "main") / "run" / "instructions" / f"{seat}.md"
             text = instruction.read_text(encoding="utf-8")
+            # Each stand-in builds what its model sees from the CLI's documented
+            # inputs. After the compaction, the role is still in view.
+            if harness == "agy":
+                assert (first["role"], second["role"]) == ("conversation", "named")
+            else:
+                assert first["role"] == second["role"] == "system", harness
             for turn in (first, second):
                 flags = turn["argv"]
                 if harness == "claude":
@@ -594,6 +601,13 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                     assert given == "developer_instructions=" + json.dumps(
                         text, ensure_ascii=False
                     )
+                elif harness == "grok":
+                    # The role is appended to the system prompt on every turn (#236).
+                    assert flags[flags.index("--rules") + 1] == text
+                elif harness == "opencode":
+                    # The inline config lists the instruction file on every turn (#236).
+                    config = json.loads(turn["config"])
+                    assert config["instructions"] == [str(instruction)], harness
                 else:
                     assert "-c" not in flags and "--append-system-prompt-file" not in flags
                 # No entry here names an effort, so no turn passes one.
@@ -602,12 +616,17 @@ def test_scenario_16_stand_ins_run_each_preset_turn_on_its_first_session(
                 assert not any(
                     flag.startswith("model_reasoning_effort=") for flag in flags
                 ), harness
-            if harness in ("claude", "codex"):
+            if harness != "agy":
                 assert "Re-read" not in first["prompt"] + second["prompt"], harness
                 assert text.split("\n", 1)[0] not in first["prompt"], harness
             else:
+                # agy has no system slot: the file opens the first prompt, and every
+                # later wake names it again for after a compaction (#236).
                 assert first["prompt"].startswith(text.split("\n", 1)[0]), harness
-                assert "Re-read" not in second["prompt"], harness
+                assert second["prompt"].endswith(
+                    f"Your instructions are in {instruction}. "
+                    "Re-read it if your harness compacted this conversation.\n"
+                ), harness
             assert first["home"] == second["home"] == os.environ["HOME"]
             transcript = _transcript(seat)
             if harness == "agy":

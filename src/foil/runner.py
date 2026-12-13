@@ -422,6 +422,15 @@ def raise_lesson(board: Path, seat: str) -> None:
 LESSONS = "Accepted lessons changed. Read them in your instruction file."
 
 
+def reminder(path: str) -> str:
+    """The wake line for a seat whose harness has no system slot (F24)."""
+
+    return (
+        f"Your instructions are in {path}. "
+        "Re-read it if your harness compacted this conversation."
+    )
+
+
 def wake_prompt(
     plan: dict[str, Any],
     items: list[dict[str, str]],
@@ -499,9 +508,10 @@ def opening_prompt(
     """The prompt for one turn.
 
     A start inlines the role. A restart that continues a session does too.
-    An ordinary wake is only the new items, and does not ask for a re-read.
+    An ordinary wake is the new items.
     A session that has already started a turn names that count. A first start does not.
-    A pending lesson adds its line on any of those prompts.
+    A pending lesson adds its line on any of those prompts. Without a system slot, a
+    wake ends with one line naming the instruction file.
     """
 
     if kind == "start" or restarted:
@@ -513,9 +523,10 @@ def opening_prompt(
                 plan, items, restarted=said, pointers=pointers, turns=turns, lessons=lessons
             )
         return prompt
-    return wake_prompt(
+    prompt = wake_prompt(
         plan, items, restarted=False, pointers=pointers, turns=turns, lessons=lessons
     )
+    return prompt if plan["system"] else prompt + reminder(plan["instruction"]) + "\n"
 
 
 def _wrote(board: Path, seat: str, since: float) -> bool:
@@ -642,9 +653,18 @@ class Runner:
         values = {"{prompt}": prompt, "{session_id}": session}
         source = self.plan["fallback"][self.active - 1] if self.active else self.plan
         template = list(source[kind])
-        if any("{instruction_toml}" in token for token in template):
-            text = self._instruction_toml()
-            template = [token.replace("{instruction_toml}", text) for token in template]
+        fills = {
+            name: fill()
+            for name, fill in (
+                ("{instruction_toml}", self._instruction_toml),
+                ("{instruction_text}", self._instruction_text),
+            )
+            if any(name in token for token in template)
+        }
+        if fills:
+            # One pass, so a placeholder written in the file's own text stays as written.
+            pattern = re.compile("|".join(map(re.escape, fills)))
+            template = [pattern.sub(lambda m: fills[m.group()], token) for token in template]
         argv = [values.get(token, token) for token in template]
         learn = bool(self.plan["session_key"]) and not session
         print(f"foil: turn started ({kind})", flush=True)
@@ -662,19 +682,32 @@ class Runner:
         note(self.board.parent, "turn_end", seat=self.seat, exit=code)
         return code
 
+    def _read(self) -> str:
+        """The instruction file's text, or one line naming the file when it does not read."""
+
+        try:
+            return Path(self.plan["instruction"]).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return self._named()
+
     def _instruction_toml(self) -> str:
         """The instruction file's text as a TOML basic string, or one line naming the file."""
 
-        path = self.plan["instruction"]
-        named = f"Read {path} before anything else. It is your instruction file."
-        try:
-            text = Path(path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            text = named
-        quoted = json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
+        quoted = json.dumps(self._read(), ensure_ascii=False).replace("\x7f", "\\u007f")
         if len(quoted.encode()) > SYSTEM_INLINE:
-            quoted = json.dumps(named)
+            quoted = json.dumps(self._named())
         return quoted
+
+    def _instruction_text(self) -> str:
+        """The instruction file's text as it is, or one line naming the file."""
+
+        text = self._read()
+        if "\x00" in text or len(text.encode()) > SYSTEM_INLINE:
+            return self._named()
+        return text
+
+    def _named(self) -> str:
+        return f"Read {self.plan['instruction']} before anything else. It is your instruction file."
 
     def _child(self, child: subprocess.Popen | None) -> None:
         self.child = child

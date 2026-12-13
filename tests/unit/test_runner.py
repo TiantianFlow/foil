@@ -27,6 +27,7 @@ from foil.runner import (
     load_record,
     opening_prompt,
     record_path,
+    reminder,
     wake_prompt,
 )
 
@@ -643,7 +644,7 @@ def test_delivered_paths_are_compacted_before_the_record_limit(tmp_path: Path) -
 
 
 def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
-    """A restart on an existing session still delivers the role. An ordinary wake does not."""
+    """A restart on an existing session still delivers the role. An ordinary wake names it."""
 
     plan = _plan(tmp_path, first="turn", restarted=True)
     prompt = opening_prompt(plan, [], kind="turn", restarted=True, opening="turn", turns=2)
@@ -652,9 +653,8 @@ def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
     assert "turn 2 of this session" in prompt
     assert "Re-read" not in prompt
     ordinary = opening_prompt(plan, [], kind="turn", restarted=False, opening="turn")
-    assert ordinary == "Nothing new for seat-1.\n"
+    assert ordinary == f"Nothing new for seat-1.\n{reminder(plan['instruction'])}\n"
     assert "Do the task." not in ordinary
-    assert "Re-read" not in ordinary
 
 
 def test_the_next_wake_skips_a_path_the_watermark_covers(tmp_path: Path) -> None:
@@ -729,6 +729,8 @@ def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
             return mailbox.is_dir() and any(mailbox.glob("*.md"))
 
         _until(mailed)
+        # The runner writes the mail, then the record that says it was sent.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True)
         notes = [path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")]
         assert len(notes) == 1
         assert "seat-1 is on turn 25 of this session" in notes[0]
@@ -1018,6 +1020,25 @@ def test_a_system_seat_gets_a_short_first_prompt_and_no_reread_line(tmp_path: Pa
     assert first_prompt(plan) == "Your role instructions are in your system instructions. Begin.\n"
     assert wake_prompt(plan, [], restarted=False) == "Nothing new for seat-1.\n"
     assert "Re-read" not in wake_prompt(plan, [], restarted=True)
+    ordinary = opening_prompt(plan, [], kind="turn", restarted=False, opening="turn")
+    assert ordinary == "Nothing new for seat-1.\n"
+
+
+def test_a_wake_without_a_system_slot_ends_naming_the_instruction_file(tmp_path: Path) -> None:
+    """The first prompt that carried the role may be compacted away, so each wake names it."""
+
+    plan = _plan(tmp_path)
+    mail = Path(plan["board"]) / "mail" / "seat-1" / "20261109T000000Z-lead-0123abcd.md"
+    mail.write_text("---\nfrom: lead\n---\n\nhi\n", encoding="utf-8")
+    items = [{"time": "t", "from": "lead", "path": str(mail), "relative": "mail/seat-1/x.md"}]
+    prompt = opening_prompt(plan, items, kind="turn", restarted=False, opening="turn", turns=3)
+    lines = prompt.splitlines()
+    assert lines[-1] == reminder(plan["instruction"])
+    assert plan["instruction"] in lines[-1] and "compacted" in lines[-1]
+    assert prompt.count(plan["instruction"]) == 1
+    # A start already carries the whole file, so it does not name it again.
+    start = opening_prompt(plan, items, kind="start", restarted=False, opening="start")
+    assert reminder(plan["instruction"]) not in start
 
 
 def test_the_instruction_text_is_filled_in_on_every_turn(tmp_path: Path) -> None:
@@ -1040,6 +1061,47 @@ def test_the_instruction_text_is_filled_in_on_every_turn(tmp_path: Path) -> None
     first, second = [json.loads(line) for line in seen.read_text().splitlines()]
     assert first == ["-c", 'developer_instructions="Say \\"hi\\"\\n{prompt}\\n"', "first"]
     assert second[:2] == first[:2] and second[2] == "again"
+
+
+def test_the_plain_instruction_text_is_filled_in_on_every_turn(tmp_path: Path) -> None:
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import json, sys\n"
+        "open(sys.argv[1], 'a').write(json.dumps(sys.argv[2:]) + '\\n')\n",
+        encoding="utf-8",
+    )
+    seen = tmp_path / "seen.jsonl"
+    argv = [sys.executable, str(probe), str(seen), "--rules", "{instruction_text}", "{prompt}"]
+    plan = _plan(tmp_path, start=argv, turn=argv, system=True)
+    file = tmp_path / "fleet" / "run" / "instructions" / "seat-1.md"
+    file.write_text('Say "hi"\n{instruction_toml} {prompt}\n', encoding="utf-8")
+    runner = Runner(_write(tmp_path, plan))
+    assert runner.turn("start", "first") == 0
+    # A lesson rewrites the file between turns; the next turn carries the new text.
+    file.write_text("Rewritten.\n", encoding="utf-8")
+    assert runner.turn("turn", "again") == 0
+    first, second = [json.loads(line) for line in seen.read_text().splitlines()]
+    assert first == ["--rules", 'Say "hi"\n{instruction_toml} {prompt}\n', "first"]
+    assert second == ["--rules", "Rewritten.\n", "again"]
+
+
+def test_the_plain_instruction_text_names_a_file_argv_cannot_carry(tmp_path: Path) -> None:
+    from foil.runner import SYSTEM_INLINE
+
+    plan = _plan(tmp_path, system=True)
+    file = Path(plan["instruction"])
+    named = f"Read {file} before anything else. It is your instruction file."
+    runner = Runner(_write(tmp_path, plan))
+    file.write_text("a\x7fb\n", encoding="utf-8")
+    assert runner._instruction_text() == "a\x7fb\n"
+    file.write_text("x" * SYSTEM_INLINE, encoding="utf-8")
+    assert runner._instruction_text() == "x" * SYSTEM_INLINE
+    file.write_text("x" * (SYSTEM_INLINE + 1), encoding="utf-8")
+    assert runner._instruction_text() == named
+    file.write_text("a\x00b\n", encoding="utf-8")
+    assert runner._instruction_text() == named
+    file.unlink()
+    assert runner._instruction_text() == named
 
 
 def test_the_instruction_text_is_a_toml_string_or_names_a_file_too_big_for_argv(

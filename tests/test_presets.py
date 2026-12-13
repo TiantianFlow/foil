@@ -91,8 +91,9 @@ _P = "{prompt}"
         ),
         (
             "grok", "ask",
-            ["grok", "-p", _P, "--session-id", "s", "--model", "m"],
-            ["grok", "-p", _P, "--resume", "s", "--model", "m"],
+            ["grok", "-p", _P, "--session-id", "s", "--model", "m", "--rules",
+             "{instruction_text}"],
+            ["grok", "-p", _P, "--resume", "s", "--model", "m", "--rules", "{instruction_text}"],
         ),
         (
             "fake", "auto",
@@ -954,7 +955,7 @@ def test_builtin_presets_turn_off_the_question_tool() -> None:
         assert argv[index + 2].startswith("--")
         assert argv.index("{prompt}") < index
     content = catalog["opencode"]["set_env"]["OPENCODE_CONFIG_CONTENT"]
-    assert json.loads(content) == {"permission": {"question": "deny"}}
+    assert json.loads(content)["permission"] == {"question": "deny"}
 
 
 @pytest.mark.parametrize(
@@ -1033,10 +1034,65 @@ def test_instructions_need_one_slot_in_start_and_in_turn(tmp_path: Path) -> None
     ]
 
 
+def test_a_preset_may_hand_over_the_plain_text_or_name_the_file_in_set_env(
+    tmp_path: Path,
+) -> None:
+    from foil.presets import fill_set_env, system_slot
+
+    folder = tmp_path / ".foil" / "harnesses"
+    folder.mkdir(parents=True)
+    head = 'id = "grok"\nsession_id = "generated"\n'
+    start = 'start = ["grok", "{prompt}", "{instructions}"]\n'
+    turn = 'turn = ["grok", "{session_id}", "{prompt}", "{instructions}"]\n'
+    (folder / "grok.toml").write_text(
+        f'{head}{start}{turn}instructions = ["--rules", "{{instruction_text}}"]\n',
+        encoding="utf-8",
+    )
+    preset = load_preset(tmp_path, "grok")
+    assert system_slot(preset)
+    assert expand_argv(preset, session_id="s", turn=True, instruction="/x.md") == [
+        "grok", "s", "{prompt}", "--rules", "{instruction_text}"
+    ]
+    config = '{"instructions":["{instruction}"]}'
+    (folder / "grok.toml").write_text(
+        f'{head}start = ["grok", "{{prompt}}"]\nturn = ["grok", "{{session_id}}", "{{prompt}}"]\n'
+        f"set_env = {{ CONFIG = '{config}' }}\n",
+        encoding="utf-8",
+    )
+    preset = load_preset(tmp_path, "grok")
+    assert preset["instructions"] is None and system_slot(preset)
+    filled = fill_set_env(preset, '/a "b"\\c.md')
+    assert json.loads(filled["CONFIG"]) == {"instructions": ['/a "b"\\c.md']}
+    assert preset["set_env"]["CONFIG"] == config
+    # The master has no instruction file: the list item goes, the rest stays.
+    assert json.loads(fill_set_env(preset, None)["CONFIG"]) == {"instructions": []}
+    opencode = load_preset(tmp_path, "opencode")
+    assert json.loads(fill_set_env(opencode, None)["OPENCODE_CONFIG_CONTENT"]) == {
+        "permission": {"question": "deny"}, "instructions": []
+    }
+    (folder / "grok.toml").write_text(
+        f'{head}start = ["grok", "{{prompt}}"]\nturn = ["grok", "{{session_id}}", "{{prompt}}"]\n'
+        "set_env = { RULES = '{instruction}', KEEP = 'x' }\n",
+        encoding="utf-8",
+    )
+    assert fill_set_env(load_preset(tmp_path, "grok"), None) == {"KEEP": "x"}
+    (folder / "grok.toml").write_text(
+        f'{head}start = ["grok", "{{prompt}}"]\nturn = ["grok", "{{session_id}}", "{{prompt}}"]\n'
+        "set_env = { CONFIG = '{}' }\n",
+        encoding="utf-8",
+    )
+    assert not system_slot(load_preset(tmp_path, "grok"))
+
+
 def test_a_preset_without_instructions_has_no_slot(tmp_path: Path) -> None:
-    for harness in ("agy", "opencode", "grok", "fake"):
+    from foil.presets import system_slot
+
+    for harness in ("agy", "opencode", "fake"):
         preset = load_preset(tmp_path, harness)
         assert preset["instructions"] is None
         assert "{instructions}" not in expand_argv(preset, instruction="/i.md")
-    for harness in ("claude", "codex"):
+    for harness in ("claude", "codex", "grok"):
         assert load_preset(tmp_path, harness)["instructions"] is not None
+    # Every packaged preset but agy and the fake hands the file over each turn (F23).
+    slotted = {name for name in BUILTIN_IDS if system_slot(load_preset(tmp_path, name))}
+    assert slotted == {"claude", "codex", "grok", "opencode"}
