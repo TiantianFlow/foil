@@ -3,7 +3,9 @@
 
 **Your agents' loyal opposition.**
 
-For a developer with a Git repo and a coding agent, Foil turns a failing test into an implementer on the fix and a fresh reviewer on the patch, while you keep one conversation with the agent you already use.
+Foil is an open-source command-line tool that runs a team of coding agents in tmux for developers who want several agents working in one Git repository while they keep one conversation with the agent they already use. It turns a failing test into an implementer on the fix and a fresh reviewer on the patch.
+
+As of December 14, 2026, Foil has [21 GitHub releases](https://github.com/TiantianFlow/foil/releases), most recently v0.7.5 on December 13, 2026 UTC.
 
 The [demo](https://github.com/TiantianFlow/foil/blob/main/docs/demo.md) follows one such run: you tell your agent to fix subtraction where the test expects addition. It starts a lead, the lead gives the fix to a worker, and a reviewer checks the branch before the lead merges. A decision that needs you comes back through the same agent.
 
