@@ -4,6 +4,12 @@ Notable changes to Foil, newest first.
 
 ## Unreleased
 
+### Added
+
+- **A security policy explains how to report a vulnerability privately.** `SECURITY.md` points to GitHub's private reporting form and says the repository has not enabled it yet.
+- **The READMEs open with what Foil is and its release history.** Both first screens state who Foil serves and link to the 21 GitHub releases through v0.7.5, published December 13, 2026 UTC.
+- **The live-run record explains its historical snapshot.** The November 29, 2026 results stay intact, with the known failure and later changes cited above them.
+
 ## [0.7.5] - 2026-12-12
 
 `foil --version` prints 0.7.5.

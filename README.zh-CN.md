@@ -3,7 +3,9 @@
 
 **你的 Agent 们的忠诚反对派。**
 
-对于有 Git 仓库和编程 Agent 的开发者，运筹会把一个失败的测试变成实现者修复、全新审查者检查补丁，而你始终只和已经在用的 Agent 对话。
+运筹是一个开源命令行工具，在 tmux 中为开发者运行一支编程 Agent 团队；开发者可以在同一个 Git 仓库里让多个 Agent 工作，同时始终只和已经在用的 Agent 对话。它会把一个失败的测试变成实现者修复、全新审查者检查补丁。
+
+截至 2026 年 12 月 14 日，运筹在 GitHub 上共有 [21 个 Release](https://github.com/TiantianFlow/foil/releases)，最新版本 v0.7.5 于 2026 年 12 月 13 日（UTC）发布。
 
 [演示](https://github.com/TiantianFlow/foil/blob/main/docs/demo.zh-CN.md)会走完这样一次运行：你让 Agent 修好“测试期待加法、代码却做减法”的问题。它启动主座；主座把修复交给工人，审查者检查分支，最后由主座合并。需要你拍板的决定会沿着同一个 Agent 回来。
 
