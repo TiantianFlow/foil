@@ -10,6 +10,10 @@ Notable changes to Foil, newest first.
 - **The READMEs open with what Foil is and its release history.** Both first screens state who Foil serves and link to the 21 GitHub releases through v0.7.5, published December 13, 2026 UTC.
 - **The live-run record explains its historical snapshot.** The November 29, 2026 results stay intact, with the known failure and later changes cited above them.
 
+### Changed
+
+- **Seats prove a result by what it did, and design multi-step flows before code.** A green check or a success message no longer counts as done when the effect was never looked at. The implementer tests its own tests by breaking core logic on purpose, backs a speed or size claim with numbers from before and after, and never reaches a target by dropping behavior. The reviewer looks for tests that pass without checking anything, and blocks a gain bought by deleting a feature or a test. The verifier reads back the written file, record, or state, compares exact output with an accepted sample, and drives free-input surfaces with random sequences against the rules that must never break. The UX designer draws a multi-step flow as a state chart in the person's words, with cancel, timeout, retry, and repeated clicks, and names interactions by their established terms. The architect answers a large target by removing what bounds it, the requirements analyst names guarantees by their established names, and the memory curator treats a correction the human keeps repeating as a lesson. With pstack installed, the lead can also name `in-your-own-words`, `statechart`, and `create-verification-skill` in a brief.
+
 ## [0.7.5] - 2026-12-12
 
 `foil --version` prints 0.7.5.
