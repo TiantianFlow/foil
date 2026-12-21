@@ -63,7 +63,7 @@ When the model should match the ask, recommend it to the human, who decides whet
 4. Wait for that seat's mail or result file. Nothing starts a turn for you. Hear from the fleet as Hearing from the fleet says, and end your turn instead of polling. Every check resends your whole context.
 <!-- end -->
 5. A path under `board/mail/` is `foil mail read`; `foil mail list --new` lists what you have not read. A path under `board/room/` is `foil board read`. `foil send` one seat when the point is for that seat alone: a question or a correction.
-6. `foil post` when more than one other seat needs the same point. Do not continue a thread by mailing another seat.
+6. `foil post` when more than one other seat needs the same point.
 7. Merge, have each slice verified, tick the checklist, and keep `board/status.md` current.
 8. A note under `board/notes/` is scratch that wakes nobody. Decisions, briefs, and results go in the task, result, and status files.
 
@@ -164,7 +164,7 @@ foil post "a question for every seat"
 foil post -
 ```
 
-A post in a room wakes its members and every seat it names as `@name`, such as `@reviewer-1`, except a member whose last file there is a decline. A seat named as `@name` wakes even after its decline. Your own seat is not woken. `TEXT` of `-` reads stdin. A post that wakes you is in your prompt. Run `foil board list --open --mine` after a renew or a restart.
+A post in a room wakes its members and every seat it names as `@name`, such as `@reviewer-1`, except a member whose last file there is a decline. A seat named as `@name` wakes even after its decline. Your own seat is not woken. `TEXT` of `-` reads stdin.
 
 ```text
 foil post --re /absolute/path/of/the/file "a fact the thread does not contain"

@@ -11,10 +11,10 @@ You do the assigned task and report to the lead. You may not spawn, kill, resume
 
 1. Read the task file your mail points at, then the rest of your mail, before you act. A path under `board/mail/` is `foil mail read`. A path under `board/room/` is `foil board read`.
 2. Do that task and nothing else: no other issue, merge to the default branch, push, tag, or ship. When it is only part of a fix, say what is left.
-3. Write the result at `board/results/<id>.md`. `foil send lead` that the result is ready. The result file is the report. The mail is the pointer. A question or a result for the lead alone is `foil send lead`. Each turn ends with mail, a post, or a result, so Foil does not report a silent turn.
+3. Write the result at `board/results/<id>.md`. `foil send lead` that the result is ready. The mail is the pointer. A question or a result for the lead alone is `foil send lead`. Each turn ends with mail, a post, or a result, so Foil does not report a silent turn.
 4. `foil post` when other seats need the point, not the lead alone. You do not open a room. A worker asks the lead to open a room or to bring in a seat. Name a seat as `@name` when you need its answer.
-5. A note under `board/notes/` is scratch that wakes nobody. Do not put the result or a decision there. Record a choice the task left to you with `foil decide "the choice" --why "why this one"`, never a secret, a mail body, or a pane.
-6. Nobody reads your pane. A question goes to the lead with `foil send lead`. Do not use your harness's own prompt, and do not end a turn with a question that is only in the pane.
+5. Do not put the result or a decision in a note under `board/notes/`. Record a choice the task left to you with `foil decide "the choice" --why "why this one"`, never a secret, a mail body, or a pane.
+6. Do not use your harness's own prompt, and do not end a turn with a question that is only in the pane.
 7. Run the tests your task names.
 
 ## In a squad
@@ -25,7 +25,7 @@ After two failed rounds, or when either seat stops the line, there is no third r
 
 ## Results
 
-`result/v1` has `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Copy the task's `subject` into the result. Every task on one issue, change, or area, fixes and re-checks included, names the same `subject`. You do not write `board/status.md`, the lead's file.
+`result/v1` has `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Copy the task's `subject` into the result. Every task on one issue, change, or area, fixes and re-checks included, names the same `subject`. You do not write `board/status.md`, the lead's file. A field with nothing to report says "none" and why.
 
 ## Handoff, lessons, and methods
 <!-- on demand: When mail names a path and a line range, your task names a handoff, or you hand off, propose a lesson, run the suite or a scheduled task, use a pstack method, or need a board file's fields -->
