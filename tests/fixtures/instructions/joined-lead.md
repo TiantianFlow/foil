@@ -133,7 +133,7 @@ Before you spawn, stop, archive, resume, or peek a seat, change a role's harness
 
 ## Handoff, plan, and lessons
 
-When a seat hands off or reaches 25 turns, near your own full context, or when you write the plan, a brief that names a method, or a lesson, read `<FLEET>/run/sections/lead/handoff-plan-and-lessons.md`.
+When a seat hands off or reaches 25 turns, near your own full context, or when you write the plan or set the stage, a brief that names a method, or a lesson, read `<FLEET>/run/sections/lead/handoff-plan-and-lessons.md`.
 
 # Joined lead
 

@@ -9,8 +9,9 @@ import stat
 from datetime import UTC, datetime
 from pathlib import Path
 
-from foil.board_ops import front_fields, split_front_matter
+from foil.board_ops import front_fields, mail_name, split_front_matter
 from foil.errors import FoilError, shown
+from foil.gates import check_post
 from foil.journal import sent
 from foil.store import (
     SAFE_ID,
@@ -28,19 +29,6 @@ ROOM_CONTRACTS = ("room/v1", "room/v2")
 _ROOM_ID = re.compile(r"^[0-9a-f]{16}$")
 _ROOM_CHILD = re.compile(r"^\d{8}T\d{12}Z-[A-Za-z0-9][A-Za-z0-9._-]{0,127}-[0-9a-f]{8}\.md$")
 _TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-_MAIL_NAME = re.compile(
-    r"^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-([A-Za-z0-9][A-Za-z0-9._-]{0,127})-[0-9a-f]{8}\.md$"
-)
-
-
-def mail_name(name: str) -> tuple[str, str] | None:
-    """The time and sender of a mail file name that ``write_mail`` could have written."""
-
-    found = _MAIL_NAME.match(name)
-    if found is None:
-        return None
-    year, month, day, hour, minute, second, sender = found.groups()
-    return f"{year}-{month}-{day}T{hour}:{minute}:{second}Z", sender
 
 
 def _foil_record(board: Path, mailbox: str, name: str) -> Path:
@@ -523,6 +511,8 @@ def post_room(
         _new_thread(toplevel, sender, when, text, names, extra)
         return
     parent, state = _open_room(toplevel, reply)
+    if not close:
+        check_post(fleet_dir(toplevel), parent.parent.name)
     current = set(state["members"])
     if close:
         wake = named

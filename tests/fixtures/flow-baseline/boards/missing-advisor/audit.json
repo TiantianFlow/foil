@@ -21,5 +21,17 @@
   "human_messages": 0,
   "human_messages_per_passed_subject": 0.0,
   "state": "working",
-  "open_questions": 0
+  "open_questions": 0,
+  "aliases": {},
+  "pass_rate_by_template": {
+    "researcher": 1.0
+  },
+  "stage_findings": [],
+  "missing_advisors": [
+    "architect"
+  ],
+  "rounds_without_handback": [],
+  "same_family_reviewers": [],
+  "handoffs_without_renew": [],
+  "pass_open_drift": []
 }

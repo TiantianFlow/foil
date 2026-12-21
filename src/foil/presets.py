@@ -44,6 +44,7 @@ _PRESET_KEYS = {
     "unverified",
     "models",
     "transcript",
+    "family",
 }
 _TEMPLATE_KEYS = {"harness", "model", "persona", "worktree", "permission"}
 _ENTRY_KEYS = {"id", "model", "effort"}
@@ -65,6 +66,7 @@ _PRESET_SAME = (
     "unverified",
     "models",
     "transcript",
+    "family",
 )
 # Variables Foil sets itself, which a preset's set_env may not replace.
 _RESERVED_ENV_PREFIXES = ("FOIL_", "GIT_")
@@ -215,6 +217,9 @@ def _preset_from_table(raw: dict[str, Any], label: str = "harnesses.toml") -> di
     transcript = raw.get("transcript", "")
     if not isinstance(transcript, str) or (transcript and not SAFE_ID.fullmatch(transcript)):
         _fail("preset")
+    family = raw.get("family", "")
+    if not isinstance(family, str) or (family and not SAFE_ID.fullmatch(family)):
+        _fail("preset")
     return {
         "id": harness_id,
         "start": start,
@@ -233,6 +238,7 @@ def _preset_from_table(raw: dict[str, Any], label: str = "harnesses.toml") -> di
         "unverified": _strings(raw.get("unverified", []), "preset"),
         "models": list(models),
         "transcript": transcript,
+        "family": family,
     }
 
 

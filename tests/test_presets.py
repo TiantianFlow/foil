@@ -193,6 +193,22 @@ def test_user_harness_overrides_builtin(tmp_path: Path) -> None:
     assert expand_argv(preset, session_id="s", turn=True) == ["custom-grok", "s", "{prompt}"]
 
 
+def test_a_preset_may_declare_its_model_family(tmp_path: Path) -> None:
+    path = tmp_path / ".foil" / "harnesses" / "router.toml"
+    path.parent.mkdir(parents=True)
+    body = (
+        'id = "router"\nstart = ["router", "{prompt}"]\n'
+        'turn = ["router", "{session_id}", "{prompt}"]\nsession_id = "generated"\n'
+    )
+    path.write_text(body, encoding="utf-8")
+    assert load_preset(tmp_path, "router")["family"] == ""
+    path.write_text(body + 'family = "gemini"\n', encoding="utf-8")
+    assert load_preset(tmp_path, "router")["family"] == "gemini"
+    path.write_text(body + 'family = "two words"\n', encoding="utf-8")
+    with pytest.raises(FoilError, match="invalid preset"):
+        load_preset(tmp_path, "router")
+
+
 def test_expand_argv_does_not_place_a_leading_dash_model(tmp_path: Path) -> None:
     codex = load_preset(tmp_path, "codex")
     with pytest.raises(FoilError, match="must not start with '-'"):

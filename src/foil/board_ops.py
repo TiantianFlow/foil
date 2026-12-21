@@ -3,11 +3,26 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from foil.errors import FoilError
 from foil.project import discover_project, is_initialized, refuse_legacy_layout
 from foil.store import actor, fleet_dir
+
+_MAIL_NAME = re.compile(
+    r"^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-([A-Za-z0-9][A-Za-z0-9._-]{0,127})-[0-9a-f]{8}\.md$"
+)
+
+
+def mail_name(name: str) -> tuple[str, str] | None:
+    """The time and sender of a mail file name that ``write_mail`` could have written."""
+
+    found = _MAIL_NAME.match(name)
+    if found is None:
+        return None
+    year, month, day, hour, minute, second, sender = found.groups()
+    return f"{year}-{month}-{day}T{hour}:{minute}:{second}Z", sender
 
 
 def board_root() -> Path:

@@ -25,7 +25,7 @@ After two failed rounds, or when either seat stops the line, there is no third r
 
 ## Results
 
-`result/v1` has `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Copy the task's `subject` into the result. Every task on one issue, change, or area, fixes and re-checks included, names the same `subject`. You do not write `board/status.md`, the lead's file.
+`result/v1` has `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail` with a `finding_class` that names the kind of failure, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Copy the task's `subject` into the result. Every task on one issue, change, or area, fixes and re-checks included, names the same `subject`. You do not write `board/status.md`, the lead's file.
 
 ## Handoff, lessons, and methods
 <!-- on demand: When mail names a path and a line range, your task names a handoff, or you hand off, propose a lesson, run the suite or a scheduled task, use a pstack method, or need a board file's fields -->

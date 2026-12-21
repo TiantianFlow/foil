@@ -23,6 +23,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from foil.errors import FoilError
+from foil.flow import completion_blockers
 from foil.front import parse_front
 from foil.journal import TEXT_LIMIT, check_line
 from foil.store import exclusive_lock, private_dir, scan, write_bytes
@@ -310,6 +311,9 @@ def _ensure_baseline(fleet: Path, board: Path, since: float | None) -> dict[str,
     if path.is_file():
         return _read_baseline(path)
     state, updated = _status(board)
+    if completion_blockers(board, fleet):
+        # A goal that says done but is not done has not reported done yet.
+        state = ""
     results = [
         relative
         for relative, modified in _result_files(board)
@@ -417,7 +421,7 @@ def _write_records(
         suppressed = (
             baseline.get("state") == "done" and _done_key(baseline.get("updated")) == key
         )
-        if state == "done" and not suppressed:
+        if state == "done" and not suppressed and not completion_blockers(board, fleet):
             written = _write_new(
                 directory, fleet.name, "fleet-done", key, "goal", "done", "status.md"
             )

@@ -40,7 +40,37 @@
     "human_messages": 1,
     "human_messages_per_passed_subject": 0.2,
     "state": "done",
-    "open_questions": 4
+    "open_questions": 4,
+    "aliases": {},
+    "pass_rate_by_template": {},
+    "stage_findings": [],
+    "missing_advisors": [],
+    "rounds_without_handback": [
+      {
+        "subject": "seedance26-refvideo-plugin",
+        "finding_class": "unclassified",
+        "failed": 2
+      }
+    ],
+    "same_family_reviewers": [],
+    "handoffs_without_renew": [
+      "lead"
+    ],
+    "pass_open_drift": [
+      "t1",
+      "t10",
+      "t11",
+      "t12",
+      "t12r",
+      "t2",
+      "t3b",
+      "t4",
+      "t5",
+      "t6",
+      "t8",
+      "t8r",
+      "t9"
+    ]
   },
   "factory_flow_audit": {
     "tasks": 16,

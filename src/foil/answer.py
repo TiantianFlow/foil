@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from foil.board import mail_name, send_mail
-from foil.board_ops import split_front_matter
 from foil.errors import FoilError, shown
+from foil.flow import quoted_answer
 from foil.inbox import _questions, _status, projects
 from foil.store import SAFE_ID, actor, exclusive_lock, fleet_dir, fleet_ids, in_seat
 
@@ -77,51 +77,6 @@ def _readable_quotes(board: Path) -> None:
             path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise FoilError("foil: mail cannot be read") from exc
-
-
-def quoted_answer(board: Path, question_id: str) -> str | None:
-    """The first mail from ``user`` whose first line quotes ``question_id``.
-
-    None means no such mail. An empty string is a quote with no further text.
-    A later mail for the same id is not the answer.
-    """
-
-    mail_dir = board / "mail"
-    directory = mail_dir / "lead"
-    if (
-        mail_dir.is_symlink()
-        or directory.is_symlink()
-        or not directory.is_dir()
-        or not directory.resolve().is_relative_to(mail_dir.resolve())
-    ):
-        return None
-    mail_root = mail_dir.resolve()
-    first_name = ""
-    first: str | None = None
-    prefix = f"question: {question_id}"
-    for path in directory.glob("*.md"):
-        named = mail_name(path.name)
-        if named is None or named[1] != "user" or path.is_symlink() or not path.is_file():
-            continue
-        if not path.resolve().is_relative_to(mail_root):
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        fields, mail_body = split_front_matter(text)
-        if fields is None or fields.get("contract") != "mail/v1":
-            continue
-        content = mail_body.splitlines()
-        filled = [line for line in content if line.strip()]
-        if not filled or filled[0] != prefix:
-            continue
-        if first_name and path.name >= first_name:
-            continue
-        first_name = path.name
-        rest = content[content.index(prefix) + 1 :]
-        first = "\n".join(rest).strip()
-    return first
 
 
 def question_cards() -> list[dict[str, Any]]:

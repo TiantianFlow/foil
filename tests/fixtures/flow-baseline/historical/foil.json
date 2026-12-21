@@ -78,7 +78,32 @@
     "human_messages": 64,
     "human_messages_per_passed_subject": 2.91,
     "state": "working",
-    "open_questions": 0
+    "open_questions": 0,
+    "aliases": {
+      "builder": "implementer",
+      "critic": "reviewer"
+    },
+    "pass_rate_by_template": {
+      "architect": 1.0,
+      "implementer": 0.98,
+      "researcher": 1.0,
+      "reviewer": 0.44,
+      "verifier": 0.67
+    },
+    "stage_findings": [],
+    "missing_advisors": [],
+    "rounds_without_handback": [
+      {
+        "subject": "bridge-phone",
+        "finding_class": "unclassified",
+        "failed": 5
+      }
+    ],
+    "same_family_reviewers": [],
+    "handoffs_without_renew": [
+      "lead"
+    ],
+    "pass_open_drift": []
   },
   "factory_flow_audit": {
     "tasks": 350,

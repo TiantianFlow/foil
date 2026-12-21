@@ -36,7 +36,27 @@
     "human_messages": 75,
     "human_messages_per_passed_subject": 2.5,
     "state": "blocked",
-    "open_questions": 1
+    "open_questions": 1,
+    "aliases": {},
+    "pass_rate_by_template": {
+      "architect": 1.0,
+      "implementer": 0.83,
+      "researcher": 1.0,
+      "reviewer": 0.87
+    },
+    "stage_findings": [],
+    "missing_advisors": [],
+    "rounds_without_handback": [],
+    "same_family_reviewers": [
+      "reviewer-49 and implementer-48 run the same family",
+      "reviewer-49 and implementer-50 run the same family",
+      "reviewer-51 and implementer-48 run the same family",
+      "reviewer-51 and implementer-50 run the same family"
+    ],
+    "handoffs_without_renew": [
+      "lead"
+    ],
+    "pass_open_drift": []
   },
   "factory_flow_audit": {
     "tasks": 95,

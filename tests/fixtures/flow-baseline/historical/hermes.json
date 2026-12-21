@@ -47,7 +47,44 @@
     "human_messages": 2,
     "human_messages_per_passed_subject": 0.2,
     "state": "done",
-    "open_questions": 0
+    "open_questions": 0,
+    "aliases": {},
+    "pass_rate_by_template": {
+      "lead": 1.0
+    },
+    "stage_findings": [],
+    "missing_advisors": [],
+    "rounds_without_handback": [],
+    "same_family_reviewers": [],
+    "handoffs_without_renew": [
+      "lead"
+    ],
+    "pass_open_drift": [
+      "t1",
+      "t10",
+      "t10r",
+      "t11",
+      "t11r",
+      "t12",
+      "t12r",
+      "t13",
+      "t13r",
+      "t14",
+      "t15",
+      "t1r",
+      "t2",
+      "t3",
+      "t3r",
+      "t4",
+      "t4f",
+      "t4r",
+      "t5",
+      "t6",
+      "t7",
+      "t8",
+      "t9",
+      "t9r"
+    ]
   },
   "factory_flow_audit": {
     "tasks": 24,

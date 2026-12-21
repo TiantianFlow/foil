@@ -34,6 +34,8 @@ _FIELDS = {
     "join": ("seat",),
     "leave": ("seat",),
     "decision": ("by", "text", "why"),
+    "stage": ("from", "to"),
+    "handback": ("subject", "finding_class"),
 }
 
 

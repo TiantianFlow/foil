@@ -30,7 +30,20 @@
         "human_messages": 0,
         "human_messages_per_passed_subject": 0.0,
         "state": "working",
-        "open_questions": 0
+        "open_questions": 0,
+        "aliases": {},
+        "pass_rate_by_template": {
+          "researcher": 1.0,
+          "reviewer": 1.0
+        },
+        "stage_findings": [
+          "explore -> challenge"
+        ],
+        "missing_advisors": [],
+        "rounds_without_handback": [],
+        "same_family_reviewers": [],
+        "handoffs_without_renew": [],
+        "pass_open_drift": []
       },
       "slice_2_finding": "stage_findings"
     },
@@ -61,7 +74,19 @@
         "human_messages": 0,
         "human_messages_per_passed_subject": 0.0,
         "state": "working",
-        "open_questions": 0
+        "open_questions": 0,
+        "aliases": {},
+        "pass_rate_by_template": {
+          "researcher": 1.0
+        },
+        "stage_findings": [],
+        "missing_advisors": [
+          "architect"
+        ],
+        "rounds_without_handback": [],
+        "same_family_reviewers": [],
+        "handoffs_without_renew": [],
+        "pass_open_drift": []
       },
       "slice_2_finding": "missing_advisors"
     },
@@ -100,7 +125,24 @@
         "human_messages": 0,
         "human_messages_per_passed_subject": 0.0,
         "state": "working",
-        "open_questions": 0
+        "open_questions": 0,
+        "aliases": {},
+        "pass_rate_by_template": {
+          "implementer": 1.0,
+          "reviewer": 0.0
+        },
+        "stage_findings": [],
+        "missing_advisors": [],
+        "rounds_without_handback": [
+          {
+            "subject": "widget",
+            "finding_class": "scope-drift",
+            "failed": 2
+          }
+        ],
+        "same_family_reviewers": [],
+        "handoffs_without_renew": [],
+        "pass_open_drift": []
       },
       "slice_2_finding": "rounds_without_handback"
     },
@@ -132,7 +174,20 @@
         "human_messages": 0,
         "human_messages_per_passed_subject": 0.0,
         "state": "working",
-        "open_questions": 0
+        "open_questions": 0,
+        "aliases": {},
+        "pass_rate_by_template": {
+          "implementer": 1.0,
+          "reviewer": 1.0
+        },
+        "stage_findings": [],
+        "missing_advisors": [],
+        "rounds_without_handback": [],
+        "same_family_reviewers": [
+          "reviewer-1 and implementer-1 run the same family"
+        ],
+        "handoffs_without_renew": [],
+        "pass_open_drift": []
       },
       "slice_2_finding": "same_family_reviewers"
     },
@@ -163,7 +218,19 @@
         "human_messages": 0,
         "human_messages_per_passed_subject": 0.0,
         "state": "working",
-        "open_questions": 0
+        "open_questions": 0,
+        "aliases": {},
+        "pass_rate_by_template": {
+          "implementer": 1.0
+        },
+        "stage_findings": [],
+        "missing_advisors": [],
+        "rounds_without_handback": [],
+        "same_family_reviewers": [],
+        "handoffs_without_renew": [
+          "lead"
+        ],
+        "pass_open_drift": []
       },
       "slice_2_finding": "handoffs_without_renew"
     },
@@ -194,7 +261,20 @@
         "human_messages": 0,
         "human_messages_per_passed_subject": 0.0,
         "state": "done",
-        "open_questions": 0
+        "open_questions": 0,
+        "aliases": {},
+        "pass_rate_by_template": {
+          "implementer": 1.0
+        },
+        "stage_findings": [],
+        "missing_advisors": [],
+        "rounds_without_handback": [],
+        "same_family_reviewers": [],
+        "handoffs_without_renew": [],
+        "pass_open_drift": [
+          "t1",
+          "t2"
+        ]
       },
       "slice_2_finding": "pass_open_drift"
     }

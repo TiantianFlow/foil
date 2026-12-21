@@ -21,6 +21,8 @@ from foil import __version__
 from foil.board import ensure_board, items_for, write_mail
 from foil.delivery import skipped as log_skipped
 from foil.errors import FoilError, shown
+from foil.flow import preset_family
+from foil.gates import check_spawn
 from foil.guard import hook_environment
 from foil.journal import note, sent
 from foil.presets import (
@@ -565,13 +567,17 @@ _SHARED_RULES = (
     "board file instead of repeating its body.",
 )
 
-_CONTRACTS = """Contracts (parsed only to print; Foil does not act on them):
-status/v1 (state working|blocked|done, updated, questions, decisions; \
-a question is a string or a mapping with id, ask, options, recommended, why, \
-evidence, and owner human or master; the body starts with ## Mandate),
-task/v1 (id, owner, state open|doing|done, acceptance, optional source and subject),
+_CONTRACTS = """Contracts (Foil reads these fields to print, to list the inbox, and to refuse \
+a move that contradicts them):
+status/v1 (state working|blocked|done, updated, questions, decisions, optional stage \
+explore|decide|implement|challenge|done and advisor_briefs; a question is a string or a \
+mapping with id, ask, options, recommended, why, evidence, owner human or master, and \
+optional subject; an advisor brief is a mapping with role, task, question, acceptance, \
+result, state open|doing|done|waived, and optional waiver; the body starts with ## Mandate),
+task/v1 (id, owner, state open|doing|done, acceptance, optional source, subject, role, \
+room, and waiver; when done, result and accepted_at),
 result/v1 (task, author, branch, outcome pass|fail|blocked|dropped, \
-optional question and subject),
+optional question, subject, and finding_class),
 room/v2 (from, time, optional re, members, closed, wakes)."""
 
 # A skill source marks where the contracts go in one of its on-demand sections.
@@ -1428,7 +1434,6 @@ def spawn_seat(
     ensure_registry(root)
     registry = load_registry(root)
     seat = _seat_name(registry, loaded["name"], name)
-    _clear_turn_markers(root, seat)
     role = loaded["name"]
     key = rotation_key(root, role, loaded["harness"])
     count = rotation_index(registry, role, key)
@@ -1436,6 +1441,9 @@ def spawn_seat(
     model = chosen["model"]
     effort = chosen.get("effort", "")
     preset = load_preset(root, chosen["id"])
+    family = preset_family(preset, model)
+    check_spawn(fleet_dir(root), role, family, registry["seats"])
+    _clear_turn_markers(root, seat)
     _warn(preset, model, effort)
     native = str(uuid.uuid4()) if preset["session_id"] == "generated" else ""
     lead = registry["seats"].get("lead") or {}
@@ -1483,6 +1491,7 @@ def spawn_seat(
                 "harness": chosen["id"],
                 "model": model,
                 "effort": effort,
+                "family": family,
                 "window_id": window,
                 "worktree": worktree,
                 "branch": branch,
@@ -1902,6 +1911,7 @@ def renew_seat(root: Path, name: str, harness: str | None = None) -> None:
                 "harness": chosen["id"],
                 "model": chosen["model"],
                 "effort": chosen.get("effort", ""),
+                "family": preset_family(preset, chosen["model"]),
                 "session_id": native,
             }
         )
@@ -2060,6 +2070,7 @@ def model_seat(root: Path, name: str, model: str) -> None:
             raise FoilError(f"foil: seat '{shown(name)}' changed")
         current["model"] = model
         current["effort"] = effort
+        current["family"] = preset_family(preset, model)
 
     update_registry(root, apply)
     if running is None:
