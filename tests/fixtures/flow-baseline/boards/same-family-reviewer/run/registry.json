@@ -1,0 +1,31 @@
+{
+  "fleet_id": "main",
+  "lead": "lead",
+  "rotation": {},
+  "schema_version": 1,
+  "seats": {
+    "implementer-1": {
+      "branch": "",
+      "harness": "fake",
+      "model": "same-model",
+      "name": "implementer-1",
+      "session_id": "s",
+      "state": "idle",
+      "template": "implementer",
+      "window_id": "@1",
+      "worktree": ""
+    },
+    "reviewer-1": {
+      "branch": "",
+      "harness": "fake",
+      "model": "same-model",
+      "name": "reviewer-1",
+      "session_id": "s",
+      "state": "idle",
+      "template": "reviewer",
+      "window_id": "@1",
+      "worktree": ""
+    }
+  },
+  "tmux_session": "foil-fixture"
+}

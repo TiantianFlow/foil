@@ -1,0 +1,33 @@
+{
+  "board": "board",
+  "tasks": 5,
+  "results": 4,
+  "outcomes": {
+    "pass": 2,
+    "fail": 2
+  },
+  "pass_rate_by_role": {
+    "implementer": 1.0,
+    "reviewer": 0.0
+  },
+  "subjects_failed_3_or_more": {},
+  "longest_fail_streak": [
+    "widget",
+    1
+  ],
+  "longest_fail_streak_by_role": [
+    "reviewer",
+    2
+  ],
+  "results_without_subject": 0,
+  "first_round_pass_rate": 1.0,
+  "rework_rounds_before_pass": {
+    "average": 0.0,
+    "max": 0
+  },
+  "subjects_never_passed": 0,
+  "human_messages": 0,
+  "human_messages_per_passed_subject": 0.0,
+  "state": "working",
+  "open_questions": 0
+}

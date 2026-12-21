@@ -1,0 +1,202 @@
+{
+  "foil_version": "0.7.5",
+  "note": "audit is what scripts/board_audit.py prints today. slice_2_finding is the field it must report for the board.",
+  "fixtures": [
+    {
+      "name": "skipped-stage",
+      "path": "tests/fixtures/flow-baseline/boards/skipped-stage",
+      "failure_mode": "A goal moves from explore straight to challenge. No decide or implement stage is recorded.",
+      "audit": {
+        "board": "board",
+        "tasks": 2,
+        "results": 2,
+        "outcomes": {
+          "pass": 2
+        },
+        "pass_rate_by_role": {
+          "researcher": 1.0,
+          "reviewer": 1.0
+        },
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": null,
+        "longest_fail_streak_by_role": null,
+        "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
+        "state": "working",
+        "open_questions": 0
+      },
+      "slice_2_finding": "stage_findings"
+    },
+    {
+      "name": "missing-advisor",
+      "path": "tests/fixtures/flow-baseline/boards/missing-advisor",
+      "failure_mode": "The goal reaches implement while the architect advisor brief is still open with no passing result and no human waiver.",
+      "audit": {
+        "board": "board",
+        "tasks": 3,
+        "results": 1,
+        "outcomes": {
+          "pass": 1
+        },
+        "pass_rate_by_role": {
+          "researcher": 1.0
+        },
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": null,
+        "longest_fail_streak_by_role": null,
+        "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
+        "state": "working",
+        "open_questions": 0
+      },
+      "slice_2_finding": "missing_advisors"
+    },
+    {
+      "name": "two-failed-rounds",
+      "path": "tests/fixtures/flow-baseline/boards/two-failed-rounds",
+      "failure_mode": "Two reviews fail on one subject with the same finding class, and a third implementer round is open with no handback recorded.",
+      "audit": {
+        "board": "board",
+        "tasks": 5,
+        "results": 4,
+        "outcomes": {
+          "pass": 2,
+          "fail": 2
+        },
+        "pass_rate_by_role": {
+          "implementer": 1.0,
+          "reviewer": 0.0
+        },
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": [
+          "widget",
+          1
+        ],
+        "longest_fail_streak_by_role": [
+          "reviewer",
+          2
+        ],
+        "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
+        "state": "working",
+        "open_questions": 0
+      },
+      "slice_2_finding": "rounds_without_handback"
+    },
+    {
+      "name": "same-family-reviewer",
+      "path": "tests/fixtures/flow-baseline/boards/same-family-reviewer",
+      "failure_mode": "The reviewer seat runs on the same harness and model as the implementer seat it reviews, and no waiver is recorded.",
+      "audit": {
+        "board": "board",
+        "tasks": 2,
+        "results": 2,
+        "outcomes": {
+          "pass": 2
+        },
+        "pass_rate_by_role": {
+          "implementer": 1.0,
+          "reviewer": 1.0
+        },
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": null,
+        "longest_fail_streak_by_role": null,
+        "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
+        "state": "working",
+        "open_questions": 0
+      },
+      "slice_2_finding": "same_family_reviewers"
+    },
+    {
+      "name": "handoff-without-renew",
+      "path": "tests/fixtures/flow-baseline/boards/handoff-without-renew",
+      "failure_mode": "board/handoffs/lead.md exists and the journal holds neither a renew nor a renew-skipped record for lead.",
+      "audit": {
+        "board": "board",
+        "tasks": 1,
+        "results": 1,
+        "outcomes": {
+          "pass": 1
+        },
+        "pass_rate_by_role": {
+          "implementer": 1.0
+        },
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": null,
+        "longest_fail_streak_by_role": null,
+        "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
+        "state": "working",
+        "open_questions": 0
+      },
+      "slice_2_finding": "handoffs_without_renew"
+    },
+    {
+      "name": "pass-open-drift",
+      "path": "tests/fixtures/flow-baseline/boards/pass-open-drift",
+      "failure_mode": "Two tasks stay open or doing after a passing result was accepted, and status says the goal is done.",
+      "audit": {
+        "board": "board",
+        "tasks": 3,
+        "results": 3,
+        "outcomes": {
+          "pass": 3
+        },
+        "pass_rate_by_role": {
+          "implementer": 1.0
+        },
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": null,
+        "longest_fail_streak_by_role": null,
+        "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
+        "state": "done",
+        "open_questions": 0
+      },
+      "slice_2_finding": "pass_open_drift"
+    }
+  ]
+}
