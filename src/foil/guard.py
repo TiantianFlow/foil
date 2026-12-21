@@ -229,6 +229,8 @@ def _pre_push(updates: str, remote: str) -> str | None:
         if parts[2].startswith("refs/tags/"):
             verb = "delete" if deleting else "push"
             return f"foil: push refused: a seat does not {verb} tags ({parts[2]})"
+        if deleting and set(parts[3]) != {"0"}:
+            return f"foil: push refused: a seat does not delete a pushed ref ({parts[2]})"
         if deleting:
             continue
         known = _git(["cat-file", "-t", parts[3]]).strip() == "commit"
