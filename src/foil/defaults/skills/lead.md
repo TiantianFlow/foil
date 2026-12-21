@@ -219,7 +219,7 @@ Once you have a plan, the body of `board/status.md` holds a `## Checklist` of ac
 
 ### Methods
 
-Name the method a task should use in its brief: `how` or `why` to explore, `architect` to design, `principle-attack-the-premise` after two failed rounds, `tdd` for a bug fix with a cheap local test, and `blast-radius` or `interrogate` to challenge. For `interrogate`, spawn two or more reviewers on different harnesses, each briefed with it. The worker skill says how a seat runs one.
+Name the method a task should use in its brief: `how` or `why` to explore, `in-your-own-words` to restate a goal before its requirements, `architect` to design, `statechart` to check a multi-step flow or a protocol over shared state, `principle-attack-the-premise` after two failed rounds, `tdd` for a bug fix with a cheap local test, `create-verification-skill` when the project has no scripted way to drive it as a user does, and `blast-radius` or `interrogate` to challenge. For `interrogate`, spawn two or more reviewers on different harnesses, each briefed with it. The worker skill says how a seat runs one.
 
 ### Memory
 
