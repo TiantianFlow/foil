@@ -199,6 +199,8 @@ def _fleet_controls(model: dict[str, Any], token: str) -> str:
                 button = ""
             else:
                 shown = row["model"] or "harness default"
+                if row.get("effort"):
+                    shown += f", {row['effort']} effort"
                 detail = html.escape(f"{row['harness']} / {shown}")
                 button = _button(
                     f"Spawn {row['role']}",

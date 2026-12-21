@@ -200,7 +200,7 @@ def test_roster_json_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     data = json.loads(out.getvalue())
     assert "templates" in data
     assert "personas" in data
-    assert len(data["templates"]) == 8  # the default roles
+    assert len(data["templates"]) == 9  # the default roles
 
     # Show in JSON format
     out = io.StringIO()

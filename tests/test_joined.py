@@ -16,6 +16,7 @@ import pytest
 from foil.board_ops import split_front_matter
 from foil.cli import main
 from foil.project import foil_root, store_root
+from foil.runner import reminder
 from foil.store import load_registry
 from tests.test_room_post import _fleet, _install_tmux, _seat
 from tests.test_slice_b import _repo
@@ -261,10 +262,14 @@ def test_a_blocking_wait_leaves_items_new_and_timeout_0_marks_them_seen(
     monkeypatch.delenv("FOIL_SEAT_ID")
     capsys.readouterr()
     assert main(["mail", "wait", "--timeout", "5"]) == 0
-    lines = capsys.readouterr().out.splitlines()
+    shown = capsys.readouterr()
+    lines = shown.out.splitlines()
     assert len(lines) == 2
     assert lines == sorted(lines)
     assert all(" implementer-1 " in line for line in lines)
+    # The reminder stays off stdout, which scripts read one mail per line.
+    lead_file = str((_run(repo) / "instructions" / "lead.md").resolve())
+    assert shown.err.splitlines() == [reminder(lead_file)]
     assert main(["seat", "list"]) == 0
     assert "foil: 2 new for lead." in capsys.readouterr().err
     assert main(["mail", "wait", "--timeout", "0"]) == 0
@@ -315,6 +320,9 @@ def test_mail_wait_wake_runs_the_global_preset_argv_without_a_shell(
     assert text.startswith("s-7 foil: 1 new: implementer-1 ")
     assert str((_board(repo) / "mail" / "lead").resolve()) in text
     assert "secret" not in text
+    # Foil does not set the joined lead's system prompt, so the wake names its file (F24).
+    lead_file = str((_run(repo) / "instructions" / "lead.md").resolve())
+    assert text.rstrip("\n").endswith(f". {reminder(lead_file)}")
     assert not planted.exists()
     out.unlink()
     assert main(["mail", "wait", "--timeout", "0", "--wake"]) == 0
@@ -452,6 +460,25 @@ def test_a_seat_dead_before_any_check_is_reported_once(
     assert main(["mail", "wait", "--timeout", "0"]) == 0
     assert " foil " in capsys.readouterr().out
     assert len(list((_board(repo) / "mail" / "lead").glob("*-foil-*.md"))) == 2
+
+
+def test_a_joined_leads_wait_names_its_instruction_file_only_with_new_items(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fleet(repo, _seat("lead", state="killed", window=""), _seat("implementer-1", window="@2"))
+    _join(repo, capsys)
+    lead_file = (_run(repo) / "instructions" / "lead.md").resolve()
+    assert lead_file.is_file()
+    assert main(["mail", "wait", "--timeout", "0", "--json"]) == 0
+    assert "instructions" not in json.loads(capsys.readouterr().out)
+    monkeypatch.setenv("FOIL_SEAT_ID", "implementer-1")
+    assert main(["send", "lead", "first"]) == 0
+    monkeypatch.delenv("FOIL_SEAT_ID")
+    capsys.readouterr()
+    assert main(["mail", "wait", "--timeout", "0", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert len(result["items"]) == 1
+    assert result["instructions"] == [{"path": str(lead_file)}]
 
 
 def test_wake_text_takes_senders_from_names_foil_could_have_written(

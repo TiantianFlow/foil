@@ -3,7 +3,9 @@
 
 **Your agents' loyal opposition.**
 
-For a developer with a Git repo and a coding agent, Foil turns a failing test into an implementer on the fix and a fresh reviewer on the patch, while you keep one conversation with the agent you already use.
+Foil is an open-source command-line tool that runs a team of coding agents in tmux for developers who want several agents working in one Git repository while they keep one conversation with the agent they already use. It turns a failing test into an implementer on the fix and a fresh reviewer on the patch.
+
+As of December 14, 2026, Foil has [21 GitHub releases](https://github.com/TiantianFlow/foil/releases), most recently v0.7.5 on December 13, 2026 UTC.
 
 The [demo](https://github.com/TiantianFlow/foil/blob/main/docs/demo.md) follows one such run: you tell your agent to fix subtraction where the test expects addition. It starts a lead, the lead gives the fix to a worker, and a reviewer checks the branch before the lead merges. A decision that needs you comes back through the same agent.
 
@@ -26,7 +28,7 @@ You need Python 3.11+, Git, tmux 3.2+, and one supported, logged-in agent CLI. G
 ```text
 Install Foil from https://github.com/TiantianFlow/foil, onboard this repository with it, and start a fleet. My goal: <goal>.
 ```
-It installs Foil and starts the `lead`. `foil init` writes a roster that can staff the whole cycle, `implementer`, `reviewer`, `researcher`, `requirements-analyst`, `ux-designer`, `verifier`, and `role-designer`, into the default mapping in `mapping.toml` and the role templates in `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
+It installs Foil and starts the `lead`. `foil init` writes a roster that can staff the whole cycle, `implementer`, `reviewer`, `researcher`, `requirements-analyst`, `architect`, `ux-designer`, `verifier`, and `role-designer`, into the default mapping in `mapping.toml` and the role templates in `roles.toml`. Run each CLI once yourself and accept its update, first-run, and opt-in prompts; it leaves those for you. `auto` on the lead alone does not let the workers run unattended, so read [Limits](#limits) before launching unattended work.
 
 Your agent stays your operator: it starts a lead for each goal, brings you the lead's questions, and merges when you agree, while the lead runs the goal and its seats do the work. Your agent can join the lead seat for a while when you want to steer a decision yourself, but every fleet event then costs its own tokens, so joining is optional and it leaves once that decision is made.
 ### By hand

@@ -27,6 +27,7 @@ from foil.runner import (
     load_record,
     opening_prompt,
     record_path,
+    reminder,
     wake_prompt,
 )
 
@@ -189,6 +190,92 @@ def test_a_turn_killed_by_a_signal_records_128_plus_n(tmp_path: Path) -> None:
     finally:
         os.killpg(runner.pid, signal.SIGKILL)
         runner.wait()
+
+
+def test_a_timed_out_turn_ends_without_waiting_out_the_leftover_grace(tmp_path: Path) -> None:
+    """The turn's own exited process is not a leftover in its group (F43)."""
+
+    from foil.runner import LEFTOVER_GRACE, execute_turn
+
+    runner = Runner(_write(tmp_path, _plan(tmp_path)))
+    children: list[subprocess.Popen | None] = []
+    started = time.monotonic()
+    code = execute_turn(
+        [sys.executable, "-c", "import time; time.sleep(600)"],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+        timeout=1,
+        learn=False,
+        relay=None,
+        on_child=children.append,
+        end_group=runner._end_group,
+    )
+    elapsed = time.monotonic() - started
+    assert code == -1
+    assert children[0] is not None and children[0].returncode is not None
+    assert children[-1] is None
+    assert elapsed < 1 + LEFTOVER_GRACE
+
+
+def test_a_timed_out_turn_that_ignores_sigterm_is_killed_after_one_grace(tmp_path: Path) -> None:
+    """A turn that ignores the stop signal is killed after one grace, not two (F43)."""
+    from foil.runner import LEFTOVER_GRACE, execute_turn
+
+    runner = Runner(_write(tmp_path, _plan(tmp_path)))
+    children: list[subprocess.Popen | None] = []
+    script = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"
+    started = time.monotonic()
+    code = execute_turn(
+        [sys.executable, "-c", script],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+        timeout=1,
+        learn=False,
+        relay=None,
+        on_child=children.append,
+        end_group=runner._end_group,
+    )
+    elapsed = time.monotonic() - started
+    assert code == -1
+    assert children[0] is not None and children[0].returncode == -signal.SIGKILL
+    assert elapsed < 1 + LEFTOVER_GRACE + 1
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
+def test_a_timed_out_turn_s_leftover_processes_are_ended(tmp_path: Path) -> None:
+    """A process the timed-out turn left in its group is ended too (F43)."""
+    from foil.runner import execute_turn
+
+    runner = Runner(_write(tmp_path, _plan(tmp_path)))
+    pid_file = tmp_path / "leftover.pid"
+    leftover = (
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"
+    )
+    script = (
+        "import subprocess, sys, time; "
+        f"p = subprocess.Popen([sys.executable, '-c', {leftover!r}]); "
+        f"open({str(pid_file)!r}, 'w').write(str(p.pid)); time.sleep(600)"
+    )
+    code = execute_turn(
+        [sys.executable, "-c", script],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+        timeout=1,
+        learn=False,
+        relay=None,
+        on_child=lambda child: None,
+        end_group=runner._end_group,
+    )
+    assert code == -1
+    pid = int(pid_file.read_text())
+    _until(lambda: not Path(f"/proc/{pid}").exists() or "Z" in _proc_state(pid), timeout=5)
+
+
+def _proc_state(pid: int) -> str:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return "Z"
 
 
 def test_stopping_the_runner_ends_the_turn_and_its_children(tmp_path: Path) -> None:
@@ -451,8 +538,7 @@ def test_timeouts_before_a_session_pause_after_the_retry_waits(tmp_path: Path) -
     save_record(board, "seat-1", seeded)
     runner = _run(tmp_path, plan)
     try:
-        # Each timed-out turn pays the runner's leftover grace before the next wait.
-        _until(lambda: load_record(board, "seat-1")["paused"], timeout=45)
+        _until(lambda: load_record(board, "seat-1")["paused"])
         record = load_record(board, "seat-1")
         assert record["failures"] == 4
         assert record["last_exit"] == -1
@@ -558,7 +644,7 @@ def test_delivered_paths_are_compacted_before_the_record_limit(tmp_path: Path) -
 
 
 def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
-    """A restart on an existing session still delivers the role. An ordinary wake does not."""
+    """A restart on an existing session still delivers the role. An ordinary wake names it."""
 
     plan = _plan(tmp_path, first="turn", restarted=True)
     prompt = opening_prompt(plan, [], kind="turn", restarted=True, opening="turn", turns=2)
@@ -567,9 +653,8 @@ def test_a_continued_session_restart_includes_the_role(tmp_path: Path) -> None:
     assert "turn 2 of this session" in prompt
     assert "Re-read" not in prompt
     ordinary = opening_prompt(plan, [], kind="turn", restarted=False, opening="turn")
-    assert ordinary == "Nothing new for seat-1.\n"
+    assert ordinary == f"Nothing new for seat-1.\n{reminder(plan['instruction'])}\n"
     assert "Do the task." not in ordinary
-    assert "Re-read" not in ordinary
 
 
 def test_the_next_wake_skips_a_path_the_watermark_covers(tmp_path: Path) -> None:
@@ -644,10 +729,14 @@ def test_turn_25_mails_the_lead_once(tmp_path: Path) -> None:
             return mailbox.is_dir() and any(mailbox.glob("*.md"))
 
         _until(mailed)
+        # The runner writes the mail, then the record that says it was sent.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True)
         notes = [path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")]
         assert len(notes) == 1
         assert "seat-1 is on turn 25 of this session" in notes[0]
         assert "foil seat renew seat-1" in notes[0]
+        # The runner saves the marker just after the mail file exists.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True, timeout=5)
         stored = load_record(board, "seat-1")
         assert stored["turns"] == TURN_LIMIT and stored["turns_reminded"] is True
         # A later turn of the same session does not mail again.
@@ -931,6 +1020,25 @@ def test_a_system_seat_gets_a_short_first_prompt_and_no_reread_line(tmp_path: Pa
     assert first_prompt(plan) == "Your role instructions are in your system instructions. Begin.\n"
     assert wake_prompt(plan, [], restarted=False) == "Nothing new for seat-1.\n"
     assert "Re-read" not in wake_prompt(plan, [], restarted=True)
+    ordinary = opening_prompt(plan, [], kind="turn", restarted=False, opening="turn")
+    assert ordinary == "Nothing new for seat-1.\n"
+
+
+def test_a_wake_without_a_system_slot_ends_naming_the_instruction_file(tmp_path: Path) -> None:
+    """The first prompt that carried the role may be compacted away, so each wake names it."""
+
+    plan = _plan(tmp_path)
+    mail = Path(plan["board"]) / "mail" / "seat-1" / "20261109T000000Z-lead-0123abcd.md"
+    mail.write_text("---\nfrom: lead\n---\n\nhi\n", encoding="utf-8")
+    items = [{"time": "t", "from": "lead", "path": str(mail), "relative": "mail/seat-1/x.md"}]
+    prompt = opening_prompt(plan, items, kind="turn", restarted=False, opening="turn", turns=3)
+    lines = prompt.splitlines()
+    assert lines[-1] == reminder(plan["instruction"])
+    assert plan["instruction"] in lines[-1] and "compacted" in lines[-1]
+    assert prompt.count(plan["instruction"]) == 1
+    # A start already carries the whole file, so it does not name it again.
+    start = opening_prompt(plan, items, kind="start", restarted=False, opening="start")
+    assert reminder(plan["instruction"]) not in start
 
 
 def test_the_instruction_text_is_filled_in_on_every_turn(tmp_path: Path) -> None:
@@ -953,6 +1061,47 @@ def test_the_instruction_text_is_filled_in_on_every_turn(tmp_path: Path) -> None
     first, second = [json.loads(line) for line in seen.read_text().splitlines()]
     assert first == ["-c", 'developer_instructions="Say \\"hi\\"\\n{prompt}\\n"', "first"]
     assert second[:2] == first[:2] and second[2] == "again"
+
+
+def test_the_plain_instruction_text_is_filled_in_on_every_turn(tmp_path: Path) -> None:
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import json, sys\n"
+        "open(sys.argv[1], 'a').write(json.dumps(sys.argv[2:]) + '\\n')\n",
+        encoding="utf-8",
+    )
+    seen = tmp_path / "seen.jsonl"
+    argv = [sys.executable, str(probe), str(seen), "--rules", "{instruction_text}", "{prompt}"]
+    plan = _plan(tmp_path, start=argv, turn=argv, system=True)
+    file = tmp_path / "fleet" / "run" / "instructions" / "seat-1.md"
+    file.write_text('Say "hi"\n{instruction_toml} {prompt}\n', encoding="utf-8")
+    runner = Runner(_write(tmp_path, plan))
+    assert runner.turn("start", "first") == 0
+    # A lesson rewrites the file between turns; the next turn carries the new text.
+    file.write_text("Rewritten.\n", encoding="utf-8")
+    assert runner.turn("turn", "again") == 0
+    first, second = [json.loads(line) for line in seen.read_text().splitlines()]
+    assert first == ["--rules", 'Say "hi"\n{instruction_toml} {prompt}\n', "first"]
+    assert second == ["--rules", "Rewritten.\n", "again"]
+
+
+def test_the_plain_instruction_text_names_a_file_argv_cannot_carry(tmp_path: Path) -> None:
+    from foil.runner import SYSTEM_INLINE
+
+    plan = _plan(tmp_path, system=True)
+    file = Path(plan["instruction"])
+    named = f"Read {file} before anything else. It is your instruction file."
+    runner = Runner(_write(tmp_path, plan))
+    file.write_text("a\x7fb\n", encoding="utf-8")
+    assert runner._instruction_text() == "a\x7fb\n"
+    file.write_text("x" * SYSTEM_INLINE, encoding="utf-8")
+    assert runner._instruction_text() == "x" * SYSTEM_INLINE
+    file.write_text("x" * (SYSTEM_INLINE + 1), encoding="utf-8")
+    assert runner._instruction_text() == named
+    file.write_text("a\x00b\n", encoding="utf-8")
+    assert runner._instruction_text() == named
+    file.unlink()
+    assert runner._instruction_text() == named
 
 
 def test_the_instruction_text_is_a_toml_string_or_names_a_file_too_big_for_argv(

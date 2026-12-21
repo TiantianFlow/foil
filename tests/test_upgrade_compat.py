@@ -1,7 +1,7 @@
 """Cross-version pins for registry schema 1, session names, and tmux markers.
 
 The derivation and the marker names are the same as Foil 0.2.0. A registry
-written in that shape still loads, with `model` empty.
+written in that shape still loads, with `model` and `effort` empty.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ def test_schema_markers_and_session_name_stay_at_the_0_2_0_contract(tmp_path: Pa
         "worktree",
         "branch",
         "session_id",
+        "effort",
     )
     assert _PROBE_FORMAT.startswith(
         "#{session_id}|#{window_id}|#{@foil-fleet-id}|#{@foil-seat-id}"
@@ -79,6 +80,7 @@ def test_a_0_2_0_shaped_registry_still_loads(tmp_path: Path) -> None:
     assert seat["harness"] == "claude"
     assert seat["session_id"] == "sid"
     assert seat["model"] == ""
+    assert seat["effort"] == ""
     assert set(loaded) == {
         "schema_version",
         "fleet_id",

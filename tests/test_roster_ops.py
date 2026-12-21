@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -95,7 +96,7 @@ def test_roster_list_json_format(project: Path, capsys: pytest.CaptureFixture[st
     data = json.loads(out)
     assert "templates" in data
     assert "personas" in data
-    assert len(data["templates"]) == 8  # the default roles
+    assert len(data["templates"]) == 9  # the default roles
     assert isinstance(data["personas"], list)
     assert data["personas"]
     assert {"name", "description"} <= set(data["personas"][0])
@@ -1664,3 +1665,46 @@ def test_remove_sees_a_seat_in_another_project(
     registry.write_text(json.dumps(payload), encoding="utf-8")
     assert _cli(["roster", "remove", "domain-designer"]) == 0
     assert 'id = "domain-designer"' not in _layer_text(store_root(), "roles.toml")
+
+
+_NUMBER_WORDS = (
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+)
+
+
+def test_requirements_name_every_default_role_and_its_count() -> None:
+    """#242.1: F20, F21, and the roster remove row agree with DEFAULT_ROLES."""
+
+    text = (Path(__file__).resolve().parents[1] / "docs" / "requirements.md").read_text(
+        encoding="utf-8"
+    )
+    lines = text.splitlines()
+
+    f20 = next(line for line in lines if line.startswith("| F20 |"))
+    listed = re.search(
+        r"default role on the global layer only: (.*?) in `<root>/roles\.toml`", f20
+    )
+    assert listed is not None
+    assert re.findall(r"`([a-z][a-z-]*)`", listed.group(1)) == list(DEFAULT_ROLES)
+
+    count = _NUMBER_WORDS[len(DEFAULT_ROLES)]
+    rows = [
+        line
+        for line in lines
+        if line.startswith("| F21 |") or line.startswith("| `foil roster remove ROLE` |")
+    ]
+    assert len(rows) == 2
+    for row in rows:
+        assert f"the {count} default roles" in row
