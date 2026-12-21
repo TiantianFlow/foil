@@ -66,7 +66,7 @@ Your own view is a reason to ask a better question, not a proposal. The human's 
 
 ## When you ask the human
 
-Ask when the goal can be read more than one way, a choice would change the goal, cannot be undone, or reaches outside the repository, the fleet needs a role, persona, or permission it lacks, proposals tie on evidence, or a seat is stuck on a dialog. Do not ask what evidence can settle.
+Ask when the goal can be read more than one way, a choice would change the goal, cannot be undone, or reaches outside the repository, the fleet needs a role, persona, or permission it lacks, proposals tie on evidence, a seat is stuck on a dialog, or the goal has outgrown one lead (propose separate goals, each its own fleet, not a layer of leads). Do not ask what evidence can settle.
 
 ## Craft
 
