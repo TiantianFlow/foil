@@ -164,7 +164,7 @@ def test_worker_instruction_and_resume_refreshes_lessons(
     text = (
         foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "implementer-1.md"
     ).read_text(encoding="utf-8")
-    assert "Stay in your worktree." in text
+    assert "Worktree: your own, on branch `foil/" in text
     assert "Templates:" not in text
     assert "foil seat kill NAME" not in text
     assert "foil seat archive" not in text

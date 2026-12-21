@@ -1,19 +1,20 @@
 {
   "board": "makefun",
+  "captured_at": "2026-12-21T18:01:41Z",
   "audit": {
     "board": "makefun",
-    "tasks": 99,
-    "results": 103,
+    "tasks": 103,
+    "results": 107,
     "outcomes": {
-      "pass": 89,
-      "fail": 14
+      "pass": 92,
+      "fail": 15
     },
     "pass_rate_by_role": {
       "architect": 1.0,
-      "implementer": 0.82,
+      "implementer": 0.81,
       "platform": 1.0,
       "researcher": 1.0,
-      "reviewer": 0.87
+      "reviewer": 0.88
     },
     "subjects_failed_3_or_more": {
       "p0-autosubmit-design": 3
@@ -26,15 +27,15 @@
       "reviewer",
       3
     ],
-    "results_without_subject": 27,
+    "results_without_subject": 31,
     "first_round_pass_rate": 0.9,
     "rework_rounds_before_pass": {
       "average": 0.2,
       "max": 3
     },
     "subjects_never_passed": 0,
-    "human_messages": 75,
-    "human_messages_per_passed_subject": 2.5,
+    "human_messages": 76,
+    "human_messages_per_passed_subject": 2.53,
     "state": "blocked",
     "open_questions": 1,
     "aliases": {},
@@ -86,15 +87,16 @@
     "results_without_subject": 23
   },
   "grown_since_audit_document": {
-    "tasks": 99,
-    "results": 103,
+    "tasks": 103,
+    "results": 107,
     "outcomes": {
-      "pass": 89,
-      "fail": 14
+      "pass": 92,
+      "fail": 15
     },
     "pass_rate_by_role": {
-      "implementer": 0.82
+      "implementer": 0.81,
+      "reviewer": 0.88
     },
-    "results_without_subject": 27
+    "results_without_subject": 31
   }
 }

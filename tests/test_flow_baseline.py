@@ -6,7 +6,9 @@ and an after:
 
 - baseline.json holds the byte count of every generated seat core, and the
   explicit map from the role names of five audited fleets to packaged personas.
-- historical/ holds the sanitized board_audit output of those five fleets.
+- historical/ holds the sanitized board_audit output of those five fleets at the UTC time
+  each record says it was captured. The boards are live, so the records are snapshots and
+  nothing here claims to reproduce them from a board later.
 - boards/ holds one synthetic board for each flow failure the audit found, with
   the board_audit output it gives today and the finding that slice 2 must raise.
 
@@ -22,6 +24,7 @@ import os
 import re
 import socket
 import subprocess
+from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 
@@ -29,6 +32,7 @@ import pytest
 
 from foil import __version__
 from tests.flow_baseline_capture import audit_fixture
+from tests.sections import placement_for
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests" / "fixtures" / "flow-baseline"
@@ -112,18 +116,22 @@ def measure_seat_sizes(repo: Path) -> dict[str, dict[str, int]]:
 
     def seat_sizes(seat: str, role: str, *, joined: bool, task: Path) -> dict[str, int]:
         template = load_template(repo, role)
-        core = _instruction(repo, seat, template, restarted=False, joined=joined)
+        kind = "joined" if joined else "own" if role == "lead" else "checkout"
+        placement = placement_for(repo, seat, kind)
+        core = _instruction(repo, seat, template, restarted=False, placement=placement)
         if joined:
-            launched = _write_instruction(repo, seat, template, restarted=False, joined=True)
+            launched = _write_instruction(
+                repo, seat, template, restarted=False, placement=placement
+            )
         else:
             launched = _write_instruction(
                 repo,
                 seat,
                 template,
                 restarted=False,
+                placement=placement,
                 first_launch=True,
                 task=task,
-                branch="foil/goal-main" if role == "lead" else "",
                 system=True,
             )
         _, sections = _skill_parts(repo, seat, role == "lead", joined)
@@ -355,6 +363,8 @@ def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
     record = _load_json(BASELINE / "historical" / f"{label}.json")
     audit = record["audit"]
     assert audit["board"] == label
+    captured_at = datetime.strptime(record["captured_at"], "%Y-%m-%dT%H:%M:%SZ")
+    assert captured_at.year >= 2026
     fresh = audit_fixture(BASELINE / "boards" / "pass-open-drift", tmp_path / "copy")
     assert list(audit) == list(fresh), "capture again with tests/flow_baseline_capture.py"
 
@@ -371,14 +381,6 @@ def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
     for outcome, count in document["outcomes"].items():
         assert audit["outcomes"][outcome] >= count, outcome
     assert sum(audit["outcomes"].values()) == audit["results"]
-
-
-def test_historical_audit_growth_is_limited_to_the_two_boards_that_were_live() -> None:
-    grown = {
-        label: _load_json(BASELINE / "historical" / f"{label}.json")["grown_since_audit_document"]
-        for label in LABELS
-    }
-    assert {label for label, changes in grown.items() if changes} == {"foil", "makefun"}
 
 
 # Publish safety
