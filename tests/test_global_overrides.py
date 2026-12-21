@@ -11,6 +11,7 @@ from foil.cli import main
 from foil.project import foil_root, store_root
 from foil.store import load_registry
 from foil.tmux import TmuxController
+from tests.sections import with_sections
 from tests.test_spawn import _commit, _launch, _plan, _repo
 
 
@@ -50,7 +51,7 @@ def test_fleet_memory_is_what_spawn_puts_on_the_model_flag(
     assert 'model = "opus"' in overrides.read_text(encoding="utf-8")
     assert main(["seat", "spawn", "lead"]) == 0
     assert main(["seat", "spawn", "implementer"]) == 0
-    lead = Path(_plan(calls, 0)["instruction"]).read_text(encoding="utf-8")
+    lead = with_sections(Path(_plan(calls, 0)["instruction"]))
     assert str(overrides.resolve()) in lead
     assert "implementer: claude/opus" in lead
     assert "model flag" in lead
