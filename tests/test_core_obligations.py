@@ -7,7 +7,9 @@ file, so a reviewer sees the move.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -21,6 +23,7 @@ from tests.obligations import (
     render_all,
     scope_kinds,
 )
+from tests.conftest import _HARNESSES, _which_without_real_agy
 from tests.test_proof_contracts import hand_back_labels
 
 OBLIGATION_HEADING = re.compile(
@@ -48,6 +51,16 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, di
 
     patch = pytest.MonkeyPatch()
     base = tmp_path_factory.mktemp("obligations")
+    # A module fixture is set up before the per-test fixture in conftest.py, so it stubs the
+    # harness binaries itself. A machine with no harness installed then renders every seat kind.
+    bindir = base / "harnesses"
+    bindir.mkdir()
+    for name in _HARNESSES:
+        binary = bindir / name
+        binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        binary.chmod(0o755)
+    patch.setenv("PATH", os.pathsep.join((str(bindir), os.environ.get("PATH", ""))))
+    patch.setattr(shutil, "which", _which_without_real_agy)
     patch.setenv("FOIL_HOME", str(base / "home"))
     patch.delenv("FOIL_FLEET", raising=False)
     repo = base / "repo"
