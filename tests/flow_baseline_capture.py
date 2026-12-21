@@ -5,11 +5,14 @@ Run it from the repository root after scripts/board_audit.py changes:
     python3 tests/flow_baseline_capture.py foil=BOARD makefun=BOARD opendesign=BOARD \
         seedance=BOARD hermes=BOARD
 
-Each BOARD is the board folder of the audited fleet. The command rewrites
+Each BOARD is the board folder of the audited fleet. The five boards are live
+and keep changing, so a historical record is what board_audit said on that board
+at its "captured_at" time and cannot be reproduced later. The six fixture boards
+are frozen and reproduce exactly. The command rewrites
 
 - boards/<name>/audit.json for the six fixture boards,
 - the "audit" of each fixture in manifest.json, and
-- the "audit" and "grown_since_audit_document" of historical/<label>.json,
+- the "captured_at", "audit" and "grown_since_audit_document" of historical/<label>.json,
 
 all under tests/fixtures/flow-baseline/. Only labels go into the saved files.
 The board paths are read and never written. tests/test_flow_baseline.py imports
@@ -24,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,10 +106,12 @@ def capture_historical(boards: dict[str, Path]) -> None:
         if unmapped:
             raise SystemExit(f"{label}: roles with no entry in baseline.json aliases: {unmapped}")
         record["audit"] = audit
+        record["captured_at"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         record["grown_since_audit_document"] = grown_since_audit_document(
             audit, record["factory_flow_audit"]
         )
-        _write_json(path, record)
+        ordered = {"board": record.pop("board"), "captured_at": record.pop("captured_at"), **record}
+        _write_json(path, ordered)
 
 
 def main(arguments: list[str]) -> int:
