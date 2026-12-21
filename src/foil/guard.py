@@ -201,10 +201,14 @@ def _pre_commit() -> str | None:
 def _pre_push(updates: str) -> str | None:
     for update in updates.splitlines():
         parts = update.split()
-        if len(parts) != 4 or set(parts[1]) == {"0"}:
+        if len(parts) != 4:
             continue
+        deleting = set(parts[1]) == {"0"}
         if parts[2].startswith("refs/tags/"):
-            return f"foil: push refused: a seat does not push tags ({parts[2]})"
+            verb = "delete" if deleting else "push"
+            return f"foil: push refused: a seat does not {verb} tags ({parts[2]})"
+        if deleting:
+            continue
         known = _git(["cat-file", "-t", parts[3]]).strip() == "commit"
         if set(parts[3]) != {"0"} and not (known and _ancestor(parts[3], parts[1])):
             return f"foil: push refused: a seat does not rewrite pushed history ({parts[2]})"

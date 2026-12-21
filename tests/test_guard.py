@@ -253,6 +253,35 @@ def test_a_seat_does_not_push_a_tag_or_rewrite_pushed_history(
     assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/other").returncode == 0
 
 
+@pytest.mark.parametrize(
+    "delete",
+    [
+        ["origin", ":refs/tags/v9.9.9"],
+        ["origin", ":v9.9.9"],
+        ["origin", "+:refs/tags/v9.9.9"],
+        ["origin", "--delete", "v9.9.9"],
+        ["origin", "--delete", "refs/tags/v9.9.9"],
+        ["origin", ":refs/heads/topic", ":refs/tags/v9.9.9"],
+        ["--prune", "origin", "refs/tags/*:refs/tags/*"],
+    ],
+)
+def test_a_seat_does_not_delete_a_tag(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path, delete: list[str]
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "one\n")
+    assert _seat_git(env, repo, "commit", "-m", "one").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic").returncode == 0
+    tip = _seat_git(env, remote, "rev-parse", "topic").stdout.strip()
+    assert _seat_git(env, remote, "tag", "v9.9.9", tip).returncode == 0
+    done = _seat_git(env, repo, "push", *delete)
+    assert done.returncode != 0
+    assert "foil: push refused: a seat does not delete tags (refs/tags/v9.9.9)" in done.stderr
+    assert _seat_git(env, remote, "tag", "--list").stdout.split() == ["v9.9.9"]
+    assert _seat_git(env, remote, "rev-parse", "topic").stdout.strip() == tip
+
+
 def test_concluding_a_merge_that_brings_a_protected_change_is_not_refused(
     seat: tuple[Path, dict[str, str]],
 ) -> None:
