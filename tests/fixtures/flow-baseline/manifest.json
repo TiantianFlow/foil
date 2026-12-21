@@ -21,6 +21,14 @@
         "longest_fail_streak": null,
         "longest_fail_streak_by_role": null,
         "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
         "state": "working",
         "open_questions": 0
       },
@@ -44,6 +52,14 @@
         "longest_fail_streak": null,
         "longest_fail_streak_by_role": null,
         "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
         "state": "working",
         "open_questions": 0
       },
@@ -75,6 +91,14 @@
           2
         ],
         "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
         "state": "working",
         "open_questions": 0
       },
@@ -99,6 +123,14 @@
         "longest_fail_streak": null,
         "longest_fail_streak_by_role": null,
         "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
         "state": "working",
         "open_questions": 0
       },
@@ -122,6 +154,14 @@
         "longest_fail_streak": null,
         "longest_fail_streak_by_role": null,
         "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
         "state": "working",
         "open_questions": 0
       },
@@ -145,6 +185,14 @@
         "longest_fail_streak": null,
         "longest_fail_streak_by_role": null,
         "results_without_subject": 0,
+        "first_round_pass_rate": 1.0,
+        "rework_rounds_before_pass": {
+          "average": 0.0,
+          "max": 0
+        },
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": 0.0,
         "state": "done",
         "open_questions": 0
       },

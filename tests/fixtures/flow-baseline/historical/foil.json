@@ -69,6 +69,14 @@
       7
     ],
     "results_without_subject": 287,
+    "first_round_pass_rate": 1.0,
+    "rework_rounds_before_pass": {
+      "average": 0.0,
+      "max": 0
+    },
+    "subjects_never_passed": 0,
+    "human_messages": 64,
+    "human_messages_per_passed_subject": 2.91,
     "state": "working",
     "open_questions": 0
   },
