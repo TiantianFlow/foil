@@ -161,15 +161,24 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return toplevel
 
 
-def test_sizes_and_aliases_cover_every_seat_kind_and_match_the_generator(repo: Path) -> None:
+def test_sizes_and_aliases_cover_every_seat_kind_in_the_075_record(repo: Path) -> None:
+    """baseline.json is the Foil 0.7.5 record and is never rewritten.
+
+    Slice 1 changed what the generator writes, so today's sizes are no longer
+    that record's sizes. The test checks that the record still names every seat
+    kind with the same measures, and that the generator still measures them all.
+    """
+
     baseline = _load_json(BASELINE / "baseline.json")
-    assert re.fullmatch(r"\d+\.\d+\.\d+", baseline["foil_version"])
+    assert baseline["foil_version"] == "0.7.5"
     assert list(baseline["sizes"]) == list(SEAT_KINDS)
 
     measured = measure_seat_sizes(repo)
+    assert list(measured) == list(SEAT_KINDS)
     for kind, sizes in measured.items():
         print(f"{kind:24s} " + " ".join(f"{name}={count:6d}" for name, count in sizes.items()))
-    assert measured == baseline["sizes"]
+        assert set(sizes) == set(baseline["sizes"][kind]), kind
+        assert all(count > 0 for count in sizes.values()), kind
 
 
 def test_sizes_and_aliases_map_every_audited_role_explicitly() -> None:
