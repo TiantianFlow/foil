@@ -1,0 +1,727 @@
+{
+  "foil_version": "0.7.5",
+  "measured_at": "origin/main 210b93d",
+  "sizes": {
+    "launched lead": {
+      "core": 28639,
+      "launch": 28969,
+      "sections": 11073
+    },
+    "joined lead": {
+      "core": 32435,
+      "launch": 32557,
+      "sections": 10015
+    },
+    "architect": {
+      "core": 12865,
+      "launch": 13022,
+      "sections": 2088
+    },
+    "documentation-writer": {
+      "core": 11436,
+      "launch": 11615,
+      "sections": 2088
+    },
+    "domain-designer": {
+      "core": 11777,
+      "launch": 11946,
+      "sections": 2088
+    },
+    "implementer": {
+      "core": 12222,
+      "launch": 12383,
+      "sections": 2088
+    },
+    "memory-curator": {
+      "core": 11226,
+      "launch": 11393,
+      "sections": 2088
+    },
+    "requirements-analyst": {
+      "core": 13558,
+      "launch": 13737,
+      "sections": 2088
+    },
+    "researcher": {
+      "core": 11629,
+      "launch": 11788,
+      "sections": 2088
+    },
+    "reviewer": {
+      "core": 13056,
+      "launch": 13211,
+      "sections": 2088
+    },
+    "role-designer": {
+      "core": 12872,
+      "launch": 13037,
+      "sections": 2088
+    },
+    "ux-designer": {
+      "core": 12639,
+      "launch": 12800,
+      "sections": 2088
+    },
+    "verifier": {
+      "core": 12236,
+      "launch": 12391,
+      "sections": 2088
+    },
+    "master": {
+      "core": 7336
+    },
+    "operator": {
+      "core": 16045
+    }
+  },
+  "aliases": {
+    "a-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "a-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "arch": {
+      "persona": "architect",
+      "basis": "name",
+      "boards": [
+        "foil"
+      ]
+    },
+    "arch1": {
+      "persona": "architect",
+      "basis": "registry",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "architect": {
+      "persona": "architect",
+      "basis": "packaged",
+      "boards": [
+        "foil",
+        "makefun",
+        "opendesign"
+      ]
+    },
+    "audit075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "b-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "b-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "bar075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "base075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "baseline": {
+      "persona": "researcher",
+      "basis": "task-owner",
+      "boards": [
+        "foil"
+      ]
+    },
+    "builder": {
+      "persona": "implementer",
+      "basis": "task-owner",
+      "boards": [
+        "foil",
+        "opendesign"
+      ]
+    },
+    "c1-res": {
+      "persona": "researcher",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "c2-fix": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "c2-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "c2-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "chal-design": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "template": "reviewer-challenger",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "challenge075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "challenger": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "opendesign"
+      ]
+    },
+    "check075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "critic": {
+      "persona": "reviewer",
+      "basis": "task-owner",
+      "boards": [
+        "foil"
+      ]
+    },
+    "dep": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "opendesign"
+      ]
+    },
+    "design075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "designer": {
+      "persona": "ux-designer",
+      "basis": "task-owner",
+      "boards": [
+        "foil"
+      ]
+    },
+    "final-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "final075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "fix-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "fix2-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "fixer": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "opendesign"
+      ]
+    },
+    "flowarch": {
+      "persona": "architect",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "gate": {
+      "persona": "verifier",
+      "basis": "task-owner",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkbar233": {
+      "persona": "requirements-analyst",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkbase075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkbridge075": {
+      "persona": "implementer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkbridgerev075": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkcheck075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkedit075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkgate233": {
+      "persona": "verifier",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkguard075": {
+      "persona": "implementer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkguardrev075": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkphone233": {
+      "persona": "verifier",
+      "basis": "registry",
+      "template": "verifier-browser",
+      "boards": [
+        "foil"
+      ]
+    },
+    "hkscope233": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "impl-plugin": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "impl-toonflow": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "implementer": {
+      "persona": "implementer",
+      "basis": "packaged",
+      "boards": [
+        "foil",
+        "makefun",
+        "opendesign"
+      ]
+    },
+    "judge": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "lead": {
+      "persona": "lead",
+      "basis": "packaged",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "live-test": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "media-researcher": {
+      "persona": "researcher",
+      "basis": "name",
+      "boards": [
+        "opendesign"
+      ]
+    },
+    "patch075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "platform": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "makefun"
+      ]
+    },
+    "publish075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "r2-adapter-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-adapter-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-final-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-fix-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-inbox-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-inbox-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-replay-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-replay-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-skills-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-skills-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-sources-res": {
+      "persona": "researcher",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r2-sources-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r3-replay-impl": {
+      "persona": "implementer",
+      "basis": "registry",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r3-replay-rev": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r3-skills-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r4-sources-res": {
+      "persona": "researcher",
+      "basis": "registry",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "repo-researcher": {
+      "persona": "researcher",
+      "basis": "name",
+      "boards": [
+        "opendesign"
+      ]
+    },
+    "reqs": {
+      "persona": "requirements-analyst",
+      "basis": "name",
+      "boards": [
+        "foil"
+      ]
+    },
+    "res1": {
+      "persona": "researcher",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "res2": {
+      "persona": "researcher",
+      "basis": "registry",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "researcher": {
+      "persona": "researcher",
+      "basis": "packaged",
+      "boards": [
+        "foil",
+        "makefun"
+      ]
+    },
+    "rev-design": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "rev-plugin": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "rev-toonflow2": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "rev-whole": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "review075": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "foil"
+      ]
+    },
+    "review237": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "foil"
+      ]
+    },
+    "review238": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "review240": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "foil"
+      ]
+    },
+    "review241": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "foil"
+      ]
+    },
+    "reviewer": {
+      "persona": "reviewer",
+      "basis": "packaged",
+      "boards": [
+        "foil",
+        "makefun",
+        "opendesign"
+      ]
+    },
+    "scope075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "sizes075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    },
+    "tidy-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "ver1": {
+      "persona": "verifier",
+      "basis": "name",
+      "boards": [
+        "seedance"
+      ]
+    },
+    "verifier": {
+      "persona": "verifier",
+      "basis": "packaged",
+      "boards": [
+        "foil",
+        "opendesign"
+      ]
+    },
+    "verify075": {
+      "persona": "verifier",
+      "basis": "name",
+      "boards": [
+        "foil"
+      ]
+    },
+    "walker": {
+      "persona": "verifier",
+      "basis": "task-owner",
+      "boards": [
+        "foil"
+      ]
+    },
+    "write075": {
+      "persona": null,
+      "basis": "none",
+      "boards": [
+        "foil"
+      ]
+    }
+  }
+}

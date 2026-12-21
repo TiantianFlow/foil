@@ -1,0 +1,67 @@
+{
+  "board": "seedance",
+  "captured_at": "2026-12-21T18:01:41Z",
+  "audit": {
+    "board": "seedance",
+    "tasks": 16,
+    "results": 16,
+    "outcomes": {
+      "pass": 13,
+      "fail": 3
+    },
+    "pass_rate_by_role": {
+      "arch1": 1.0,
+      "chal-design": 1.0,
+      "impl-plugin": 0.5,
+      "impl-toonflow": 1.0,
+      "res1": 1.0,
+      "res2": 1.0,
+      "rev-design": 0.0,
+      "rev-plugin": 0.5,
+      "rev-toonflow2": 1.0,
+      "rev-whole": 1.0,
+      "ver1": 1.0
+    },
+    "subjects_failed_3_or_more": {},
+    "longest_fail_streak": [
+      "seedance26-refvideo-plugin",
+      2
+    ],
+    "longest_fail_streak_by_role": [
+      "rev-design",
+      1
+    ],
+    "results_without_subject": 0,
+    "first_round_pass_rate": 0.83,
+    "rework_rounds_before_pass": {
+      "average": 0.0,
+      "max": 0
+    },
+    "subjects_never_passed": 1,
+    "human_messages": 1,
+    "human_messages_per_passed_subject": 0.2,
+    "state": "done",
+    "open_questions": 4
+  },
+  "factory_flow_audit": {
+    "tasks": 16,
+    "results": 16,
+    "state": "done",
+    "open_questions": 4,
+    "outcomes": {
+      "pass": 13,
+      "fail": 3
+    },
+    "subjects_failed_3_or_more": {},
+    "longest_fail_streak": [
+      "seedance26-refvideo-plugin",
+      2
+    ],
+    "longest_fail_streak_by_role": [
+      "rev-design",
+      1
+    ],
+    "results_without_subject": 0
+  },
+  "grown_since_audit_document": {}
+}
