@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import _HARNESSES, _which_without_real_agy
 from tests.obligations import (
     ALL_KINDS,
     Rendered,
@@ -23,7 +24,6 @@ from tests.obligations import (
     render_all,
     scope_kinds,
 )
-from tests.conftest import _HARNESSES, _which_without_real_agy
 from tests.test_proof_contracts import hand_back_labels
 
 OBLIGATION_HEADING = re.compile(
