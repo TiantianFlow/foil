@@ -20,6 +20,7 @@ FENCE = chr(96) * 3
 # exactly once in the packaged role card.
 RULES = (
     ("architect", "removes that bound"),
+    ("architect", "not only one that tunes around it"),
     ("implementer", "break the core logic on purpose"),
     ("implementer", "numbers from before and after"),
     ("implementer", "or drop behavior"),
