@@ -20,16 +20,15 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
-import sys
 from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
 from foil import __version__
+from tests.flow_baseline_capture import audit_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests" / "fixtures" / "flow-baseline"
@@ -61,7 +60,6 @@ FIXTURE_FINDINGS = {
     "pass-open-drift": "pass_open_drift",
 }
 ALIAS_BASES = ("packaged", "registry", "task-owner", "name", "none")
-FIXED_MTIME = 1_000_000
 
 
 def _load_json(path: Path):
@@ -198,31 +196,8 @@ def test_sizes_and_aliases_map_every_audited_role_explicitly() -> None:
 # Failure-mode fixture boards
 
 
-def _stamped_copy(fixture: Path, destination: Path) -> Path:
-    """Copy a fixture's board with one modification time, so results order by file name."""
-
-    shutil.copytree(fixture / "board", destination / "board")
-    for path in destination.rglob("*"):
-        os.utime(path, (FIXED_MTIME, FIXED_MTIME))
-    return destination
-
-
-def _run_board_audit(fixture: Path, destination: Path) -> dict:
-    copy = _stamped_copy(fixture, destination)
-    result = subprocess.run(
-        [sys.executable, str(AUDIT_SCRIPT), "board", "--json"],
-        cwd=copy,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    (report,) = json.loads(result.stdout)
-    return report
-
-
 def _assert_records(fresh: dict, saved: dict) -> None:
-    """Every field a baseline saved is unchanged. A later slice may add fields."""
+    """Every field a historical baseline saved is unchanged. A later slice may add fields."""
 
     assert saved, "a saved audit is empty"
     for key, value in saved.items():
@@ -340,9 +315,10 @@ def test_fixtures_board_exhibits_its_failure_and_matches_its_saved_audit(
     fixture = BASELINE / "boards" / name
     EXHIBITS[name](fixture)
 
-    fresh = _run_board_audit(fixture, tmp_path / "copy")
+    fresh = audit_fixture(fixture, tmp_path / "copy")
     saved = _load_json(fixture / "audit.json")
-    _assert_records(fresh, saved)
+    assert saved
+    assert fresh == saved
     entries = {entry["name"]: entry for entry in _load_json(BASELINE / "manifest.json")["fixtures"]}
     assert entries[name]["audit"] == saved
 
