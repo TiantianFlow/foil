@@ -23,6 +23,7 @@ from foil.presets import load_template
 from foil.project import foil_root
 from foil.store import SCHEMA_VERSION, create_exclusive
 from foil.tmux import TmuxController, TmuxTarget
+from tests.sections import placement_for
 from tests.test_slice_b import _repo
 
 _LATE = (
@@ -35,7 +36,7 @@ _VIEW = (
 _OTHERWISE = "Otherwise `foil post --re` with `--decline`."
 _PREAMBLE_CONTINUE = "Do not open a new `foil post` to continue this thread."
 _SKILL_CONTINUE = "Do not open a new `foil post` to continue the thread."
-_NOTES = "Notes: write files under `board/notes/`. They wake no one."
+_NOTES = "A note under `board/notes/` is scratch that wakes nobody."
 _CHOICE = (
     "Send is one seat. Post is a room's members. "
     "The task and result files are the durable record. A note wakes nobody."
@@ -1029,20 +1030,32 @@ def test_f24_instruction_offers_unanswered_room_threads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _repo(tmp_path, monkeypatch)
-    from foil.lifecycle import _skill_parts
+    from foil.lifecycle import _section_files
 
-    lead = _instruction(repo, "lead", load_template(repo, "lead"), restarted=False)
-    # The room rules a lead needs to reply are in its on-demand Room section (F24).
-    lead += "\n".join(_skill_parts(repo, "lead", True, False)[1].values())
+    lead_template = load_template(repo, "lead")
+    lead = _instruction(
+        repo, "lead", lead_template, restarted=False, placement=placement_for(repo, "lead", "own")
+    )
+    # The room commands and the contracts a lead needs are in its on-demand files (F24).
+    lead += "\n".join(_section_files(repo, "lead", lead_template, joined=False).values())
+    worker_template = load_template(repo, "implementer")
     worker = _instruction(
-        repo, "implementer-1", load_template(repo, "implementer"), restarted=False
+        repo,
+        "implementer-1",
+        worker_template,
+        restarted=False,
+        placement=placement_for(repo, "implementer-1", "own"),
+    )
+    worker_sections = "\n".join(
+        _section_files(repo, "implementer-1", worker_template, joined=False).values()
     )
     skills = Path(__file__).resolve().parents[1] / "skills"
     skill_text = {
         "lead": (skills / "lead.md").read_text(encoding="utf-8"),
         "worker": (skills / "worker.md").read_text(encoding="utf-8"),
     }
-    for text in (lead, worker, skill_text["lead"], skill_text["worker"]):
+    # The reply rules are written once, in the shared contract of every instruction file.
+    for text in (lead, worker):
         assert _LATE in text
         assert _VIEW in text
         assert _OTHERWISE in text
@@ -1053,8 +1066,10 @@ def test_f24_instruction_offers_unanswered_room_threads(
     for text in (lead, worker):
         assert "A path under `board/room/` is `foil board read`." in text
         assert _CHOICE in text
-        assert _ROOM_FIELDS in text
-        assert _NOTES in text
+    assert _NOTES in lead
+    assert "Do not put the result or a decision in a note under `board/notes/`." in worker
+    assert _ROOM_FIELDS in lead
+    assert _ROOM_FIELDS in worker + worker_sections
     assert "foil seat spawn" not in worker
     assert "foil post" in skill_text["lead"]
     assert "foil post" in skill_text["worker"]

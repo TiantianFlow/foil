@@ -32,6 +32,7 @@ import pytest
 
 from foil import __version__
 from tests.flow_baseline_capture import audit_fixture
+from tests.sections import placement_for
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests" / "fixtures" / "flow-baseline"
@@ -115,18 +116,22 @@ def measure_seat_sizes(repo: Path) -> dict[str, dict[str, int]]:
 
     def seat_sizes(seat: str, role: str, *, joined: bool, task: Path) -> dict[str, int]:
         template = load_template(repo, role)
-        core = _instruction(repo, seat, template, restarted=False, joined=joined)
+        kind = "joined" if joined else "own" if role == "lead" else "checkout"
+        placement = placement_for(repo, seat, kind)
+        core = _instruction(repo, seat, template, restarted=False, placement=placement)
         if joined:
-            launched = _write_instruction(repo, seat, template, restarted=False, joined=True)
+            launched = _write_instruction(
+                repo, seat, template, restarted=False, placement=placement
+            )
         else:
             launched = _write_instruction(
                 repo,
                 seat,
                 template,
                 restarted=False,
+                placement=placement,
                 first_launch=True,
                 task=task,
-                branch="foil/goal-main" if role == "lead" else "",
                 system=True,
             )
         _, sections = _skill_parts(repo, seat, role == "lead", joined)
@@ -164,15 +169,24 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return toplevel
 
 
-def test_sizes_and_aliases_cover_every_seat_kind_and_match_the_generator(repo: Path) -> None:
+def test_sizes_and_aliases_cover_every_seat_kind_in_the_075_record(repo: Path) -> None:
+    """baseline.json is the Foil 0.7.5 record and is never rewritten.
+
+    Slice 1 changed what the generator writes, so today's sizes are no longer
+    that record's sizes. The test checks that the record still names every seat
+    kind with the same measures, and that the generator still measures them all.
+    """
+
     baseline = _load_json(BASELINE / "baseline.json")
-    assert re.fullmatch(r"\d+\.\d+\.\d+", baseline["foil_version"])
+    assert baseline["foil_version"] == "0.7.5"
     assert list(baseline["sizes"]) == list(SEAT_KINDS)
 
     measured = measure_seat_sizes(repo)
+    assert list(measured) == list(SEAT_KINDS)
     for kind, sizes in measured.items():
         print(f"{kind:24s} " + " ".join(f"{name}={count:6d}" for name, count in sizes.items()))
-    assert measured == baseline["sizes"]
+        assert set(sizes) == set(baseline["sizes"][kind]), kind
+        assert all(count > 0 for count in sizes.values()), kind
 
 
 def test_sizes_and_aliases_map_every_audited_role_explicitly() -> None:

@@ -990,8 +990,8 @@ def test_skills_route_questions_away_from_the_pane() -> None:
     lead = skills.joinpath("lead.md").read_text(encoding="utf-8")
     worker = skills.joinpath("worker.md").read_text(encoding="utf-8")
     joined = skills.joinpath("joined.md").read_text(encoding="utf-8")
+    assert "Nobody reads your pane." in lead
     for text in (lead, worker):
-        assert "Nobody reads your pane." in text
         assert "Do not use your harness's own prompt" in text
     assert "## Questions for the human" in lead
     assert "Set `state: blocked` when the goal cannot go on without the answer." in lead
