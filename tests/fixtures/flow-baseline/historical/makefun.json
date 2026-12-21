@@ -1,18 +1,17 @@
 {
   "board": "makefun",
-  "captured_at": "2026-12-21T20:34:32Z",
+  "captured_at": "2026-12-21T18:01:41Z",
   "audit": {
     "board": "makefun",
-    "tasks": 113,
-    "results": 115,
+    "tasks": 103,
+    "results": 107,
     "outcomes": {
-      "pass": 98,
-      "fail": 16,
-      "blocked": 1
+      "pass": 92,
+      "fail": 15
     },
     "pass_rate_by_role": {
       "architect": 1.0,
-      "implementer": 0.78,
+      "implementer": 0.81,
       "platform": 1.0,
       "researcher": 1.0,
       "reviewer": 0.88
@@ -28,50 +27,17 @@
       "reviewer",
       3
     ],
-    "results_without_subject": 39,
+    "results_without_subject": 31,
     "first_round_pass_rate": 0.9,
     "rework_rounds_before_pass": {
       "average": 0.2,
       "max": 3
     },
     "subjects_never_passed": 0,
-    "human_messages": 83,
-    "human_messages_per_passed_subject": 2.77,
-    "state": "working",
-    "open_questions": 0,
-    "aliases": {},
-    "pass_rate_by_template": {
-      "architect": 1.0,
-      "implementer": 0.78,
-      "researcher": 1.0,
-      "reviewer": 0.88
-    },
-    "stage_findings": [],
-    "missing_advisors": [],
-    "rounds_without_handback": [
-      {
-        "subject": "p0-autosubmit-design",
-        "finding_class": "unclassified",
-        "failed": 3
-      },
-      {
-        "subject": "t43",
-        "finding_class": "unclassified",
-        "failed": 2
-      }
-    ],
-    "same_family_reviewers": [
-      "reviewer-49 and implementer-48 run the same family",
-      "reviewer-49 and implementer-50 run the same family",
-      "reviewer-49 and implementer-52 run the same family",
-      "reviewer-51 and implementer-48 run the same family",
-      "reviewer-51 and implementer-50 run the same family",
-      "reviewer-51 and implementer-52 run the same family"
-    ],
-    "handoffs_without_renew": [
-      "lead"
-    ],
-    "pass_open_drift": []
+    "human_messages": 76,
+    "human_messages_per_passed_subject": 2.53,
+    "state": "blocked",
+    "open_questions": 1
   },
   "factory_flow_audit": {
     "tasks": 95,
@@ -101,19 +67,16 @@
     "results_without_subject": 23
   },
   "grown_since_audit_document": {
-    "tasks": 113,
-    "results": 115,
-    "state": "working",
-    "open_questions": 0,
+    "tasks": 103,
+    "results": 107,
     "outcomes": {
-      "pass": 98,
-      "fail": 16,
-      "blocked": 1
+      "pass": 92,
+      "fail": 15
     },
     "pass_rate_by_role": {
-      "implementer": 0.78,
+      "implementer": 0.81,
       "reviewer": 0.88
     },
-    "results_without_subject": 39
+    "results_without_subject": 31
   }
 }

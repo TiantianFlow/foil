@@ -1,6 +1,6 @@
 {
   "board": "opendesign",
-  "captured_at": "2026-12-21T20:34:33Z",
+  "captured_at": "2026-12-21T18:01:41Z",
   "audit": {
     "board": "opendesign",
     "tasks": 32,
@@ -43,62 +43,7 @@
     "human_messages": 3,
     "human_messages_per_passed_subject": 1.5,
     "state": "done",
-    "open_questions": 0,
-    "aliases": {
-      "builder": "implementer",
-      "challenger": "reviewer",
-      "fixer": "implementer",
-      "media-researcher": "researcher",
-      "repo-researcher": "researcher"
-    },
-    "pass_rate_by_template": {
-      "architect": 1.0,
-      "implementer": 0.9,
-      "researcher": 1.0,
-      "reviewer": 0.5,
-      "verifier": 0.33
-    },
-    "stage_findings": [],
-    "missing_advisors": [],
-    "rounds_without_handback": [
-      {
-        "subject": "media",
-        "finding_class": "unclassified",
-        "failed": 5
-      },
-      {
-        "subject": "showall",
-        "finding_class": "unclassified",
-        "failed": 3
-      }
-    ],
-    "same_family_reviewers": [],
-    "handoffs_without_renew": [
-      "lead"
-    ],
-    "pass_open_drift": [
-      "d1",
-      "d2",
-      "dep1",
-      "f1",
-      "m1",
-      "m1r",
-      "m2",
-      "m2b",
-      "m2r",
-      "m3",
-      "m3r",
-      "m4",
-      "m5",
-      "r1",
-      "r2",
-      "t2",
-      "t3",
-      "t4",
-      "t5",
-      "t5r",
-      "t6"
-    ]
+    "open_questions": 0
   },
   "factory_flow_audit": {
     "tasks": 32,

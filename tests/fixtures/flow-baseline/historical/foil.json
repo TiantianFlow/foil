@@ -1,6 +1,6 @@
 {
   "board": "foil",
-  "captured_at": "2026-12-21T20:34:32Z",
+  "captured_at": "2026-12-21T18:01:41Z",
   "audit": {
     "board": "foil",
     "tasks": 350,
@@ -79,60 +79,7 @@
     "human_messages": 64,
     "human_messages_per_passed_subject": 2.91,
     "state": "working",
-    "open_questions": 0,
-    "aliases": {
-      "arch": "architect",
-      "baseline": "researcher",
-      "builder": "implementer",
-      "critic": "reviewer",
-      "designer": "ux-designer",
-      "flowarch": "architect",
-      "gate": "verifier",
-      "hkbar233": "requirements-analyst",
-      "hkbridge075": "implementer",
-      "hkbridgerev075": "reviewer",
-      "hkgate233": "verifier",
-      "hkguard075": "implementer",
-      "hkguardrev075": "reviewer",
-      "hkphone233": "verifier",
-      "hkscope233": "reviewer",
-      "reqs": "requirements-analyst",
-      "review075": "reviewer",
-      "review237": "reviewer",
-      "review238": "reviewer",
-      "review240": "reviewer",
-      "review241": "reviewer",
-      "verify075": "verifier",
-      "walker": "verifier"
-    },
-    "pass_rate_by_template": {
-      "architect": 1.0,
-      "implementer": 0.98,
-      "requirements-analyst": 1.0,
-      "researcher": 1.0,
-      "reviewer": 0.48,
-      "ux-designer": 1.0,
-      "verifier": 0.64
-    },
-    "stage_findings": [],
-    "missing_advisors": [],
-    "rounds_without_handback": [
-      {
-        "subject": "bridge-phone",
-        "finding_class": "unclassified",
-        "failed": 5
-      },
-      {
-        "subject": "hk-bridge-233",
-        "finding_class": "unclassified",
-        "failed": 2
-      }
-    ],
-    "same_family_reviewers": [],
-    "handoffs_without_renew": [
-      "lead"
-    ],
-    "pass_open_drift": []
+    "open_questions": 0
   },
   "factory_flow_audit": {
     "tasks": 350,

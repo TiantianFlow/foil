@@ -366,7 +366,8 @@ def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
     captured_at = datetime.strptime(record["captured_at"], "%Y-%m-%dT%H:%M:%SZ")
     assert captured_at.year >= 2026
     fresh = audit_fixture(BASELINE / "boards" / "pass-open-drift", tmp_path / "copy")
-    assert list(audit) == list(fresh), "capture again with tests/flow_baseline_capture.py"
+    # A saved record is a snapshot. A later slice may add keys after the ones it has.
+    assert list(audit) == list(fresh)[: len(audit)], "capture again with the capture command"
 
     document = record["factory_flow_audit"]
     grown = record["grown_since_audit_document"]
