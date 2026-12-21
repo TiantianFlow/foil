@@ -1,12 +1,12 @@
 {
   "board": "hermes",
+  "captured_at": "2026-12-21T18:01:41Z",
   "audit": {
     "board": "hermes",
     "tasks": 29,
-    "results": 32,
+    "results": 33,
     "outcomes": {
-      "pass": 31,
-      "fail": 1
+      "pass": 33
     },
     "pass_rate_by_role": {
       "a-impl": 1.0,
@@ -34,19 +34,14 @@
       "r2-sources-res": 1.0,
       "r2-sources-rev": 1.0,
       "r3-replay-impl": 1.0,
-      "r3-replay-rev": 0.0,
+      "r3-replay-rev": 1.0,
       "r3-skills-impl": 1.0,
+      "r4-sources-res": 1.0,
       "tidy-impl": 1.0
     },
     "subjects_failed_3_or_more": {},
-    "longest_fail_streak": [
-      "replay",
-      1
-    ],
-    "longest_fail_streak_by_role": [
-      "r3-replay-rev",
-      1
-    ],
+    "longest_fail_streak": null,
+    "longest_fail_streak_by_role": null,
     "results_without_subject": 0,
     "first_round_pass_rate": 1.0,
     "rework_rounds_before_pass": {
@@ -74,19 +69,10 @@
   },
   "grown_since_audit_document": {
     "tasks": 29,
-    "results": 32,
+    "results": 33,
     "state": "working",
     "outcomes": {
-      "pass": 31,
-      "fail": 1
-    },
-    "longest_fail_streak": [
-      "replay",
-      1
-    ],
-    "longest_fail_streak_by_role": [
-      "r3-replay-rev",
-      1
-    ]
+      "pass": 33
+    }
   }
 }

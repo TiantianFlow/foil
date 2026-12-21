@@ -551,6 +551,13 @@
         "hermes"
       ]
     },
+    "r4-sources-res": {
+      "persona": "researcher",
+      "basis": "registry",
+      "boards": [
+        "hermes"
+      ]
+    },
     "repo-researcher": {
       "persona": "researcher",
       "basis": "name",

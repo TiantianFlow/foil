@@ -6,7 +6,9 @@ and an after:
 
 - baseline.json holds the byte count of every generated seat core, and the
   explicit map from the role names of five audited fleets to packaged personas.
-- historical/ holds the sanitized board_audit output of those five fleets.
+- historical/ holds the sanitized board_audit output of those five fleets at the UTC time
+  each record says it was captured. The boards are live, so the records are snapshots and
+  nothing here claims to reproduce them from a board later.
 - boards/ holds one synthetic board for each flow failure the audit found, with
   the board_audit output it gives today and the finding that slice 2 must raise.
 
@@ -22,6 +24,7 @@ import os
 import re
 import socket
 import subprocess
+from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 
@@ -346,6 +349,8 @@ def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
     record = _load_json(BASELINE / "historical" / f"{label}.json")
     audit = record["audit"]
     assert audit["board"] == label
+    captured_at = datetime.strptime(record["captured_at"], "%Y-%m-%dT%H:%M:%SZ")
+    assert captured_at.year >= 2026
     fresh = audit_fixture(BASELINE / "boards" / "pass-open-drift", tmp_path / "copy")
     assert list(audit) == list(fresh), "capture again with tests/flow_baseline_capture.py"
 
