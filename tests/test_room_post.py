@@ -23,6 +23,7 @@ from foil.presets import load_template
 from foil.project import foil_root
 from foil.store import SCHEMA_VERSION, create_exclusive
 from foil.tmux import TmuxController, TmuxTarget
+from tests.sections import placement_for
 from tests.test_slice_b import _repo
 
 _LATE = (
@@ -1032,11 +1033,19 @@ def test_f24_instruction_offers_unanswered_room_threads(
     from foil.lifecycle import _section_files
 
     lead_template = load_template(repo, "lead")
-    lead = _instruction(repo, "lead", lead_template, restarted=False)
+    lead = _instruction(
+        repo, "lead", lead_template, restarted=False, placement=placement_for(repo, "lead", "own")
+    )
     # The room commands and the contracts a lead needs are in its on-demand files (F24).
     lead += "\n".join(_section_files(repo, "lead", lead_template, joined=False).values())
     worker_template = load_template(repo, "implementer")
-    worker = _instruction(repo, "implementer-1", worker_template, restarted=False)
+    worker = _instruction(
+        repo,
+        "implementer-1",
+        worker_template,
+        restarted=False,
+        placement=placement_for(repo, "implementer-1", "own"),
+    )
     worker_sections = "\n".join(
         _section_files(repo, "implementer-1", worker_template, joined=False).values()
     )
