@@ -15,6 +15,7 @@ from foil.lifecycle import _git
 from foil.project import foil_root
 from foil.store import load_registry
 from foil.tmux import ProbeResult, ProbeState, TmuxController, TmuxTarget
+from tests.sections import with_sections
 from tests.test_spawn import _commit, _launch, _repo
 
 
@@ -106,9 +107,7 @@ def test_spawn_instruction_lists_commands_templates_and_lessons(
     assert main(["memory", "add", "still proposed"]) == 0
     proposed = capsys.readouterr().out.strip()
     assert main(["seat", "spawn", "lead"]) == 0
-    text = (foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "lead.md").read_text(
-        encoding="utf-8"
-    )
+    text = with_sections(foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "lead.md")
     board = foil_root(repo) / "fleets" / "main" / "board"
     assert f"Written by foil {__version__}." in text
     assert "You are seat `lead`. Lead is `lead`." in text

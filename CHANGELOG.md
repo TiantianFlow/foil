@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## Unreleased
 
+### Changed
+
+- **Seats start with a much smaller fixed prompt, and nothing a seat could do is lost.** On a fresh project with no lessons, a launched lead's instruction file drops from about 30,000 to 14,300 bytes, a joined lead's from 33,600 to 15,700, and a worker's from 11,800 to 14,200 down to 7,200 to 7,800. One generator now writes every seat's file from the same inputs: the shared board and safety rules, the role skill, a compact role card, the launch preamble, and pointers to files the seat reads when it needs them. The rules every seat shared are written once, the longer rationale of each role card moved to a file the card points at, and the lead's board contracts and template roster moved to one more. Byte budgets are now tested for every kind of seat and every role card (N10), and the 40 KiB ceiling stays. The operator skill keeps its core under 12,000 bytes and points at `operator-reference.md` for the pstack install, the permission setting for each harness, the lifecycle target, and the viewer.
+
 ### Added
 
 - **A security policy explains how to report a vulnerability privately.** `SECURITY.md` points to GitHub's private reporting form and says the repository has not enabled it yet.
