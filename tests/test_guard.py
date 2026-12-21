@@ -261,7 +261,7 @@ def test_a_seat_does_not_push_a_tag_or_rewrite_pushed_history(
         ["origin", "+:refs/tags/v9.9.9"],
         ["origin", "--delete", "v9.9.9"],
         ["origin", "--delete", "refs/tags/v9.9.9"],
-        ["origin", ":refs/heads/topic", ":refs/tags/v9.9.9"],
+        ["origin", "HEAD:refs/heads/new", ":refs/tags/v9.9.9"],
         ["--prune", "origin", "refs/tags/*:refs/tags/*"],
     ],
 )
@@ -281,6 +281,53 @@ def test_a_seat_does_not_delete_a_tag(
     assert _seat_git(env, remote, "tag", "--list").stdout.split() == ["v9.9.9"]
     assert _seat_git(env, remote, "rev-parse", "topic").stdout.strip() == tip
 
+
+
+
+@pytest.mark.parametrize(
+    "delete",
+    [
+        ["origin", ":refs/heads/topic"],
+        ["origin", ":topic"],
+        ["origin", "+:refs/heads/topic"],
+        ["origin", "--delete", "topic"],
+        ["origin", "--delete", "refs/heads/topic"],
+        ["origin", "HEAD:refs/heads/new", ":refs/heads/topic"],
+        ["origin", ":refs/heads/remote-only"],
+        ["origin", "--delete", "remote-only"],
+        ["--prune", "origin", "refs/heads/*:refs/heads/*"],
+    ],
+)
+def test_a_seat_does_not_delete_a_branch_the_remote_has(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path, delete: list[str]
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "one\n")
+    assert _seat_git(env, repo, "commit", "-m", "one").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic").returncode == 0
+    tip = _seat_git(env, remote, "rev-parse", "topic").stdout.strip()
+    assert _seat_git(env, remote, "branch", "remote-only", tip).returncode == 0
+    before = _seat_git(env, remote, "for-each-ref").stdout
+    done = _seat_git(env, repo, "push", *delete)
+    assert done.returncode != 0
+    assert "foil: push refused: a seat does not delete a pushed ref (refs/heads/" in done.stderr
+    assert _seat_git(env, remote, "for-each-ref").stdout == before
+
+
+def test_a_seat_still_creates_and_advances_a_branch(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "one\n")
+    assert _seat_git(env, repo, "commit", "-m", "one").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic").returncode == 0
+    _stage(repo, env, "two\n")
+    assert _seat_git(env, repo, "commit", "-m", "two").returncode == 0
+    done = _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic", "HEAD:refs/heads/new")
+    assert done.returncode == 0
+    assert _seat_git(env, remote, "branch", "--list").stdout.split() == ["new", "topic"]
 
 
 @pytest.mark.parametrize("configured", [False, True])

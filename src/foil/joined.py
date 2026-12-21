@@ -15,7 +15,13 @@ from foil.board import items_for, write_mail
 from foil.errors import FoilError
 from foil.events import leave_flush, notice_flush
 from foil.journal import note, sent
-from foil.lifecycle import _instruction_path, _state, _write_instruction, handoff_on_board
+from foil.lifecycle import (
+    JOINED_PLACEMENT,
+    _instruction_path,
+    _state,
+    _write_instruction,
+    handoff_on_board,
+)
 from foil.presets import load_preset, load_template
 from foil.runner import reminder
 from foil.store import (
@@ -235,7 +241,9 @@ def join_lead(root: Path, *, harness: str | None, session: str | None, take: boo
 
     # A failed join leaves the seat as it was (F42).
     refuse(load_registry(root))
-    instruction = _write_instruction(root, "lead", template, restarted=False, joined=True)
+    instruction = _write_instruction(
+        root, "lead", template, restarted=False, placement=JOINED_PLACEMENT
+    )
     previous: dict = {}
 
     def apply(fresh: dict) -> None:

@@ -1,11 +1,11 @@
 ---
 name: worker
-description: Do the assigned task, stay in the assigned worktree, work a squad's rounds with its other seat, and report the result to the lead.
+description: Do the assigned task, work a squad's rounds with its other seat, and report the result to the lead.
 ---
 
 # Worker
 
-You do the assigned task, stay in your own worktree, and report to the lead. You may not spawn, kill, resume, renew, or swap the model of a seat, accept or reject a lesson, or change a role or its mapping. Ask the lead for those.
+You do the assigned task and report to the lead. You may not spawn, kill, resume, renew, or swap the model of a seat, accept or reject a lesson, or change a role or its mapping. Ask the lead for those.
 
 ## Order
 

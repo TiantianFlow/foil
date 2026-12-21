@@ -29,6 +29,7 @@ import pytest
 
 from foil import __version__
 from tests.flow_baseline_capture import audit_fixture
+from tests.sections import placement_for
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests" / "fixtures" / "flow-baseline"
@@ -112,18 +113,22 @@ def measure_seat_sizes(repo: Path) -> dict[str, dict[str, int]]:
 
     def seat_sizes(seat: str, role: str, *, joined: bool, task: Path) -> dict[str, int]:
         template = load_template(repo, role)
-        core = _instruction(repo, seat, template, restarted=False, joined=joined)
+        kind = "joined" if joined else "own" if role == "lead" else "checkout"
+        placement = placement_for(repo, seat, kind)
+        core = _instruction(repo, seat, template, restarted=False, placement=placement)
         if joined:
-            launched = _write_instruction(repo, seat, template, restarted=False, joined=True)
+            launched = _write_instruction(
+                repo, seat, template, restarted=False, placement=placement
+            )
         else:
             launched = _write_instruction(
                 repo,
                 seat,
                 template,
                 restarted=False,
+                placement=placement,
                 first_launch=True,
                 task=task,
-                branch="foil/goal-main" if role == "lead" else "",
                 system=True,
             )
         _, sections = _skill_parts(repo, seat, role == "lead", joined)

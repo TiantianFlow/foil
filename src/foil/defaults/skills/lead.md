@@ -27,7 +27,7 @@ A dialog (login, update, approval) is reported to the human, never answered.
 `board/status.md` starts its body with `## Mandate`: what you may decide alone, and what you stop for. Make the decisions it lets you make, and stop for what it names, with a question in `questions`. Record each decision with `foil decide "the choice" --why "the evidence"`: the choice and the reason, never a mail body, a pane, or a secret. `status.md` `decisions` keeps only the decisions still in force, one line each: the choice, `Evidence:`, and `Undo:`.
 
 <!-- launched -->
-Write the mandate from your goal before your first spawn. You integrate on your goal branch: your worktree is on `foil/goal-<fleet>`, and each worker's branch starts from it.
+Write the mandate from your goal before your first spawn. Each worker's branch starts from your goal branch.
 <!-- end -->
 <!-- joined -->
 The human sets the mandate with you. Integrate on the branch the human named for the goal.
