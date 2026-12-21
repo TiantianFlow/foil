@@ -340,10 +340,14 @@ def _expected_audit_fields(record: dict) -> dict:
 
 
 @pytest.mark.parametrize("label", LABELS)
-def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(label: str) -> None:
+def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
+    label: str, tmp_path: Path
+) -> None:
     record = _load_json(BASELINE / "historical" / f"{label}.json")
     audit = record["audit"]
     assert audit["board"] == label
+    fresh = audit_fixture(BASELINE / "boards" / "pass-open-drift", tmp_path / "copy")
+    assert list(audit) == list(fresh), "capture again with tests/flow_baseline_capture.py"
 
     document = record["factory_flow_audit"]
     grown = record["grown_since_audit_document"]
