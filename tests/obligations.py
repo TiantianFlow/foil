@@ -31,6 +31,9 @@ LEADS = frozenset({"launched-lead", "joined-lead"})
 WORKERS = frozenset((*DEFAULT_WORKERS, *RARE_WORKERS))
 ALL_KINDS = LEADS | WORKERS
 
+# A seat kind's core units, the units of its on-demand sections, and those section files by name.
+Rendered = tuple[list[str], list[str], dict[str, str]]
+
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`\"<(*])")
 _BULLET = re.compile(r"^(?:[-*]|\d+\.)\s+")
 
@@ -97,8 +100,8 @@ def _normalized(repo: Path, seat: str, text: str) -> str:
     return text if seat == "lead" else text.replace(seat, "<SEAT>")
 
 
-def render_all(repo: Path) -> dict[str, tuple[list[str], list[str]]]:
-    """For each seat kind, the units of its core and the units of its on-demand sections."""
+def render_all(repo: Path) -> dict[str, Rendered]:
+    """For each seat kind, its core units, its section units, and its section files by name."""
     from foil.lifecycle import _write_instruction
     from foil.presets import load_template
     from foil.roster_ops import add_template
@@ -131,30 +134,22 @@ def render_all(repo: Path) -> dict[str, tuple[list[str], list[str]]]:
         )
         core = _normalized(repo, seat, path.read_text(encoding="utf-8"))
         folder = path.parent.parent / "sections" / seat
-        sections = [
-            _normalized(repo, seat, section.read_text(encoding="utf-8"))
+        files = {
+            section.name: _normalized(repo, seat, section.read_text(encoding="utf-8"))
             for section in sorted(folder.glob("*.md"))
-        ]
+        }
         rendered[kind] = (
             units(core),
-            [unit for text in sections for unit in units(text, fenced=False)],
+            [unit for text in files.values() for unit in units(text, fenced=False)],
+            files,
         )
     return rendered
 
 
-def sections_text(repo: Path, kind: str) -> dict[str, str]:
-    """The on-demand files of one seat kind, by file name."""
-    from foil.store import fleet_dir
-
-    seat = "lead" if kind in LEADS else f"{kind}-1"
-    folder = fleet_dir(repo) / "run" / "sections" / seat
-    return {path.name: path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.md"))}
-
-
-def listed_obligations(rendered: dict[str, tuple[list[str], list[str]]]) -> list[tuple[str, str]]:
+def listed_obligations(rendered: dict[str, Rendered]) -> list[tuple[str, str]]:
     """Every core sentence with the set of seat kinds whose core holds it, in first-seen order."""
     holders: dict[str, set[str]] = {}
-    for kind, (core, _) in rendered.items():
+    for kind, (core, _, _) in rendered.items():
         for unit in core:
             holders.setdefault(unit, set()).add(kind)
     return [(scope_name(frozenset(kinds)), unit) for unit, kinds in holders.items()]

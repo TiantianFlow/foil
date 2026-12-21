@@ -16,14 +16,12 @@ import pytest
 
 from tests.obligations import (
     ALL_KINDS,
+    Rendered,
     read_fixture,
     render_all,
     scope_kinds,
-    sections_text,
 )
 from tests.test_proof_contracts import hand_back_labels
-
-Rendered = dict[str, tuple[list[str], list[str]]]
 
 OBLIGATION_HEADING = re.compile(
     r"^#{1,6}\s+(What you own|What you do not own|Rules|What you hand back)\b", re.M
@@ -45,7 +43,7 @@ EMPTY_FORM = 'A field with nothing to report says "none" and why.'
 
 
 @pytest.fixture(scope="module")
-def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, Rendered]]:
+def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, dict[str, Rendered]]]:
     from foil.lifecycle import init_project
 
     patch = pytest.MonkeyPatch()
@@ -61,7 +59,7 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, Re
     patch.undo()
 
 
-def sentences_missing_from_their_core(rendered: Rendered) -> list[str]:
+def sentences_missing_from_their_core(rendered: dict[str, Rendered]) -> list[str]:
     problems = []
     for scope, sentence in read_fixture():
         for kind in sorted(scope_kinds(scope)):
@@ -71,7 +69,7 @@ def sentences_missing_from_their_core(rendered: Rendered) -> list[str]:
     return problems
 
 
-def sentences_found_in_a_section(rendered: Rendered) -> list[str]:
+def sentences_found_in_a_section(rendered: dict[str, Rendered]) -> list[str]:
     problems = []
     for scope, sentence in read_fixture():
         for kind in sorted(scope_kinds(scope)):
@@ -88,30 +86,33 @@ def test_the_list_names_every_seat_kind_and_the_fixture_is_not_empty() -> None:
 
 
 def test_each_listed_sentence_is_in_its_core_exactly_once(
-    project: tuple[Path, Rendered],
+    project: tuple[Path, dict[str, Rendered]],
 ) -> None:
     assert sentences_missing_from_their_core(project[1]) == []
 
 
-def test_no_listed_sentence_is_in_an_on_demand_section(project: tuple[Path, Rendered]) -> None:
+def test_no_listed_sentence_is_in_an_on_demand_section(
+    project: tuple[Path, dict[str, Rendered]],
+) -> None:
     assert sentences_found_in_a_section(project[1]) == []
 
 
 def test_no_on_demand_section_repeats_an_obligation_heading(
-    project: tuple[Path, Rendered],
+    project: tuple[Path, dict[str, Rendered]],
 ) -> None:
-    repo, _ = project
+    rendered = project[1]
+    assert all(rendered[kind][2] for kind in ALL_KINDS), "a kind has no on-demand section"
     found = [
         f"{kind}: {name}"
         for kind in sorted(ALL_KINDS)
-        for name, text in sections_text(repo, kind).items()
+        for name, text in rendered[kind][2].items()
         if OBLIGATION_HEADING.search(text)
     ]
     assert found == []
 
 
 def test_a_handback_core_carries_the_labels_the_checks_need(
-    project: tuple[Path, Rendered],
+    project: tuple[Path, dict[str, Rendered]],
 ) -> None:
     problems = []
     for role, labels in PROOF_LABELS.items():
@@ -126,12 +127,17 @@ def test_a_handback_core_carries_the_labels_the_checks_need(
     assert problems == []
 
 
-def test_a_listed_sentence_moved_to_a_section_is_caught(project: tuple[Path, Rendered]) -> None:
+def test_a_listed_sentence_moved_to_a_section_is_caught(
+    project: tuple[Path, dict[str, Rendered]],
+) -> None:
     rendered = project[1]
     scope, sentence = next(
         (scope, sentence) for scope, sentence in read_fixture() if scope == "verifier"
     )
-    moved = {kind: (list(core), list(sections)) for kind, (core, sections) in rendered.items()}
+    moved = {
+        kind: (list(core), list(sections), files)
+        for kind, (core, sections, files) in rendered.items()
+    }
     moved["verifier"][0].remove(sentence)
     moved["verifier"][1].append(sentence)
     assert sentences_missing_from_their_core(moved) != []
