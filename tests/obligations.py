@@ -55,10 +55,11 @@ def scope_kinds(name: str) -> frozenset[str]:
     return named.get(name) or frozenset(name.split(","))
 
 
-def units(text: str) -> list[str]:
+def units(text: str, *, fenced: bool = True) -> list[str]:
     """The sentences of a text, one per element, bullets and headings removed.
 
-    A line inside a code fence is one element, as written.
+    A line inside a code fence is one element, as written. Command syntax may repeat in an
+    on-demand section, so a caller comparing sections leaves the fenced lines out.
     """
     found: list[str] = []
     in_fence = False
@@ -70,7 +71,8 @@ def units(text: str) -> list[str]:
         if not stripped:
             continue
         if in_fence:
-            found.append(" ".join(stripped.split()))
+            if fenced:
+                found.append(" ".join(stripped.split()))
             continue
         if stripped.startswith(("#", "<!--")):
             continue
@@ -133,7 +135,10 @@ def render_all(repo: Path) -> dict[str, tuple[list[str], list[str]]]:
             _normalized(repo, seat, section.read_text(encoding="utf-8"))
             for section in sorted(folder.glob("*.md"))
         ]
-        rendered[kind] = (units(core), [unit for text in sections for unit in units(text)])
+        rendered[kind] = (
+            units(core),
+            [unit for text in sections for unit in units(text, fenced=False)],
+        )
     return rendered
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.sections import with_sections
+from tests.sections import placement_for, with_sections
 
 FENCE = chr(96) * 3
 
@@ -35,7 +35,6 @@ RULES = (
     ("ux-designer", "state chart in the person's words"),
     ("ux-designer", "type, color, spacing, and motion"),
     ("ux-designer", "established term"),
-    ("ux-designer", "State chart: <"),
     ("requirements-analyst", "idempotent, linearizable, or deadlock-free"),
     ("memory-curator", "correction the human has had to give more than once"),
     ("lead", "in-your-own-words"),
@@ -73,10 +72,14 @@ def generated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]
             "first_launch": True,
             "task": board / "mail" / seat / "20261221T000000Z-lead-01234567.md",
         }
-        if role == "lead":
-            extra["branch"] = "foil/goal-main"
         path = _write_instruction(
-            repo, seat, load_template(repo, role), restarted=False, system=False, **extra
+            repo,
+            seat,
+            load_template(repo, role),
+            restarted=False,
+            placement=placement_for(repo, seat, "own"),
+            system=False,
+            **extra,
         )
         texts[role] = with_sections(path)
     return texts
@@ -124,9 +127,17 @@ READ_BACK_NOUNS = re.compile(r"\b(file|record|state|row|page|log|report|table|da
 
 
 def hand_back_labels(role: str) -> list[str]:
-    """The labels of the role card's handback block, in order."""
-    card = _card(role)
-    block = card.split(FENCE + "text\n", 1)[1].split(FENCE, 1)[0]
+    """The labels of the role card's handback, in order, read from the always-loaded core."""
+    core = _card(role).split("## Craft", 1)[0]
+    section = core.split("## What you hand back", 1)[1]
+    if FENCE in section:
+        return _labels_of_block(section.split(FENCE + "text\n", 1)[1].split(FENCE, 1)[0])
+    order = section.split("Hand back, in this order:", 1)[1].split(". ")[0].strip().rstrip(".")
+    entries = [re.split(r"[(,]", entry)[0].strip() for entry in order.split(";")]
+    return [entry for entry in entries if not entry.startswith("a table")]
+
+
+def _labels_of_block(block: str) -> list[str]:
     labels = []
     for line in block.splitlines():
         if line.startswith(("|", "-")) or line[:1].isdigit():

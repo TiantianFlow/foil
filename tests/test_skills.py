@@ -553,7 +553,6 @@ def test_skills_state_the_channel_choice() -> None:
         "The role instructions arrive in the first prompt.",
         "`foil send` one seat when the point is for that seat alone: a question or a correction.",
         "`foil post` when more than one other seat needs the same point.",
-        "Do not continue a thread by mailing another seat.",
         "A note under `board/notes/` is scratch that wakes nobody.",
         "Decisions, briefs, and results go in the task, result, and status files.",
         "A path under `board/room/` is `foil board read`.",
@@ -563,14 +562,12 @@ def test_skills_state_the_channel_choice() -> None:
         "Read the task file your mail points at, then the rest of your mail, before you act.",
         "Write the result at `board/results/<id>.md`.",
         "`foil send lead` that the result is ready.",
-        "The result file is the report.",
         "The mail is the pointer.",
         "A question or a result for the lead alone is `foil send lead`.",
         "`foil post` when other seats need the point, not the lead alone.",
         "A worker asks the lead to open a room or to bring in a seat.",
         "Do not continue a thread by mailing another seat.",
-        "A note under `board/notes/` is scratch that wakes nobody.",
-        "Do not put the result or a decision there.",
+        "Do not put the result or a decision in a note under `board/notes/`.",
         "A path under `board/room/` is `foil board read`.",
     )
     for phrase in joined_rules:

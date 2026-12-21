@@ -1066,7 +1066,8 @@ def test_f24_instruction_offers_unanswered_room_threads(
     for text in (lead, worker):
         assert "A path under `board/room/` is `foil board read`." in text
         assert _CHOICE in text
-        assert _NOTES in text
+    assert _NOTES in lead
+    assert "Do not put the result or a decision in a note under `board/notes/`." in worker
     assert _ROOM_FIELDS in lead
     assert _ROOM_FIELDS in worker + worker_sections
     assert "foil seat spawn" not in worker
