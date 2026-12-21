@@ -1035,8 +1035,10 @@ def test_f24_instruction_offers_unanswered_room_threads(
     lead = _instruction(repo, "lead", lead_template, restarted=False)
     # The room commands and the contracts a lead needs are in its on-demand files (F24).
     lead += "\n".join(_section_files(repo, "lead", lead_template, joined=False).values())
-    worker = _instruction(
-        repo, "implementer-1", load_template(repo, "implementer"), restarted=False
+    worker_template = load_template(repo, "implementer")
+    worker = _instruction(repo, "implementer-1", worker_template, restarted=False)
+    worker_sections = "\n".join(
+        _section_files(repo, "implementer-1", worker_template, joined=False).values()
     )
     skills = Path(__file__).resolve().parents[1] / "skills"
     skill_text = {
@@ -1057,6 +1059,7 @@ def test_f24_instruction_offers_unanswered_room_threads(
         assert _CHOICE in text
         assert _NOTES in text
     assert _ROOM_FIELDS in lead
+    assert _ROOM_FIELDS in worker + worker_sections
     assert "foil seat spawn" not in worker
     assert "foil post" in skill_text["lead"]
     assert "foil post" in skill_text["worker"]

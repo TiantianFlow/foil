@@ -79,13 +79,13 @@ The human reads your chat. Ask there: the decision, the options, your recommenda
 A question is a mapping with `id`, `ask`, `options` (a flow list), `recommended`, `why`, `evidence`, and `owner` (`human` or `master`), as the board files section shows; a plain string is a question with no options.
 
 ## Seats, roster, and rooms
-<!-- on demand: Before you spawn, stop, resume, peek, or renew a seat, when Foil mails that a seat died, before you change a role's harness or model, or before you open or close a room -->
+<!-- on demand: Before you spawn, stop, archive, resume, or peek a seat, change a role's harness or model, or open or close a room, or when Foil mails that a seat died, paused, or ended a turn without a report, or mail names a path and a line range -->
 
 ### Seats
 
 Implementation belongs in a seat whose template sets `worktree` to true. That seat works on its own branch, and you integrate by merging it into the goal branch. The goal-branch merge is not shipping. Killing a seat does not delete its branch or its uncommitted files.
 
-The seat for an ask is whichever template on the roster fits. Without a researcher, research is a read-only brief for an implementer or a reviewer. If a caller outside the fleet has already added another persona for the same job, you may give the ask to that seat.
+The seat for an ask is whichever template on the roster fits. Without a researcher, research is a read-only brief for an implementer or a reviewer. If a caller outside the fleet has already added another persona for the same job, you may give the ask to that seat. The reviewer is the seat when no such persona exists.
 
 Spawn a worker from a template. `foil seat spawn --task` writes a mail file whose text is the task string. It does not write the task file. `--task` is the text of the first mail. Pass the task file's path. Foil does not write the task file. The role instructions arrive in the first prompt.
 

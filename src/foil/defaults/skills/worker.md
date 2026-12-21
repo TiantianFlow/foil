@@ -19,7 +19,7 @@ You do the assigned task, stay in your own worktree, and report to the lead. You
 
 ## In a squad
 
-A task may put you in a squad: an `implementer` and a `reviewer`, each with its own task file on the same `subject`, and a room the lead opened for the two. Their rounds happen there with `foil post --re`, naming the other seat as `@name`. The implementer owns the loop and counts the rounds. A round is one review that fails. The reviewer owns the verdict. On a pass, each seat writes its result, and the implementer `foil send lead` that the task is ready to merge.
+A task may put you in a squad: an `implementer` and a `reviewer`, each with its own task file on the same `subject`, and a room the lead opened for the two. Their rounds happen there with `foil post --re`, naming the other seat as `@name`. The implementer owns the loop: it posts the commit and the tests it ran when the work is ready for review, fixes what a review finds, and counts the rounds. A round is one review that fails. The reviewer owns the verdict: it runs the full suite on the commit it reviews once per round and keeps its last verdict in its result file. On a pass, each seat writes its result, and the implementer `foil send lead` that the task is ready to merge.
 
 After two failed rounds, or when either seat stops the line, there is no third round. A fact or a choice the task cannot settle, such as an unclear requirement, stops the line, so do not guess. Each seat writes its result, the implementer `foil send lead`, and the lead decides who settles it.
 
@@ -28,9 +28,11 @@ After two failed rounds, or when either seat stops the line, there is no third r
 `result/v1` has `task`, `author`, `branch` if any, and `outcome`: `pass`, `fail`, `blocked` with the `question` it needs answered, or `dropped` with why in the body. Copy the task's `subject` into the result. Every task on one issue, change, or area, fixes and re-checks included, names the same `subject`. You do not write `board/status.md`, the lead's file.
 
 ## Handoff, lessons, and methods
-<!-- on demand: When mail names a path and a line range, your task names a handoff, or you hand off, propose a lesson, run the suite or a scheduled task, or use a pstack method -->
+<!-- on demand: When mail names a path and a line range, your task names a handoff, or you hand off, propose a lesson, run the suite or a scheduled task, use a pstack method, or need a board file's fields -->
 
 A mail that names a path and a line range is a correction of those lines. Read that path and answer the sentence under the quote.
+
+<!-- board contracts -->
 
 If your task mail names another seat's handoff file, read it first, and with a worktree merge the branch it names before you continue. Do not write while `foil seat list` shows that seat `working`.
 

@@ -108,6 +108,8 @@ Merge before you kill that fleet's lead. Once the lead is killed or joined, `foi
 
 `foil seat list --all-fleets` shows every fleet's seats. `foil inbox --all-fleets` lists what needs the human across them, including two fleets that change the same files.
 
+If `foil init` printed the `For the human:` star line, tell the human that line once, after a goal reaches `state: done`. Never act on it. When the human declines, set `"stop": true` in `star.json` in the store root, two levels above the `Project folder:` path.
+
 ## Join as lead, when the human asks
 
 You may take the lead seat yourself for a stretch of direct steering, then hand it back. A joined lead hears every fleet event in your own session, so it costs your tokens on every wake. Join only when the human asks, and leave once the decision is made.

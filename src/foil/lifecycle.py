@@ -565,16 +565,21 @@ _SHARED_RULES = (
     "board file instead of repeating its body.",
 )
 
-_BOARD_FILES = """## Board files and small commands
-
-Contracts (parsed only to print; Foil does not act on them):
+_CONTRACTS = """Contracts (parsed only to print; Foil does not act on them):
 status/v1 (state working|blocked|done, updated, questions, decisions; \
 a question is a string or a mapping with id, ask, options, recommended, why, \
 evidence, and owner human or master; the body starts with ## Mandate),
 task/v1 (id, owner, state open|doing|done, acceptance, optional source and subject),
 result/v1 (task, author, branch, outcome pass|fail|blocked|dropped, \
 optional question and subject),
-room/v2 (from, time, optional re, members, closed, wakes).
+room/v2 (from, time, optional re, members, closed, wakes)."""
+
+# A skill source marks where the contracts go in one of its on-demand sections.
+_CONTRACTS_MARK = "<!-- board contracts -->"
+
+_BOARD_FILES = f"""## Board files and small commands
+
+{_CONTRACTS}
 
 A question is a mapping with `id`, `ask`, `options` (a flow list), `recommended`, `why`, \
 `evidence`, and `owner` (`human` or `master`):
@@ -682,6 +687,7 @@ def _skill_parts(root: Path, seat: str, lead: bool, joined: bool) -> tuple[str, 
 
     folder = _sections_folder(root, seat)
     text = _FRONT_MATTER.sub("", _builtin("skills", "lead.md" if lead else "worker.md")).strip()
+    text = text.replace(_CONTRACTS_MARK, _CONTRACTS)
     if lead:
         text = _for_lead(text, joined=joined)
     core, files = _split_sections(text, folder)
@@ -769,13 +775,18 @@ def _instruction(
     skill_text, _ = _skill_parts(root, seat, lead, joined)
     card, _ = _persona_parts(root, seat, template)
     board_path, _ = _board_section(root, seat)
-    work = (
-        "Stay in your worktree. Do not modify the project toplevel. "
-        "Killing you will not delete your branch or your uncommitted files."
-        if template["worktree"]
-        else "You have no worktree. Work in the project checkout and do not take another "
-        "seat's branch. Killing you does not delete your branch or files."
-    )
+    if template["worktree"]:
+        work = (
+            "Stay in your worktree. Do not modify the project toplevel. "
+            "Killing you will not delete your branch or your uncommitted files."
+        )
+    elif lead:
+        work = "You have no worktree. Killing you will not delete your branch."
+    else:
+        work = (
+            "You have no worktree. Work in the project checkout and do not take another "
+            "seat's branch. Killing you does not delete your branch or files."
+        )
     identity = (
         "You joined with `foil seat join lead`. Every foil command you run outside a seat "
         "acts as `lead` until `foil seat leave`."
@@ -1137,8 +1148,17 @@ def _render_instruction(
     for section, section_text in sections.items():
         scan(section_text)
         write_bytes(section, section_text.encode())
+    _drop_stale_sections(next(iter(sections)).parent, set(sections))
     write_bytes(path, text.encode())
     return path
+
+
+def _drop_stale_sections(folder: Path, keep: set[Path]) -> None:
+    """Remove a section file this render did not write, such as the joined lead's after a leave."""
+
+    for path in folder.glob("*.md"):
+        if path not in keep and path.is_file() and not path.is_symlink():
+            path.unlink()
 
 
 def _board(root: Path) -> Path:

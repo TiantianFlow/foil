@@ -595,7 +595,7 @@ def test_skills_state_the_channel_choice() -> None:
 def test_no_skill_types_into_a_pane() -> None:
     """Turns are headless: no skill clears a dialog, and Foil has no key-sending code."""
 
-    for name in ("joined.md", "lead.md", "master.md", "worker.md"):
+    for name in ("joined.md", "lead.md", "master.md", "operator-reference.md", "worker.md"):
         text = (SKILLS / name).read_text(encoding="utf-8")
         assert "folder-trust" not in text, name
         assert "send-keys" not in text, name
@@ -983,7 +983,7 @@ def test_lead_instruction_names_no_refused_roster_command(
         "permission=",
     ):
         assert phrase not in text, phrase
-    commands = text.split("Commands you may run:", 1)[1].split("Mail:", 1)[0]
+    commands = text.split("Commands you may run:", 1)[1].split("Send is one seat.", 1)[0]
     assert "--project" not in commands
     assert "foil roster list [--json]" in text
     assert "foil roster show ROLE [--json]" in text
@@ -1142,7 +1142,7 @@ def test_joined_instruction_adds_the_joined_skill_and_outside_commands(
     init_project(str(repo))
     text = _joined_instruction(repo)
     assert text.index("# Lead") < text.index("# Joined lead")
-    commands = text.split("Commands you may run:", 1)[1].split("Mail:", 1)[0]
+    commands = text.split("Commands you may run:", 1)[1].split("Send is one seat.", 1)[0]
     for command in ("foil seat kill --all", "foil seat leave", "foil roster remove ROLE"):
         assert command in commands, command
     assert "foil mail wait [--timeout SECONDS] [--wake]" in commands
@@ -1358,19 +1358,70 @@ def test_a_byte_over_the_core_budget_fails() -> None:
         assert over_budget(kind, "x" * (budget + 1)), kind
 
 
+def _as_labels(repo: Path, text: str) -> str:
+    """The text with each path it holds replaced by a label, so its length can be varied."""
+    from foil.project import foil_root, store_root
+    from foil.store import fleet_dir
+
+    for real, label in (
+        (fleet_dir(repo), "<FLEET>"),
+        (foil_root(repo), "<PROJECT>"),
+        (store_root(), "<STORE>"),
+        (repo, "<REPO>"),
+    ):
+        text = text.replace(str(real.resolve()), label).replace(str(real), label)
+    return text
+
+
+def _bytes_with_paths(labeled: str, *, store: int, repo: int, fleet: int = 120) -> int:
+    """UTF-8 bytes of the text when each path has the given length in bytes."""
+    lengths = {
+        "<FLEET>": fleet,
+        "<PROJECT>": fleet - len("/fleets/main"),
+        "<STORE>": store,
+        "<REPO>": repo,
+    }
+    total = len(labeled.encode("utf-8"))
+    for label, size in lengths.items():
+        total += labeled.count(label) * (size - len(label))
+    return total
+
+
+# N10 holds for a fleet directory of 120 bytes and a checkout of 64. A short checkout leaves
+# the longest store root: the project key is 7 bytes longer than the slug of the checkout's
+# .git path, and the fleet directory is store root, "/projects/", the key, and "/fleets/main".
+PATH_BOUNDS = (("deep checkout", 43, 64), ("shallow checkout", 84, 2))
+
+
 def test_each_seat_core_budget_holds_for_every_seat_kind(short_project: Path) -> None:
-    """N10: UTF-8 bytes of every generated core, on a fresh project with no lessons."""
+    """N10: UTF-8 bytes of every generated core, with no lessons, at the path bound."""
     from foil.lifecycle import _persona_parts
     from foil.presets import load_template, persona_text
+    from foil.project import store_root
+    from foil.store import fleet_dir
 
     repo = short_project
     report = []
+    problems = []
     for kind, seat, role, joined in _seats(repo):
         text = _launched(repo, seat, role, joined=joined)
-        report.append(f"{kind:14s} {seat:24s} {len(text.encode('utf-8')):6d} / {BUDGETS[kind]}")
-        assert not over_budget(kind, text), (kind, seat, len(text.encode("utf-8")))
+        labeled = _as_labels(repo, text)
+        actual = len(text.encode("utf-8"))
+        # The model of path lengths agrees with the file Foil wrote.
+        modeled = _bytes_with_paths(
+            labeled,
+            store=len(str(store_root())),
+            repo=len(str(repo)),
+            fleet=len(str(fleet_dir(repo))),
+        )
+        assert actual == modeled, seat
         assert not over_the_n10_ceiling(text)
         assert "<!--" not in text
+        for bound, store, checkout in PATH_BOUNDS:
+            size = _bytes_with_paths(labeled, store=store, repo=checkout)
+            report.append(f"{kind:14s} {seat:24s} {bound:17s} {size:6d} / {BUDGETS[kind]}")
+            if size > BUDGETS[kind]:
+                problems.append(f"{kind} {seat} {bound}: {size} > {BUDGETS[kind]}")
         if role != "lead":
             card, _ = _persona_parts(repo, seat, load_template(repo, role))
             assert not over_budget("advisor card", card), (role, len(card.encode("utf-8")))
@@ -1382,6 +1433,22 @@ def test_each_seat_core_budget_holds_for_every_seat_kind(short_project: Path) ->
     assert not over_budget("operator", operator)
     report.append(f"master {len(master.encode('utf-8'))} operator {len(operator.encode('utf-8'))}")
     print("\n".join(report))
+    assert problems == []
+
+
+def test_a_launched_render_drops_the_joined_lead_sections(short_project: Path) -> None:
+    """F24: a section file the new render does not point at is removed, not left behind."""
+    from foil.store import fleet_dir
+
+    repo = short_project
+    folder = fleet_dir(repo) / "run" / "sections" / "lead"
+    _launched(repo, "lead", "lead", joined=True)
+    assert (folder / "hearing-from-the-fleet-and-leaving.md").is_file()
+    text = _launched(repo, "lead", "lead")
+    assert not (folder / "hearing-from-the-fleet-and-leaving.md").exists()
+    assert {path.name for path in folder.glob("*.md")} == {
+        Path(path).name for path in _POINTER.findall(text)
+    }
 
 
 def test_n10_floor_catches_an_oversized_persona(short_project: Path) -> None:
