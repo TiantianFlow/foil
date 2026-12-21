@@ -1,6 +1,6 @@
 {
   "board": "seedance",
-  "captured_at": "2026-12-21T18:01:41Z",
+  "captured_at": "2026-12-21T19:26:20Z",
   "audit": {
     "board": "seedance",
     "tasks": 16,
@@ -42,8 +42,26 @@
     "human_messages_per_passed_subject": 0.2,
     "state": "done",
     "open_questions": 4,
-    "aliases": {},
-    "pass_rate_by_template": {},
+    "aliases": {
+      "arch1": "architect",
+      "chal-design": "reviewer",
+      "impl-plugin": "implementer",
+      "impl-toonflow": "implementer",
+      "res1": "researcher",
+      "res2": "researcher",
+      "rev-design": "reviewer",
+      "rev-plugin": "reviewer",
+      "rev-toonflow2": "reviewer",
+      "rev-whole": "reviewer",
+      "ver1": "verifier"
+    },
+    "pass_rate_by_template": {
+      "architect": 1.0,
+      "implementer": 0.67,
+      "researcher": 1.0,
+      "reviewer": 0.71,
+      "verifier": 1.0
+    },
     "stage_findings": [],
     "missing_advisors": [],
     "rounds_without_handback": [

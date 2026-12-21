@@ -376,7 +376,8 @@ def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
     _assert_records(audit, expected)
     for role, rate in document_rates.items():
         assert audit["pass_rate_by_role"][role] == rate, role
-    for key in ("tasks", "results", "results_without_subject", "open_questions"):
+    # A question that was answered leaves the count, so open_questions can fall.
+    for key in ("tasks", "results", "results_without_subject"):
         assert audit[key] >= document[key], key
     for outcome, count in document["outcomes"].items():
         assert audit["outcomes"][outcome] >= count, outcome

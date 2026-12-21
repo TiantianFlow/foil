@@ -1508,7 +1508,7 @@ def spawn_seat(
     effort = chosen.get("effort", "")
     preset = load_preset(root, chosen["id"])
     family = preset_family(preset, model)
-    check_spawn(fleet_dir(root), role, family, registry["seats"])
+    check_spawn(fleet_dir(root), role, family, registry["seats"], task or "")
     _clear_turn_markers(root, seat)
     _warn(preset, model, effort)
     native = str(uuid.uuid4()) if preset["session_id"] == "generated" else ""

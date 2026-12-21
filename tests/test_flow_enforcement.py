@@ -66,12 +66,13 @@ def _result(
     subject: str = "",
     finding_class: str = "",
     when: int = 1000,
+    author: str = "",
 ) -> None:
     lines = [
         "---",
         "contract: result/v1",
         f"task: {name}",
-        f"author: {name}-1",
+        f"author: {author or name + '-1'}",
         f"outcome: {outcome}",
     ]
     lines += [
@@ -623,6 +624,7 @@ def _fix(name: str, board: Path, run: Path) -> None:
         )
         _replace(board / "status.md", "state: open", "state: done\n    result: results/a1.md")
     elif name == "two-failed-rounds":
+        _replace(board / "tasks" / "t5.md", "state: open", "state: done")
         _append(
             run / "journal.log",
             json.dumps(
@@ -723,3 +725,209 @@ def test_a_goal_with_a_squad_a_failed_round_a_renew_and_a_closed_task_ends_clean
     assert not any(flow.audit_findings(board, fleet).values())
     assert flow.completion_blockers(board, fleet) == []
     assert len(_fleet_done_records(repo)) == 1
+
+
+# Round 2: findings of the first review
+
+
+def _squad_task(repo: Path, name: str, role: str, subject: str, **extra: str) -> str:
+    """A task file for one squad member and the pointer text its first mail carries."""
+
+    _task(repo, name, role, "open", subject, **extra)
+    return f"Read {_board(repo)}/tasks/{name}.md and do it."
+
+
+def test_join_is_not_renew_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    board, fleet = _board(repo), _fleet_dir(repo)
+    _put(board / "handoffs" / "lead.md", "# Lead handoff\n", 1000)
+    note(fleet, "join", seat="lead")
+    assert flow.unrenewed_handoffs(board, flow.read_events(fleet)) == ["lead"]
+
+
+def test_same_family_reviewer_pairs_by_subject_across_parallel_squads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, calls = _fleet(tmp_path, monkeypatch)
+    pointer_a = _squad_task(repo, "ia", "implementer", "alpha")
+    pointer_b = _squad_task(repo, "ib", "implementer", "beta")
+    review_a = _squad_task(repo, "ra", "reviewer", "alpha")
+    review_b = _squad_task(repo, "rb", "reviewer", "beta")
+    _set_entries(repo, "implementer", [("codex", "gpt-6.1-sol")])
+    assert main(["seat", "spawn", "implementer", "--name", "impl-a", "--task", pointer_a]) == 0
+    _set_entries(repo, "implementer", [("claude", "opus")])
+    assert main(["seat", "spawn", "implementer", "--name", "impl-b", "--task", pointer_b]) == 0
+
+    _set_entries(repo, "reviewer", [("claude", "sonnet")])
+    assert main(["seat", "spawn", "reviewer", "--name", "rev-a", "--task", review_a]) == 0
+    before = _snapshot(repo, calls)
+    assert "implementer 'impl-b'" in _refused(
+        capsys, "seat", "spawn", "reviewer", "--name", "rev-b", "--task", review_b
+    )
+    _unchanged(repo, calls, before)
+
+    seats = flow.read_seats(_fleet_dir(repo))
+    assert flow.same_family_reviewers(_board(repo), {}, flow.read_tasks(_board(repo)), seats) == []
+
+
+def test_same_family_reviewer_waiver_is_scoped_to_its_subject_and_outlives_the_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    pointer_a = _squad_task(repo, "ia", "implementer", "alpha")
+    pointer_b = _squad_task(repo, "ib", "implementer", "beta")
+    _squad_task(repo, "ra", "reviewer", "alpha", waiver="skip-a")
+    _squad_task(repo, "rb", "reviewer", "beta")
+    review_a, review_b = (f"Read {_board(repo)}/tasks/{name}.md." for name in ("ra", "rb"))
+    _set_entries(repo, "implementer", [("claude", "opus")])
+    _set_entries(repo, "reviewer", [("claude", "sonnet")])
+    _status(repo, "questions:", "  - id: skip-a", "    ask: Skip?", "    owner: human")
+    _answer(repo, "skip-a")
+    assert main(["seat", "spawn", "implementer", "--name", "impl-a", "--task", pointer_a]) == 0
+    assert main(["seat", "spawn", "implementer", "--name", "impl-b", "--task", pointer_b]) == 0
+    assert main(["seat", "spawn", "reviewer", "--name", "rev-a", "--task", review_a]) == 0
+    assert main(["seat", "spawn", "reviewer", "--name", "rev-b", "--task", review_b]) == 1
+
+    board, fleet = _board(repo), _fleet_dir(repo)
+    _task(repo, "ra", "reviewer", "done", "alpha", waiver="skip-a")
+    seats = flow.read_seats(fleet)
+    found = flow.same_family_reviewers(
+        board, flow.read_status(board), flow.read_tasks(board), seats
+    )
+    assert found == []
+
+
+def test_same_family_reviewer_audit_counts_a_killed_seat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    _set_entries(repo, "implementer", [("claude", "opus")])
+    _set_entries(repo, "reviewer", [("claude", "sonnet")])
+    assert main(["seat", "spawn", "implementer"]) == 0
+    assert main(["seat", "spawn", "reviewer", "--task", "x"]) == 1
+    seats = flow.read_seats(_fleet_dir(repo))
+    seats = {**seats, "implementer-1": {**seats["implementer-1"], "state": "killed"}}
+    seats["reviewer-1"] = {**seats["implementer-1"], "template": "reviewer", "model": "sonnet"}
+    found = flow.same_family_reviewers(_board(repo), {}, {}, seats)
+    assert found == ["reviewer-1 and implementer-1 run the same family"]
+
+
+def test_handback_refuses_a_reply_when_the_task_names_no_room(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    pointer = _squad_task(repo, "i1", "implementer", "widget")
+    assert main(["seat", "spawn", "implementer", "--task", pointer]) == 0
+    assert main(["seat", "spawn", "reviewer"]) == 0
+    capsys.readouterr()
+    assert main(["post", "squad", "--members", "implementer-1,reviewer-1"]) == 0
+    reply = str(next((_board(repo) / "room").glob("*/*.md")))
+    _two_failures(repo)
+    _task(repo, "t3", "implementer", "open", "widget")
+    monkeypatch.setenv("FOIL_SEAT_ID", "implementer-1")
+    assert "2 rounds on 'widget'" in _refused(capsys, "post", "--re", reply, "round three")
+
+
+def test_handback_finding_stays_while_a_third_round_stands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    board, fleet = _board(repo), _fleet_dir(repo)
+    _two_failures(repo)
+    _task(repo, "t3", "implementer", "open", "widget")
+    assert "2 rounds" in _refused(capsys, "seat", "spawn", "implementer")
+    assert len(flow.audit_findings(board, fleet)["rounds_without_handback"]) == 1
+
+    _task(repo, "t3", "implementer", "done", "widget")
+    assert flow.audit_findings(board, fleet)["rounds_without_handback"] == []
+    _result(repo, "t3", "pass", "widget", "", 5000)
+    assert len(flow.audit_findings(board, fleet)["rounds_without_handback"]) == 1
+
+
+def test_stage_findings_flags_an_unjournaled_jump_and_entering_needs_the_advisors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    board, fleet = _board(repo), _fleet_dir(repo)
+    _status(repo, "stage: explore")
+    assert main(["seat", "spawn", "researcher"]) == 0
+    _status(repo, "stage: challenge")
+    assert flow.audit_findings(board, fleet)["stage_findings"] == ["explore -> challenge"]
+
+    _status(repo, "stage: decide", "advisor_briefs:", "  - role: architect", "    state: open")
+    assert main(["seat", "spawn", "researcher"]) == 0
+    _status(repo, "stage: implement", "advisor_briefs:", "  - role: architect", "    state: open")
+    assert "advisor architect" in _refused(capsys, "seat", "spawn", "researcher")
+    assert any("advisor architect" in line for line in flow.completion_blockers(board, fleet))
+
+
+def test_advisor_briefs_that_are_not_mappings_count_as_unbriefed() -> None:
+    assert flow.unbriefed_advisors(Path("."), {"advisor_briefs": ["architect"]}) == ["architect"]
+    assert flow.unbriefed_advisors(Path("."), {"advisor_briefs": "architect"}) == ["architect"]
+    assert flow.unbriefed_advisors(Path("."), {"advisor_briefs": []}) == []
+
+
+def test_task_closure_inbox_shows_drift_when_only_the_stage_says_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _calls = _fleet(tmp_path, monkeypatch)
+    _status(repo, "stage: done", state="working")
+    _task(repo, "t1", "implementer", "open", "widget")
+    _result(repo, "t1", "pass", "widget")
+    items = collect(repo, ["main"], foil_root(repo).name)
+    assert any(item["id"] == "drift" and "t1" in item["title"] for item in items)
+
+
+def test_a_non_fake_seat_that_was_archived_still_counts_for_the_merge_gate(
+    tmp_path: Path,
+) -> None:
+    fleet = tmp_path / "fleet"
+    archive = fleet / "run" / "archive"
+    archive.mkdir(parents=True)
+    (fleet / "run" / "registry.json").write_text('{"seats": {}}', encoding="utf-8")
+    assert flow.non_fake_ran(fleet) is False
+    (archive / "20261201T000000000000Z-impl.txt").write_text("harness: fake\n", encoding="utf-8")
+    assert flow.non_fake_ran(fleet) is False
+    (archive / "20261201T000001000000Z-rev.txt").write_text("harness: claude\n", encoding="utf-8")
+    assert flow.non_fake_ran(fleet) is True
+
+
+def test_alias_map_is_the_slice_0_record_and_the_human_report_shows_it() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("board_audit", AUDIT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    baseline = json.loads((FIXTURES.parent / "baseline.json").read_text(encoding="utf-8"))
+    expected = {
+        name: alias["persona"]
+        for name, alias in baseline["aliases"].items()
+        if alias["persona"] and alias["basis"] != "packaged"
+    }
+    assert expected == module.HISTORICAL_ALIASES
+    assert "platform" not in expected and "judge" not in expected
+
+    report = {
+        "board": "b",
+        "tasks": 0,
+        "results": 0,
+        "state": "",
+        "open_questions": 0,
+        "outcomes": {},
+        "pass_rate_by_role": {},
+        "subjects_failed_3_or_more": {},
+        "longest_fail_streak": None,
+        "longest_fail_streak_by_role": None,
+        "results_without_subject": 0,
+        "first_round_pass_rate": None,
+        "rework_rounds_before_pass": {"average": None, "max": None},
+        "subjects_never_passed": 0,
+        "human_messages": 0,
+        "human_messages_per_passed_subject": None,
+        "aliases": {"a-impl": "implementer"},
+        "pass_rate_by_template": {"implementer": 1.0},
+        **{key: [] for key in flow.FINDINGS},
+    }
+    shown = module.show(report)
+    assert "aliases: a-impl as implementer" in shown
+    assert "pass rate by template: implementer 1.0" in shown

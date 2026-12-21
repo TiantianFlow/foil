@@ -45,7 +45,7 @@ Write `board/handoffs/lead.md` with the goal, the constraints, the changes made,
 foil seat leave
 ```
 
-To keep the fleet moving while nobody is in this conversation, spawn a lead from the handoff and wait on the human's mailbox:
+When the goal is done and no lead will take the handoff, first record `foil decide "renew-skipped: lead" --why "<reason>"`. To keep the fleet moving while nobody is in this conversation, spawn a lead from the handoff and wait on the human's mailbox:
 
 ```text
 foil seat spawn lead --task "Read board/handoffs/lead.md, then continue the goal."

@@ -558,6 +558,20 @@
         "hermes"
       ]
     },
+    "r4-sources-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r5b-community-rev": {
+      "persona": "reviewer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
     "repo-researcher": {
       "persona": "researcher",
       "basis": "name",

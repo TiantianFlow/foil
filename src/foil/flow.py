@@ -23,6 +23,7 @@ from foil.store import SAFE_ID
 
 STAGES = ("explore", "decide", "implement", "challenge", "done")
 ADVISOR_ROLES = ("architect", "researcher", "requirements-analyst", "ux-designer")
+ENTERED_STAGES = ("implement", "challenge", "done")
 ROUND_ROLES = ("implementer", "reviewer")
 OPEN_STATES = ("open", "doing")
 UNCLASSIFIED = "unclassified"
@@ -41,6 +42,7 @@ _REGRESSIONS = {
     "implement": ("decide", "explore"),
     "decide": ("explore",),
 }
+_TASK_POINTER = re.compile(r"(?:^|/)tasks/([A-Za-z0-9][A-Za-z0-9._-]*)[.]md\b")
 _SEAT_NUMBER = re.compile(r"-[A-Za-z]{0,2}\d+$")
 _TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 _VENDORS = (
@@ -159,6 +161,7 @@ def read_results(board: Path, tasks: dict[str, dict[str, Any]]) -> list[dict[str
                 "outcome": outcome,
                 "subject": text_of(fields, "subject") or text_of(task, "subject"),
                 "finding_class": text_of(fields, "finding_class") or UNCLASSIFIED,
+                "author": text_of(fields, "author"),
                 "role": task_role(task) or _SEAT_NUMBER.sub("", text_of(fields, "author")),
             }
         )
@@ -312,16 +315,23 @@ def stage_findings(
         old, new = str(event.get("from") or ""), str(event.get("to") or "")
         if not legal_stage_move(old, new, advisors=advisors, subjects=subjects):
             found.append(f"{old[:40] or 'start'} -> {new[:40]}")
+    last = last_stage(events)
+    unjournaled = bool(last) and stage in STAGES and stage != last
+    if unjournaled and not legal_stage_move(last, stage, advisors=advisors, subjects=subjects):
+        found.append(f"{last[:40]} -> {stage}")
     if stage in STAGES and text_of(status, "state") == "done" and stage != "done":
         found.append(f"state is done and stage is {stage}")
     return found
 
 
 def advisor_briefs(status: dict[str, Any]) -> list[dict[str, Any]]:
+    """The goal's advisor briefs. An entry that is not a mapping is a brief with no state."""
+
     value = status.get("advisor_briefs")
-    if not isinstance(value, list):
+    if value is None or value == "" or value == []:
         return []
-    return [item for item in value if isinstance(item, dict)]
+    items = value if isinstance(value, list) else [value]
+    return [item if isinstance(item, dict) else {"role": str(item)[:40]} for item in items]
 
 
 def passing_result(board: Path, relative: str) -> bool:
@@ -352,9 +362,13 @@ def unbriefed_advisors(board: Path, status: dict[str, Any]) -> list[str]:
     return missing
 
 
-def reviewer_waived(board: Path, status: dict[str, Any], tasks: dict[str, dict[str, Any]]) -> bool:
-    """An open reviewer task names a question the human answered, so the family rule is waived."""
+def reviewer_waived(
+    board: Path, status: dict[str, Any], tasks: dict[str, dict[str, Any]], task_id: str = ""
+) -> bool:
+    """The reviewer's own task, else an open reviewer task, names a question the human answered."""
 
+    if task_id:
+        return human_answered(board, status, text_of(tasks.get(task_id), "waiver"))
     return any(
         task_role(task) == "reviewer"
         and text_of(task, "state") in OPEN_STATES
@@ -363,13 +377,13 @@ def reviewer_waived(board: Path, status: dict[str, Any], tasks: dict[str, dict[s
     )
 
 
-def held_rounds(
+def held_failures(
     board: Path,
     status: dict[str, Any],
     tasks: dict[str, dict[str, Any]],
     results: list[dict[str, Any]],
-) -> dict[tuple[str, str], int]:
-    """Failed rounds per (subject, finding class) that no advisor result or human answer settled.
+) -> dict[tuple[str, str], list[int]]:
+    """Modification times of the failed rounds per (subject, finding class) that nothing settled.
 
     A failed review without a class counts as `unclassified`. Two failures of one class
     on one subject hold it. A passing advisor result on the subject, or a human answer to
@@ -387,13 +401,23 @@ def held_rounds(
         subject = text_of(question, "subject")
         if subject and answered is not None and _TIME.fullmatch(answered[0]):
             marks.append((_nanoseconds(answered[0]), "settle", subject, ""))
-    count: dict[tuple[str, str], int] = {}
-    for _when, kind, subject, finding_class in sorted(marks):
+    failures: dict[tuple[str, str], list[int]] = {}
+    for when, kind, subject, finding_class in sorted(marks):
         if kind == "fail":
-            count[(subject, finding_class)] = count.get((subject, finding_class), 0) + 1
+            failures.setdefault((subject, finding_class), []).append(when)
         else:
-            count = {key: number for key, number in count.items() if key[0] != subject}
-    return {key: number for key, number in count.items() if number >= FAILED_ROUNDS}
+            failures = {key: times for key, times in failures.items() if key[0] != subject}
+    return {key: times for key, times in failures.items() if len(times) >= FAILED_ROUNDS}
+
+
+def held_rounds(
+    board: Path,
+    status: dict[str, Any],
+    tasks: dict[str, dict[str, Any]],
+    results: list[dict[str, Any]],
+) -> dict[tuple[str, str], int]:
+    held = held_failures(board, status, tasks, results)
+    return {key: len(times) for key, times in held.items()}
 
 
 def has_handback(events: list[dict[str, Any]], subject: str, finding_class: str) -> bool:
@@ -405,16 +429,13 @@ def has_handback(events: list[dict[str, Any]], subject: str, finding_class: str)
     )
 
 
-def open_round(
-    tasks: dict[str, dict[str, Any]], subject: str, *, roles: tuple[str, ...], room: str = ""
-) -> bool:
-    """An open or doing task on the subject for one of the roles, in the room when one is named."""
+def open_round(tasks: dict[str, dict[str, Any]], subject: str, *, roles: tuple[str, ...]) -> bool:
+    """An open or doing task on the subject for one of the roles."""
 
     return any(
         text_of(task, "subject") == subject
         and text_of(task, "state") in OPEN_STATES
         and task_role(task) in roles
-        and (not room or text_of(task, "room") == room)
         for task in tasks.values()
     )
 
@@ -424,15 +445,86 @@ def rounds_without_handback(
     status: dict[str, Any],
     tasks: dict[str, dict[str, Any]],
     results: list[dict[str, Any]],
-    events: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    held = held_rounds(board, status, tasks, results)
-    return [
-        {"subject": subject, "finding_class": finding_class, "failed": failed}
-        for (subject, finding_class), failed in sorted(held.items())
-        if open_round(tasks, subject, roles=ROUND_ROLES)
-        and not has_handback(events, subject, finding_class)
-    ]
+    """Held rounds with a third round open, or run after the hold, and nothing to settle it.
+
+    Closing the open round and recording the handback, a passing advisor result, or the
+    human's answer takes a subject off this list.
+    """
+
+    found = []
+    held = held_failures(board, status, tasks, results)
+    for (subject, finding_class), times in sorted(held.items()):
+        ran_after = any(
+            row["subject"] == subject and row["key"][0] > times[FAILED_ROUNDS - 1]
+            for row in results
+        )
+        if ran_after or open_round(tasks, subject, roles=ROUND_ROLES):
+            found.append(
+                {"subject": subject, "finding_class": finding_class, "failed": len(times)}
+            )
+    return found
+
+
+def _first_mail_text(board: Path, seat: str) -> str:
+    """The first mail file to the seat, up to 4 KiB. A symlink or an unreadable file is empty."""
+
+    folder = board / "mail" / seat
+    try:
+        if folder.is_symlink() or not folder.is_dir():
+            return ""
+        names = sorted(path for path in folder.glob("*.md") if mail_name(path.name) is not None)
+        if not names or names[0].is_symlink():
+            return ""
+        with names[0].open("rb") as handle:
+            return handle.read(4096).decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def pointed_task(text: str, tasks: dict[str, dict[str, Any]]) -> str:
+    """The id of the first task file this text names by its board path, else empty."""
+
+    for match in _TASK_POINTER.finditer(text):
+        if match.group(1) in tasks:
+            return match.group(1)
+    return ""
+
+
+def seat_subject(board: Path, seat: str, tasks: dict[str, dict[str, Any]]) -> str:
+    """The subject of the task file the seat's first mail names, else empty."""
+
+    return text_of(tasks.get(pointed_task(_first_mail_text(board, seat), tasks)), "subject")
+
+
+def room_members(board: Path, room: str) -> list[str]:
+    """The newest `members` list of a squad room, else empty."""
+
+    folder = board / "room" / room
+    if folder.is_symlink() or not folder.is_dir():
+        return []
+    posts = []
+    for path in folder.glob("*.md"):
+        fields = read_fields(path)
+        if fields is not None and isinstance(fields.get("members"), list):
+            posts.append((text_of(fields, "time"), path.name != f"{room}.md", path.name, fields))
+    posts.sort(key=lambda post: post[:3])
+    return [str(name) for name in posts[-1][3]["members"]] if posts else []
+
+
+def room_subjects(
+    board: Path,
+    room: str,
+    tasks: dict[str, dict[str, Any]],
+    results: list[dict[str, Any]],
+) -> set[str]:
+    """Subjects a squad room works on: its tasks, and what its members were briefed on or wrote."""
+
+    members = room_members(board, room)
+    found = {text_of(task, "subject") for task in tasks.values() if text_of(task, "room") == room}
+    found |= {seat_subject(board, member, tasks) for member in members}
+    found |= {row["subject"] for row in results if row["author"] in members}
+    return found - {""}
 
 
 def read_seats(fleet: Path) -> dict[str, dict[str, Any]]:
@@ -449,13 +541,32 @@ def read_seats(fleet: Path) -> dict[str, dict[str, Any]]:
     return {name: seat for name, seat in seats.items() if isinstance(seat, dict)}
 
 
-def non_fake_ran(seats: dict[str, dict[str, Any]]) -> bool:
-    """A launched seat ran on a harness other than `fake`. A joined lead is its own agent."""
+def non_fake_ran(fleet: Path) -> bool:
+    """A launched seat, live or archived, ran on a harness other than `fake`.
 
-    return any(
+    A joined lead is its own agent and does not count.
+    """
+
+    seats = read_seats(fleet).values()
+    if any(
         seat.get("state") != "joined" and seat.get("harness") not in ("", "fake", None)
-        for seat in seats.values()
-    )
+        for seat in seats
+    ):
+        return True
+    archive = fleet / "run" / "archive"
+    if archive.is_symlink() or not archive.is_dir():
+        return False
+    for path in archive.glob("*.txt"):
+        try:
+            if path.is_symlink() or path.stat().st_size > FILE_CAP:
+                continue
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        harnesses = [line.partition(": ")[2] for line in lines if line.startswith("harness: ")]
+        if any(name not in ("", "fake") for name in harnesses):
+            return True
+    return False
 
 
 def same_family_reviewers(
@@ -464,18 +575,33 @@ def same_family_reviewers(
     tasks: dict[str, dict[str, Any]],
     seats: dict[str, dict[str, Any]],
 ) -> list[str]:
-    if reviewer_waived(board, status, tasks):
-        return []
-    live = {
-        name: seat for name, seat in seats.items() if seat.get("state") not in ("killed", "joined")
-    }
+    """Reviewers that share a family with an implementer briefed on the same subject.
+
+    A seat's subject is the one its first mail's task file names. Seats with no known
+    subject pair with each other. A killed seat still counts. A human waiver on a reviewer
+    task of that subject, open or closed, waives the pair. Harnesses with no family, `fake`
+    included, are compared by harness and model.
+    """
+
+    ran = {name: seat for name, seat in seats.items() if seat.get("state") != "joined"}
+    subjects = {name: seat_subject(board, name, tasks) for name in ran}
     found = []
-    for reviewer, seat in sorted(live.items()):
+    for reviewer, seat in sorted(ran.items()):
         family = seat_family(seat)
         if seat.get("template") != "reviewer" or not family:
             continue
-        for implementer, other in sorted(live.items()):
-            if other.get("template") == "implementer" and family == seat_family(other):
+        for implementer, other in sorted(ran.items()):
+            paired = subjects[implementer] == subjects[reviewer]
+            if other.get("template") != "implementer" or not paired or family != seat_family(other):
+                continue
+            subject = subjects[reviewer]
+            waived = any(
+                task_role(task) == "reviewer"
+                and (not subject or text_of(task, "subject") == subject)
+                and human_answered(board, status, text_of(task, "waiver"))
+                for task in tasks.values()
+            )
+            if not waived:
                 found.append(f"{reviewer} and {implementer} run the same family")
     return found
 
@@ -508,7 +634,7 @@ def unrenewed_handoffs(board: Path, events: list[dict[str, Any]]) -> list[str]:
     for event in events:
         if str(event.get("time") or "") < written:
             continue
-        if event.get("event") in ("renew", "join") and event.get("seat") == "lead":
+        if event.get("event") == "renew" and event.get("seat") == "lead":
             return []
         if (
             event.get("event") == "decision"
@@ -532,6 +658,9 @@ def completion_blockers(board: Path, fleet: Path) -> list[str]:
     if unrenewed_handoffs(board, read_events(fleet)):
         blockers.append("the lead handoff has no renew or renew-skipped record")
     stage = goal_stage(status)
+    missing = unbriefed_advisors(board, status) if stage in ENTERED_STAGES else []
+    if missing:
+        blockers.append(f"no passing result or human waiver for advisor {', '.join(missing)}")
     if stage in STAGES and text_of(status, "state") == "done" and stage != "done":
         blockers.append(f"stage is {stage}, not done")
     return blockers
@@ -544,11 +673,11 @@ def audit_findings(board: Path, fleet: Path) -> dict[str, Any]:
     tasks = read_tasks(board)
     results = read_results(board, tasks)
     events = read_events(fleet)
-    entered = goal_stage(status) in ("implement", "challenge", "done")
+    entered = goal_stage(status) in ENTERED_STAGES
     return {
         "stage_findings": stage_findings(status, tasks, events),
         "missing_advisors": unbriefed_advisors(board, status) if entered else [],
-        "rounds_without_handback": rounds_without_handback(board, status, tasks, results, events),
+        "rounds_without_handback": rounds_without_handback(board, status, tasks, results),
         "same_family_reviewers": same_family_reviewers(board, status, tasks, read_seats(fleet)),
         "handoffs_without_renew": unrenewed_handoffs(board, events),
         "pass_open_drift": pass_open_drift(status, tasks, results),

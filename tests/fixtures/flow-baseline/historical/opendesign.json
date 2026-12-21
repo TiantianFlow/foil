@@ -1,6 +1,6 @@
 {
   "board": "opendesign",
-  "captured_at": "2026-12-21T18:01:41Z",
+  "captured_at": "2026-12-21T19:26:20Z",
   "audit": {
     "board": "opendesign",
     "tasks": 32,
@@ -46,17 +46,32 @@
     "open_questions": 0,
     "aliases": {
       "builder": "implementer",
-      "challenger": "reviewer"
+      "challenger": "reviewer",
+      "fixer": "implementer",
+      "media-researcher": "researcher",
+      "repo-researcher": "researcher"
     },
     "pass_rate_by_template": {
       "architect": 1.0,
-      "implementer": 0.89,
+      "implementer": 0.9,
+      "researcher": 1.0,
       "reviewer": 0.5,
       "verifier": 0.33
     },
     "stage_findings": [],
     "missing_advisors": [],
-    "rounds_without_handback": [],
+    "rounds_without_handback": [
+      {
+        "subject": "media",
+        "finding_class": "unclassified",
+        "failed": 5
+      },
+      {
+        "subject": "showall",
+        "finding_class": "unclassified",
+        "failed": 3
+      }
+    ],
     "same_family_reviewers": [],
     "handoffs_without_renew": [
       "lead"

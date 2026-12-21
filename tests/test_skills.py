@@ -96,6 +96,7 @@ ROLE_COMMANDS = {
         ("init",),
     },
     "joined.md": {
+        ("decide",),
         ("seat", "join"),
         ("seat", "leave"),
         ("seat", "spawn"),

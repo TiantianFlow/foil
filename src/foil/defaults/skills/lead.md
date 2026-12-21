@@ -211,8 +211,8 @@ Foil reads these fields and refuses a move that contradicts them, so keep them t
 
 - `stage` in `board/status.md` is `explore`, `decide`, `implement`, `challenge`, or `done`, one at a time. A finding that sends the work back moves it back. A goal with one implementation subject and no advisor may go from `explore` to `implement`.
 - `advisor_briefs` has one entry per advisor the goal needs: `role`, `task`, `state` (`open`, `doing`, `done`, or `waived`), `result: results/<id>.md` when done, and `waiver: <question id>` when the human's answer waived it. A task is not built until each entry has a passing result or that answer.
-- A reviewer runs on another model family than its implementer. To waive that, write a question with `owner: human`, name its id in the reviewer task's `waiver`, and wait for the answer.
-- A failed result carries `subject` and `finding_class`. After two failures of one class on a subject, hand back. An advisor result or the human's answer on that subject comes before another round.
+- A reviewer runs on another model family than the implementer it reviews. Foil pairs them by `subject`, through the task file each seat's first mail names by path. To waive that, write a question with `owner: human`, name its id in the reviewer task's `waiver`, and wait for the answer.
+- A failed result carries `subject` and `finding_class`. A task may name its squad's `room`. After two failures of one class on a subject, hand back. An advisor result or the human's answer on that subject comes before another round.
 - Close a task when you accept its result: `state: done`, `result: results/<id>.md`, and `accepted_at`. Done and the merge wait for every accepted task to be closed and for `stage: done`.
 - After a handoff, run `foil seat renew lead` or record `foil decide "renew-skipped: lead" --why "<reason>"`.
 
