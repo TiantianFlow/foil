@@ -530,6 +530,27 @@
         "hermes"
       ]
     },
+    "r3-replay-impl": {
+      "persona": "implementer",
+      "basis": "registry",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r3-replay-rev": {
+      "persona": "reviewer",
+      "basis": "registry",
+      "boards": [
+        "hermes"
+      ]
+    },
+    "r3-skills-impl": {
+      "persona": "implementer",
+      "basis": "name",
+      "boards": [
+        "hermes"
+      ]
+    },
     "repo-researcher": {
       "persona": "researcher",
       "basis": "name",

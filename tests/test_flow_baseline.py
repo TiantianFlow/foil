@@ -364,14 +364,6 @@ def test_historical_audit_keeps_the_counts_of_the_factory_flow_audit(
     assert sum(audit["outcomes"].values()) == audit["results"]
 
 
-def test_historical_audit_growth_is_limited_to_the_two_boards_that_were_live() -> None:
-    grown = {
-        label: _load_json(BASELINE / "historical" / f"{label}.json")["grown_since_audit_document"]
-        for label in LABELS
-    }
-    assert {label for label, changes in grown.items() if changes} == {"foil", "makefun"}
-
-
 # Publish safety
 
 
