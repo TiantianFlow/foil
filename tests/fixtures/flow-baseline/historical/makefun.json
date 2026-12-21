@@ -1,17 +1,18 @@
 {
   "board": "makefun",
-  "captured_at": "2026-12-21T19:26:20Z",
+  "captured_at": "2026-12-21T20:34:32Z",
   "audit": {
     "board": "makefun",
-    "tasks": 107,
-    "results": 109,
+    "tasks": 113,
+    "results": 115,
     "outcomes": {
-      "pass": 94,
-      "fail": 15
+      "pass": 98,
+      "fail": 16,
+      "blocked": 1
     },
     "pass_rate_by_role": {
       "architect": 1.0,
-      "implementer": 0.81,
+      "implementer": 0.78,
       "platform": 1.0,
       "researcher": 1.0,
       "reviewer": 0.88
@@ -27,21 +28,21 @@
       "reviewer",
       3
     ],
-    "results_without_subject": 33,
+    "results_without_subject": 39,
     "first_round_pass_rate": 0.9,
     "rework_rounds_before_pass": {
       "average": 0.2,
       "max": 3
     },
     "subjects_never_passed": 0,
-    "human_messages": 78,
-    "human_messages_per_passed_subject": 2.6,
+    "human_messages": 83,
+    "human_messages_per_passed_subject": 2.77,
     "state": "working",
     "open_questions": 0,
     "aliases": {},
     "pass_rate_by_template": {
       "architect": 1.0,
-      "implementer": 0.81,
+      "implementer": 0.78,
       "researcher": 1.0,
       "reviewer": 0.88
     },
@@ -100,18 +101,19 @@
     "results_without_subject": 23
   },
   "grown_since_audit_document": {
-    "tasks": 107,
-    "results": 109,
+    "tasks": 113,
+    "results": 115,
     "state": "working",
     "open_questions": 0,
     "outcomes": {
-      "pass": 94,
-      "fail": 15
+      "pass": 98,
+      "fail": 16,
+      "blocked": 1
     },
     "pass_rate_by_role": {
-      "implementer": 0.81,
+      "implementer": 0.78,
       "reviewer": 0.88
     },
-    "results_without_subject": 33
+    "results_without_subject": 39
   }
 }

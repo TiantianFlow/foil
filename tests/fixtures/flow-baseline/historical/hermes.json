@@ -1,12 +1,13 @@
 {
   "board": "hermes",
-  "captured_at": "2026-12-21T19:26:20Z",
+  "captured_at": "2026-12-21T20:34:33Z",
   "audit": {
     "board": "hermes",
-    "tasks": 35,
-    "results": 35,
+    "tasks": 43,
+    "results": 47,
     "outcomes": {
-      "pass": 34,
+      "pass": 45,
+      "fail": 1,
       "blocked": 1
     },
     "pass_rate_by_role": {
@@ -39,23 +40,41 @@
       "r3-skills-impl": 1.0,
       "r4-sources-res": 1.0,
       "r4-sources-rev": 1.0,
-      "r5b-community-rev": 0.0,
+      "r5-import-plat": 1.0,
+      "r5-import-rev": 0.0,
+      "r5-tune-rev": 0.0,
+      "r5b-community-rev": 1.0,
+      "r5c-community-res": 1.0,
+      "r6-align-impl": 1.0,
+      "r6-align-rev": 1.0,
+      "r6-linuxdo-res": 1.0,
+      "r6-linuxdo-rev": 1.0,
+      "r6-release-impl": 1.0,
+      "r6-release-rev": 1.0,
+      "r6-verify-plat": 1.0,
+      "r6-verify-rev": 1.0,
       "tidy-impl": 1.0
     },
     "subjects_failed_3_or_more": {},
-    "longest_fail_streak": null,
-    "longest_fail_streak_by_role": null,
+    "longest_fail_streak": [
+      "live-import",
+      1
+    ],
+    "longest_fail_streak_by_role": [
+      "r5-import-rev",
+      1
+    ],
     "results_without_subject": 0,
-    "first_round_pass_rate": 1.0,
+    "first_round_pass_rate": 0.92,
     "rework_rounds_before_pass": {
       "average": 0.0,
       "max": 0
     },
     "subjects_never_passed": 0,
-    "human_messages": 7,
-    "human_messages_per_passed_subject": 0.7,
-    "state": "working",
-    "open_questions": 0,
+    "human_messages": 10,
+    "human_messages_per_passed_subject": 0.77,
+    "state": "done",
+    "open_questions": 1,
     "aliases": {
       "a-impl": "implementer",
       "a-rev": "reviewer",
@@ -92,7 +111,7 @@
       "implementer": 1.0,
       "lead": 1.0,
       "researcher": 1.0,
-      "reviewer": 0.93
+      "reviewer": 1.0
     },
     "stage_findings": [],
     "missing_advisors": [],
@@ -101,7 +120,48 @@
     "handoffs_without_renew": [
       "lead"
     ],
-    "pass_open_drift": []
+    "pass_open_drift": [
+      "t1",
+      "t10",
+      "t10r",
+      "t11",
+      "t11r",
+      "t12",
+      "t12r",
+      "t13",
+      "t13r",
+      "t14",
+      "t15",
+      "t17",
+      "t18",
+      "t18r",
+      "t19",
+      "t19r",
+      "t1r",
+      "t2",
+      "t20",
+      "t20r",
+      "t21",
+      "t23",
+      "t23r",
+      "t24",
+      "t24r",
+      "t25",
+      "t25r",
+      "t26",
+      "t26r",
+      "t3",
+      "t3r",
+      "t4",
+      "t4f",
+      "t4r",
+      "t5",
+      "t6",
+      "t7",
+      "t8",
+      "t9",
+      "t9r"
+    ]
   },
   "factory_flow_audit": {
     "tasks": 24,
@@ -117,12 +177,21 @@
     "results_without_subject": 0
   },
   "grown_since_audit_document": {
-    "tasks": 35,
-    "results": 35,
-    "state": "working",
+    "tasks": 43,
+    "results": 47,
+    "open_questions": 1,
     "outcomes": {
-      "pass": 34,
+      "pass": 45,
+      "fail": 1,
       "blocked": 1
-    }
+    },
+    "longest_fail_streak": [
+      "live-import",
+      1
+    ],
+    "longest_fail_streak_by_role": [
+      "r5-import-rev",
+      1
+    ]
   }
 }
