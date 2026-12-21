@@ -24,6 +24,7 @@ from foil.errors import FoilError
 from foil.lifecycle import _state as seat_state
 from foil.project import foil_root, store_root
 from foil.store import load_registry
+from tests.sections import with_sections
 
 pytestmark = pytest.mark.e2e
 
@@ -1084,17 +1085,19 @@ def test_scenario_7_ai_native_onboarding(
         assert plan["env"]["FOIL_PROJECT"]
         assert "FOIL_HOME" in plan["env"]
 
-        # The instruction file carries the persona's own words, not only a
-        # pointer to the persona file.
+        # The instruction file and the section files it points at carry every line of
+        # the persona's own words, not only a pointer to the persona file.
         instruction = foil_root(repo) / "fleets" / "main" / "run" / "instructions" / "lead.md"
-        text = instruction.read_text(encoding="utf-8")
+        text = with_sections(instruction)
         persona_words = (
             files("foil")
             .joinpath("defaults", "personas", "lead.md")
             .read_text(encoding="utf-8")
             .strip()
         )
-        assert persona_words in text
+        for line in persona_words.splitlines():
+            if line.strip() and not line.startswith("<!-- on demand:"):
+                assert line in text, line
         assert "personas/lead.md" not in text
 
         _wait(repo, lambda: "state: done" in _status(repo))
