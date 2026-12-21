@@ -24,7 +24,17 @@ For each board it reports:
   before it lets more merge without the human;
 - the messages the human sent to seats (mail files from ``user``), and
   that count per subject that passed;
-- the status ``state`` and the number of questions with no ``answer`` key.
+- the status ``state`` and the number of questions with no ``answer`` key;
+- the flow findings Foil refuses at run time, read from the same files and from
+  the fleet's ``run/`` folder beside the board: ``stage_findings``,
+  ``missing_advisors``, ``rounds_without_handback``, ``same_family_reviewers``,
+  ``handoffs_without_renew``, and ``pass_open_drift``;
+- ``same_family_reviewers`` pairs seats by the subject of the task their first mail names,
+  and compares a harness with no family, ``fake`` included, by harness and model;
+- ``aliases`` and ``pass_rate_by_template``: the seat names the audited fleets used
+  before the packaged roles, each mapped one by one to a packaged role, and the
+  pass rate of each packaged role name and of those aliases together. A name with
+  no entry stays out of ``pass_rate_by_template``.
 
 A revert or a rollback happens in git, not on the board, so it is not
 counted here.
@@ -37,11 +47,87 @@ import json
 import re
 import sys
 from collections import Counter
+from importlib.resources import files
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from foil import flow  # noqa: E402
 
 _SEAT_NUMBER = re.compile(r"-[A-Za-z]{0,2}\d+$")
 _MAX_BYTES = 1024 * 1024
 _HUMAN_MAIL = re.compile(r"^\d{8}T\d{6}Z-user-[0-9a-f]+\.md$")
+# Seat names the five audited fleets used before the packaged roles, each mapped to a
+# packaged role by tests/fixtures/flow-baseline/baseline.json. Foil adds none of them as a
+# template, and a name that is not listed (platform, judge, and the rest with no persona)
+# is never folded into a role.
+HISTORICAL_ALIASES = {
+    "a-impl": "implementer",
+    "a-rev": "reviewer",
+    "arch": "architect",
+    "arch1": "architect",
+    "b-impl": "implementer",
+    "b-rev": "reviewer",
+    "baseline": "researcher",
+    "builder": "implementer",
+    "c1-res": "researcher",
+    "c2-fix": "implementer",
+    "c2-impl": "implementer",
+    "c2-rev": "reviewer",
+    "chal-design": "reviewer",
+    "challenger": "reviewer",
+    "critic": "reviewer",
+    "designer": "ux-designer",
+    "final-rev": "reviewer",
+    "fix-impl": "implementer",
+    "fix2-impl": "implementer",
+    "fixer": "implementer",
+    "flowarch": "architect",
+    "gate": "verifier",
+    "hkbar233": "requirements-analyst",
+    "hkbridge075": "implementer",
+    "hkbridgerev075": "reviewer",
+    "hkgate233": "verifier",
+    "hkguard075": "implementer",
+    "hkguardrev075": "reviewer",
+    "hkphone233": "verifier",
+    "hkscope233": "reviewer",
+    "impl-plugin": "implementer",
+    "impl-toonflow": "implementer",
+    "media-researcher": "researcher",
+    "r2-adapter-impl": "implementer",
+    "r2-adapter-rev": "reviewer",
+    "r2-final-rev": "reviewer",
+    "r2-fix-impl": "implementer",
+    "r2-inbox-impl": "implementer",
+    "r2-inbox-rev": "reviewer",
+    "r2-replay-impl": "implementer",
+    "r2-replay-rev": "reviewer",
+    "r2-skills-impl": "implementer",
+    "r2-skills-rev": "reviewer",
+    "r2-sources-res": "researcher",
+    "r2-sources-rev": "reviewer",
+    "r3-replay-impl": "implementer",
+    "r3-replay-rev": "reviewer",
+    "r3-skills-impl": "implementer",
+    "r4-sources-res": "researcher",
+    "repo-researcher": "researcher",
+    "reqs": "requirements-analyst",
+    "res1": "researcher",
+    "res2": "researcher",
+    "rev-design": "reviewer",
+    "rev-plugin": "reviewer",
+    "rev-toonflow2": "reviewer",
+    "rev-whole": "reviewer",
+    "review075": "reviewer",
+    "review237": "reviewer",
+    "review238": "reviewer",
+    "review240": "reviewer",
+    "review241": "reviewer",
+    "tidy-impl": "implementer",
+    "ver1": "verifier",
+    "verify075": "verifier",
+    "walker": "verifier",
+}
 
 
 def front(path: Path) -> dict[str, str]:
@@ -115,6 +201,31 @@ def role(author: str) -> str:
     return _SEAT_NUMBER.sub("", author) or "?"
 
 
+def packaged_roles() -> set[str]:
+    personas = files("foil").joinpath("defaults", "personas")
+    names = (item.name for item in personas.iterdir())
+    return {name.removesuffix(".md") for name in names if name.endswith(".md")}
+
+
+def template_rates(roles: dict[str, Counter[str]]) -> tuple[dict[str, str], dict[str, float]]:
+    """The aliases found on the board, and pass rates for packaged roles and those aliases."""
+
+    aliases = {
+        name: HISTORICAL_ALIASES[name] for name in sorted(roles) if name in HISTORICAL_ALIASES
+    }
+    packaged = packaged_roles()
+    folded: dict[str, Counter[str]] = {}
+    for name, count in roles.items():
+        template = aliases.get(name, name)
+        if template in packaged:
+            folded.setdefault(template, Counter()).update(count)
+    rates = {
+        template: round(count["pass"] / sum(count.values()), 2)
+        for template, count in sorted(folded.items())
+    }
+    return aliases, rates
+
+
 def audit(board: Path) -> dict:
     tasks: dict[str, dict[str, str]] = {}
     for path in sorted((board / "tasks").glob("*.md")):
@@ -173,6 +284,7 @@ def audit(board: Path) -> dict:
     messages = human_messages(board)
     status_path = board / "status.md"
     status = {} if status_path.is_symlink() or not status_path.is_file() else front(status_path)
+    aliases, template_pass_rates = template_rates(roles)
     return {
         "board": str(board),
         "tasks": len(tasks),
@@ -206,6 +318,9 @@ def audit(board: Path) -> dict:
         ),
         "state": status.get("state", ""),
         "open_questions": open_questions(board / "status.md"),
+        "aliases": aliases,
+        "pass_rate_by_template": template_pass_rates,
+        **flow.audit_findings(board, board.parent),
     }
 
 
@@ -244,6 +359,17 @@ def show(report: dict) -> str:
     lines.append(
         f"  messages from the human: {report['human_messages']}, "
         f"per passed subject {'-' if per is None else per}"
+    )
+    if report["aliases"]:
+        lines.append("  aliases: " + ", ".join(f"{k} as {v}" for k, v in report["aliases"].items()))
+    lines.append(
+        "  pass rate by template: "
+        + (", ".join(f"{k} {v}" for k, v in report["pass_rate_by_template"].items()) or "none")
+    )
+    findings = {key: report[key] for key in flow.FINDINGS if report[key]}
+    lines.append(
+        "  flow findings: "
+        + (", ".join(f"{key} {len(value)}" for key, value in findings.items()) or "none")
     )
     return "\n".join(lines)
 

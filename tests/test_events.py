@@ -120,6 +120,12 @@ def _stop(server: _Server) -> None:
     server.server_close()
 
 
+def _renew_skipped(fleet: Path) -> None:
+    """A lead that leaves with a handoff and a done goal records why nobody renews it (F44)."""
+
+    note(fleet, "decision", by="lead", text="renew-skipped: lead", why="the goal is done")
+
+
 def test_leave_with_no_target_returns_without_a_connection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -129,6 +135,7 @@ def test_leave_with_no_target_returns_without_a_connection(
     capsys.readouterr()
     _handoff(repo)
     fleet = _fleet(repo)
+    _renew_skipped(fleet)
     _baseline(fleet)
     _status(fleet)
     calls: list[str] = []
@@ -160,6 +167,7 @@ def test_a_url_with_userinfo_is_not_a_target(
     capsys.readouterr()
     _handoff(repo)
     fleet = _fleet(repo)
+    _renew_skipped(fleet)
     _baseline(fleet)
     _status(fleet)
     _target(fleet, "http://user:secret@127.0.0.1:9/hook")
@@ -201,6 +209,7 @@ def test_leave_posts_the_second_record_when_the_first_post_fails(
     capsys.readouterr()
     _handoff(repo)
     fleet = _fleet(repo)
+    _renew_skipped(fleet)
     _baseline(fleet)
     _status(fleet)
     results = fleet / "board" / "results"

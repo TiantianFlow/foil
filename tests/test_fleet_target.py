@@ -15,7 +15,7 @@ import pytest
 from foil.cli import main
 from foil.events import DEFAULT_HEADER, SECRET_NAME, runner_flush
 from foil.store import load_registry
-from tests.test_events import _baseline, _fleet, _records, _status
+from tests.test_events import _baseline, _fleet, _records, _renew_skipped, _status
 from tests.test_joined import _handoff
 from tests.test_room_post import _install_tmux
 from tests.test_slice_b import _repo
@@ -280,6 +280,7 @@ def test_a_joined_lead_may_set_the_target_and_leave_still_returns(
     capsys.readouterr()
     _handoff(repo)
     fleet = _fleet(repo)
+    _renew_skipped(fleet)
     _baseline(fleet)
     assert main(["fleet", "target", "set", "http://127.0.0.1:9/hook"]) == 0
     capsys.readouterr()

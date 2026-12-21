@@ -51,7 +51,7 @@ def _run_board_audit(board: Path, *, cwd: Path | None = None) -> dict:
 
 
 def audit_fixture(fixture: Path, scratch: Path) -> dict:
-    """board_audit output for a fixture board, copied with one modification time.
+    """board_audit output for a fixture, copied with one modification time.
 
     The script orders results by modification time and then by file name. A
     checkout gives every file its own time, so the copy gets one and the order
@@ -60,6 +60,8 @@ def audit_fixture(fixture: Path, scratch: Path) -> dict:
     """
 
     shutil.copytree(fixture / "board", scratch / "board")
+    if (fixture / "run").is_dir():
+        shutil.copytree(fixture / "run", scratch / "run")
     for path in scratch.rglob("*"):
         os.utime(path, (FIXED_MTIME, FIXED_MTIME))
     return _run_board_audit(Path("board"), cwd=scratch)

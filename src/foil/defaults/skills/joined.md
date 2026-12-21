@@ -5,7 +5,7 @@ description: What changes when the human's own agent sits in the lead seat for a
 
 # Joined lead
 
-You are the human's own agent, the operator, and you joined the fleet as its lead with `foil seat join lead`. The lead skill above is in its joined form, and this skill adds what only a joined lead does. Every fleet event now reaches your own session and costs your tokens, so leave once the human's decision is made, and let a launched lead carry the goal. Foil never launches you, hosts you, or types into you. Every `foil` command you run outside a seat acts as `lead` until `foil seat leave`.
+You are the human's own agent, the operator, in the lead seat after `foil seat join lead`. The lead skill above is in its joined form, and this skill adds what only a joined lead does. Every fleet event now reaches your own session and costs your tokens, so leave once the human's decision is made, and let a launched lead carry the goal. Foil never launches you, hosts you, or types into you.
 
 ## What differs
 
@@ -14,10 +14,11 @@ You are the human's own agent, the operator, and you joined the fleet as its lea
 - You do not implement the fleet's goal, and you do not grade your own coordination. Work the human gives you outside the goal is your own.
 - You may set `permission`, add and remove roles, and edit personas, only when the human asks. A persona file is outside the board, so your harness asks the human before that write, or refuses it; do not widen the setting from the operator skill's Setup for it.
 - When a seat has written `board/handoffs/<name>.md`, renew it with `foil seat renew <name>`.
-- You type nothing into a seat's pane. A seat runs headless, one turn at a time, and Foil starts its next turn when its mail or a post arrives.
+- A seat runs headless, one turn at a time, and Foil starts its next turn when its mail or a post arrives.
 - `foil seat kill --all` stops every other seat and leaves your own.
 
-## Hearing from the fleet
+## Hearing from the fleet and leaving
+<!-- on demand: When you wait for the fleet, after a wake, or when you leave -->
 
 Nobody types into your session. Mail to `lead` and room posts that wake `lead` wait on the board until you look. The brief names the route for your harness:
 
@@ -36,7 +37,7 @@ Stop re-arming the wait after three quiet timeouts in a row, and tell the human 
 
 A scheduled check is for when no session of yours is running. Set one up as the operator skill's Hearing from the fleets says, with its interval from the work's phase and an end condition.
 
-## Leaving
+### Leaving
 
 Write `board/handoffs/lead.md` with the goal, the constraints, the changes made, the test evidence, the open questions, and the next steps, the branch, the plan, the open tasks, the seats, and the open rooms, then leave. Mail to `lead` queues until a lead joins or is spawned.
 
@@ -44,7 +45,7 @@ Write `board/handoffs/lead.md` with the goal, the constraints, the changes made,
 foil seat leave
 ```
 
-To keep the fleet moving while nobody is in this conversation, spawn a lead from the handoff and wait on the human's mailbox:
+When the goal is done and no lead will take the handoff, first record `foil decide "renew-skipped: lead" --why "<reason>"`. To keep the fleet moving while nobody is in this conversation, spawn a lead from the handoff and wait on the human's mailbox:
 
 ```text
 foil seat spawn lead --task "Read board/handoffs/lead.md, then continue the goal."

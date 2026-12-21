@@ -18,6 +18,7 @@ from foil.lifecycle import _state, publish_lessons
 from foil.project import foil_root
 from foil.runner import LESSONS, load_record, wake_prompt
 from foil.store import load_registry, save_registry
+from tests.sections import placement_for
 from tests.test_spawn import _commit, _launch, _repo
 
 
@@ -208,7 +209,9 @@ def test_accept_rewrites_a_live_seat_and_the_runner_says_it_once(
     # Spawn already stored the lessons token. An empty record would drop it.
     record["lesson_token"] = load_record(board, "implementer-1")["lesson_token"]
     save_record(board, "implementer-1", record)
-    plan_path = tmp_path / "plan.json"
+    # The plan is where a live seat's plan is, because a lesson re-render reads it.
+    plan_path = foil_root(repo) / "fleets" / "main" / "run" / "plans" / "implementer-1.json"
+    plan_path.parent.mkdir(parents=True, exist_ok=True)
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
     runner = subprocess.Popen(
         [sys.executable, "-P", "-m", "foil.runner", str(plan_path)],
@@ -683,6 +686,7 @@ def test_a_renew_write_does_not_cover_a_lesson_published_while_it_renders(
         args=(repo, "implementer-1", template),
         kwargs={
             "restarted": False,
+            "placement": placement_for(repo, "implementer-1", "own"),
             "handoff": path,
             "predecessor": ("fake", "old"),
         },

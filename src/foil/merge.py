@@ -17,6 +17,7 @@ from typing import NoReturn
 
 from foil.errors import FoilError, shown
 from foil.front import parse_front
+from foil.gates import merge_blocker
 from foil.store import (
     FLEET_ID,
     SAFE_ID,
@@ -297,6 +298,9 @@ def merge_goal(root: Path, fleet: str, *, into: str | None = None) -> dict[str, 
         goal = _goal(root, fleet)
         if not goal:
             _refuse(directory, "no goal branch")
+        blocker = merge_blocker(directory)
+        if blocker is not None:
+            _refuse(directory, blocker)
         target = into or current
         if not target:
             _refuse(directory, "checkout is not on a branch")

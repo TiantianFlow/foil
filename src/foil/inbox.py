@@ -14,6 +14,7 @@ from foil.board import items_for
 from foil.delivery import fleet_paused
 from foil.errors import FoilError
 from foil.events import unaccepted
+from foil.flow import claims_done, completion_blockers
 from foil.front import parse_front
 from foil.journal import read_log
 from foil.journal import render as render_event
@@ -401,7 +402,21 @@ def fleet_items(
                 fleet=fleet,
             )
         )
-    if state == "done":
+    claimed = raw is None and claims_done(fields or {})
+    blockers = completion_blockers(board, directory) if claimed else []
+    if blockers:
+        items.append(
+            _item(
+                "blocked",
+                id="drift",
+                subject="drift",
+                title=_line(blockers[0]),
+                since=updated,
+                project=project,
+                fleet=fleet,
+            )
+        )
+    elif state == "done":
         items.append(
             _item(
                 "done",

@@ -35,6 +35,7 @@ def test_schema_markers_and_session_name_stay_at_the_0_2_0_contract(tmp_path: Pa
         "branch",
         "session_id",
         "effort",
+        "family",
     )
     assert _PROBE_FORMAT.startswith(
         "#{session_id}|#{window_id}|#{@foil-fleet-id}|#{@foil-seat-id}"

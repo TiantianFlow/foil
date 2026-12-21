@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
+import shutil
 import subprocess
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from foil import __version__
+from tests.sections import placement_for
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
@@ -79,12 +84,19 @@ ROLE_COMMANDS = {
         ("roster", "add"),
         ("roster", "update"),
         ("roster", "remove"),
-        ("bridge",),
         ("fleet", "merge"),
         ("fleet", "target"),
         ("inbox",),
     },
+    # The long procedures the operator skill points at (F25).
+    "operator-reference.md": {
+        ("bridge",),
+        ("fleet", "target"),
+        ("inbox",),
+        ("init",),
+    },
     "joined.md": {
+        ("decide",),
         ("seat", "join"),
         ("seat", "leave"),
         ("seat", "spawn"),
@@ -119,13 +131,13 @@ ROLE_COMMANDS = {
         ("roster", "update"),
         ("decide",),
     },
+    # `foil board list --open --mine` is in the shared contract of every instruction file.
     "worker.md": {
         ("send",),
         ("post",),
         ("mail", "read"),
         ("mail", "list"),
         ("board", "read"),
-        ("board", "list"),
         ("seat", "list"),
         ("seat", "peek"),
         ("memory", "add"),
@@ -311,6 +323,7 @@ def _settings_texts(root: Path) -> list[tuple[str, str]]:
         "implementer-1",
         {"name": "implementer", "worktree": True, "persona": "none"},
         restarted=False,
+        placement=placement_for(root, "implementer-1", "own"),
     )
     texts.append(("worker instruction", instruction))
     return texts
@@ -324,7 +337,7 @@ def _joined_instruction(repo: Path) -> str:
         "lead",
         {"name": "lead", "worktree": False, "persona": "none"},
         restarted=False,
-        joined=True,
+        placement=placement_for(repo, "lead", "joined"),
     )
 
 
@@ -336,12 +349,13 @@ def settings_surface_problems(root: Path) -> list[str]:
     return problems
 
 
-def test_only_the_five_skills_remain() -> None:
+def test_only_the_five_skills_and_the_operator_reference_remain() -> None:
     assert SKILLS.is_dir()
     assert sorted(path.name for path in SKILLS.glob("*.md")) == [
         "joined.md",
         "lead.md",
         "master.md",
+        "operator-reference.md",
         "operator.md",
         "worker.md",
     ]
@@ -349,7 +363,14 @@ def test_only_the_five_skills_remain() -> None:
 
 def test_skill_links_point_at_the_packaged_files() -> None:
     packaged = ROOT / "src" / "foil" / "defaults" / "skills"
-    for name in ("joined.md", "lead.md", "master.md", "operator.md", "worker.md"):
+    for name in (
+        "joined.md",
+        "lead.md",
+        "master.md",
+        "operator-reference.md",
+        "operator.md",
+        "worker.md",
+    ):
         link = SKILLS / name
         assert link.is_symlink()
         assert link.resolve() == (packaged / name).resolve()
@@ -564,8 +585,12 @@ def test_skills_state_the_channel_choice() -> None:
             assert sentence in rows["`lead`"], sentence
     assert "`--task` carries only the goal" not in lead
     assert "`--task` carries only the goal" not in rows["`lead`"]
+    from foil.lifecycle import _SHARED_RULES
+
+    # The shared contract in every seat's file carries the rules both skills repeated.
+    shared = " ".join(_SHARED_RULES)
     for sentence in worker_rules:
-        assert sentence in worker, sentence
+        assert sentence in worker or sentence in shared, sentence
         assert sentence in rows["`worker`"], sentence
     assert "is a room file" not in lead
 
@@ -573,7 +598,7 @@ def test_skills_state_the_channel_choice() -> None:
 def test_no_skill_types_into_a_pane() -> None:
     """Turns are headless: no skill clears a dialog, and Foil has no key-sending code."""
 
-    for name in ("joined.md", "lead.md", "master.md", "worker.md"):
+    for name in ("joined.md", "lead.md", "master.md", "operator-reference.md", "worker.md"):
         text = (SKILLS / name).read_text(encoding="utf-8")
         assert "folder-trust" not in text, name
         assert "send-keys" not in text, name
@@ -605,7 +630,9 @@ def test_joined_lead_stops_waiting_after_quiet_timeouts() -> None:
 
 def test_bridge_skill_install_and_transcript_fallback() -> None:
     operator = (SKILLS / "operator.md").read_text(encoding="utf-8")
-    viewer = operator.split("## The viewer", 1)[1].split("\n## ", 1)[0]
+    assert "`foil-bridge` is on `PATH` and the human agrees" in operator
+    reference = (SKILLS / "operator-reference.md").read_text(encoding="utf-8")
+    viewer = reference.split("## The viewer", 1)[1].split("\n## ", 1)[0]
     assert "`foil-bridge` is on `PATH` and the human agrees" in viewer
     assert "do not push it" in viewer
 
@@ -636,7 +663,7 @@ def test_the_operator_reads_the_scheduled_check_rule(
 
     The operator schedules checks; a joined lead is short-lived and points at that rule.
     """
-    from foil.lifecycle import init_project
+    from foil.lifecycle import _skill_parts, init_project
 
     text = (SKILLS / "operator.md").read_text(encoding="utf-8")
     section = text.split("## Hearing from the fleets", 1)[1].split("\n## ", 1)[0]
@@ -648,7 +675,8 @@ def test_the_operator_reads_the_scheduled_check_rule(
     subprocess.run(["git", "-C", str(repo), "init", "--quiet"], check=True, capture_output=True)
     monkeypatch.chdir(repo)
     init_project(str(repo))
-    joined = _joined_instruction(repo)
+    sections = "\n".join(_skill_parts(repo, "lead", True, True)[1].values())
+    joined = _joined_instruction(repo) + sections
     assert "operator skill's Hearing from the fleets" in joined
     lead = (SKILLS / "lead.md").read_text(encoding="utf-8")
     assert "end your turn instead of polling" in lead
@@ -782,6 +810,7 @@ def test_lead_instruction_names_global_lists_and_existing_overrides(
         "lead",
         {"name": "lead", "worktree": False, "persona": "none"},
         restarted=False,
+        placement=placement_for(repo, "lead", "own"),
     )
     root = store_root()
     for name in ("harnesses.toml", "roles.toml", "mapping.toml"):
@@ -949,6 +978,7 @@ def test_lead_instruction_names_no_refused_roster_command(
         "lead",
         {"name": "lead", "worktree": False, "persona": "none"},
         restarted=False,
+        placement=placement_for(repo, "lead", "own"),
     )
     for phrase in (
         "foil roster add",
@@ -958,7 +988,7 @@ def test_lead_instruction_names_no_refused_roster_command(
         "permission=",
     ):
         assert phrase not in text, phrase
-    commands = text.split("Commands you may run:", 1)[1].split("Mail:", 1)[0]
+    commands = text.split("Commands you may run:", 1)[1].split("Send is one seat.", 1)[0]
     assert "--project" not in commands
     assert "foil roster list [--json]" in text
     assert "foil roster show ROLE [--json]" in text
@@ -1080,8 +1110,10 @@ def test_skills_keep_seat_context_small() -> None:
         "with your file tool, not inline in a shell command. A post or a mail points at the "
         "board file instead of repeating its body."
     )
-    for text in (lead, worker, section_8):
-        assert output in text
+    from foil.lifecycle import _SHARED_RULES
+
+    assert output in " ".join(_SHARED_RULES)
+    assert output in section_8
     for sentence in (
         "Hand off at milestones too, and when `foil seat list` shows 25 turns",
         "Foil only reminds you. It does not renew the seat.",
@@ -1096,7 +1128,10 @@ def test_skills_keep_seat_context_small() -> None:
         assert sentence in lead, sentence
     assert "When the lead asks for a handoff, or your context is nearly full" in worker
     assert "read it instead of running the suite again" in worker
-    assert "A re-check after a fix checks the fix and every finding that failed before" in worker
+    reviewer = (ROOT / "src" / "foil" / "defaults" / "personas" / "reviewer.md").read_text(
+        encoding="utf-8"
+    )
+    assert "A re-check after a fix checks the fix and every finding that failed before" in reviewer
     assert "You do not open a room." in worker
 
 
@@ -1112,7 +1147,7 @@ def test_joined_instruction_adds_the_joined_skill_and_outside_commands(
     init_project(str(repo))
     text = _joined_instruction(repo)
     assert text.index("# Lead") < text.index("# Joined lead")
-    commands = text.split("Commands you may run:", 1)[1].split("Mail:", 1)[0]
+    commands = text.split("Commands you may run:", 1)[1].split("Send is one seat.", 1)[0]
     for command in ("foil seat kill --all", "foil seat leave", "foil roster remove ROLE"):
         assert command in commands, command
     assert "foil mail wait [--timeout SECONDS] [--wake]" in commands
@@ -1136,7 +1171,11 @@ def test_each_lead_reads_only_its_own_paragraphs(
     init_project(str(repo))
     joined = _joined_instruction(repo)
     launched = _instruction(
-        repo, "lead", {"name": "lead", "worktree": False, "persona": "none"}, restarted=False
+        repo,
+        "lead",
+        {"name": "lead", "worktree": False, "persona": "none"},
+        restarted=False,
+        placement=placement_for(repo, "lead", "own"),
     )
     from foil.lifecycle import _skill_parts
 
@@ -1165,7 +1204,7 @@ def test_each_lead_reads_only_its_own_paragraphs(
     assert "## Dialogs" not in joined
     assert joined_core.count("foil send user") == 1
     assert "not with `foil send user`" in joined
-    assert joined_core.count("## Roster") == 1
+    assert joined_core.count("## Seats, roster, and rooms") == 1
     for line in (
         "New mail or a post starts your next turn",
         "foil send user",
@@ -1188,7 +1227,13 @@ def test_each_seat_core_stays_under_n10(tmp_path: Path, monkeypatch: pytest.Monk
     seats = [("lead", "lead", False), ("lead", "lead", True)]
     seats += [(f"{role}-1", role, False) for role in ("implementer", "reviewer", "verifier")]
     for seat, role, joined in seats:
-        text = _instruction(repo, seat, load_template(repo, role), restarted=False, joined=joined)
+        text = _instruction(
+            repo,
+            seat,
+            load_template(repo, role),
+            restarted=False,
+            placement=placement_for(repo, seat, "joined" if joined else "own"),
+        )
         assert len(text.encode()) < 40 * 1024, (seat, joined, len(text.encode()))
         assert "<!-- on demand" not in text
 
@@ -1235,5 +1280,340 @@ def test_a_linked_sections_folder_is_refused(
     run.mkdir(parents=True, exist_ok=True)
     (run / "sections").symlink_to(outside)
     with pytest.raises(FoilError, match="refusing symlink"):
-        _write_instruction(repo, "lead", load_template(repo, "lead"), restarted=False)
+        _write_instruction(
+            repo,
+            "lead",
+            load_template(repo, "lead"),
+            restarted=False,
+            placement=placement_for(repo, "lead", "own"),
+        )
     assert list(outside.rglob("*")) == []
+
+
+# --- N10: byte budgets, sections, and snapshots (slice 1) -------------------------------
+
+N10_CEILING = 40 * 1024
+BUDGETS = {
+    "launched lead": 20_000,
+    "joined lead": 16_000,
+    "worker": 8_000,
+    "advisor card": 4_000,
+    "master": 12_000,
+    "operator": 12_000,
+}
+DEFAULT_WORKERS = (
+    "implementer",
+    "reviewer",
+    "verifier",
+    "researcher",
+    "architect",
+    "requirements-analyst",
+    "ux-designer",
+    "role-designer",
+)
+RARE_WORKERS = ("documentation-writer", "domain-designer", "memory-curator")
+SNAPSHOTS = ROOT / "tests" / "fixtures" / "instructions"
+_POINTER = re.compile(r"read `([^`]+)`\.")
+
+
+def over_budget(kind: str, text: str) -> bool:
+    return len(text.encode("utf-8")) > BUDGETS[kind]
+
+
+def over_the_n10_ceiling(text: str) -> bool:
+    return len(text.encode("utf-8")) >= N10_CEILING
+
+
+@pytest.fixture
+def short_project(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A fresh project, no lessons, with a short store path: the shape N10 measures."""
+    from foil.lifecycle import init_project
+    from foil.store import fleet_dir
+
+    base = Path(tempfile.mkdtemp(prefix="fb", dir="/tmp")).resolve()
+    monkeypatch.setenv("FOIL_HOME", str(base / "h"))
+    monkeypatch.delenv("FOIL_FLEET", raising=False)
+    repo = base / "r"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "--quiet"], check=True, capture_output=True)
+    monkeypatch.chdir(repo)
+    init_project(str(repo))
+    assert len(str(fleet_dir(repo))) <= 120
+    yield repo
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def _launched(
+    repo: Path, seat: str, role: str, *, joined: bool = False, kind: str = "lead-worktree"
+) -> str:
+    """The seat's instruction file as a first launch with a task writes it.
+
+    `kind` is the placement of a worker. A lead is on its goal branch, or joined.
+    """
+    from foil.lifecycle import _write_instruction
+    from foil.presets import load_template
+    from foil.store import fleet_dir
+
+    board = (fleet_dir(repo) / "board").resolve()
+    if joined:
+        placement = placement_for(repo, seat, "joined")
+        extra: dict[str, object] = {}
+    else:
+        placement = placement_for(repo, seat, "own" if role == "lead" else kind)
+        extra = {
+            "first_launch": True,
+            "task": board / "mail" / seat / "20261221T000000Z-lead-01234567.md",
+        }
+    path = _write_instruction(
+        repo,
+        seat,
+        load_template(repo, role),
+        restarted=False,
+        placement=placement,
+        system=False,
+        **extra,
+    )
+    return path.read_text(encoding="utf-8")
+
+
+def _seats(repo: Path) -> list[tuple[str, str, str, bool]]:
+    from foil.roster_ops import add_template
+
+    for role in RARE_WORKERS:
+        add_template(repo, role)
+    seats = [("launched lead", "lead", "lead", False), ("joined lead", "lead", "lead", True)]
+    seats += [("worker", f"{role}-1", role, False) for role in (*DEFAULT_WORKERS, *RARE_WORKERS)]
+    return seats
+
+
+def test_a_byte_over_the_core_budget_fails() -> None:
+    for kind, budget in BUDGETS.items():
+        assert not over_budget(kind, "x" * budget), kind
+        assert over_budget(kind, "x" * (budget + 1)), kind
+
+
+def _as_labels(repo: Path, text: str) -> str:
+    """The text with each path it holds replaced by a label, so its length can be varied."""
+    from foil.project import foil_root, store_root
+    from foil.store import fleet_dir
+
+    for real, label in (
+        (fleet_dir(repo), "<FLEET>"),
+        (foil_root(repo), "<PROJECT>"),
+        (store_root(), "<STORE>"),
+        (repo, "<REPO>"),
+    ):
+        text = text.replace(str(real.resolve()), label).replace(str(real), label)
+    return text
+
+
+def _bytes_with_paths(labeled: str, *, store: int, repo: int, fleet: int = 120) -> int:
+    """UTF-8 bytes of the text when each path has the given length in bytes."""
+    lengths = {
+        "<FLEET>": fleet,
+        "<PROJECT>": fleet - len("/fleets/main"),
+        "<STORE>": store,
+        "<REPO>": repo,
+    }
+    total = len(labeled.encode("utf-8"))
+    for label, size in lengths.items():
+        total += labeled.count(label) * (size - len(label))
+    return total
+
+
+# N10 holds for a fleet directory of 120 bytes and a checkout of 64. A short checkout leaves
+# the longest store root: the project key is 7 bytes longer than the slug of the checkout's
+# .git path, and the fleet directory is store root, "/projects/", the key, and "/fleets/main".
+PATH_BOUNDS = (("deep checkout", 43, 64), ("shallow checkout", 84, 2))
+
+
+def test_each_seat_core_budget_holds_for_every_seat_kind(short_project: Path) -> None:
+    """N10: UTF-8 bytes of every generated core, with no lessons, at the path bound."""
+    from foil.lifecycle import _persona_parts
+    from foil.presets import load_template, persona_text
+    from foil.project import store_root
+    from foil.store import fleet_dir
+
+    repo = short_project
+    report = []
+    problems = []
+    for kind, seat, role, joined in _seats(repo):
+        # A worker is measured wherever it can run, and its largest core must fit.
+        placements = ("own", "lead-worktree", "checkout") if kind == "worker" else ("own",)
+        for placement in placements:
+            text = _launched(repo, seat, role, joined=joined, kind=placement)
+            labeled = _as_labels(repo, text)
+            actual = len(text.encode("utf-8"))
+            # The model of path lengths agrees with the file Foil wrote.
+            modeled = _bytes_with_paths(
+                labeled,
+                store=len(str(store_root())),
+                repo=len(str(repo)),
+                fleet=len(str(fleet_dir(repo))),
+            )
+            assert actual == modeled, (seat, placement)
+            assert not over_the_n10_ceiling(text)
+            assert "<!--" not in text
+            for bound, store, checkout in PATH_BOUNDS:
+                size = _bytes_with_paths(labeled, store=store, repo=checkout)
+                label = f"{seat} {placement}"
+                report.append(f"{kind:14s} {label:34s} {bound:17s} {size:6d} / {BUDGETS[kind]}")
+                if size > BUDGETS[kind]:
+                    problems.append(f"{kind} {label} {bound}: {size} > {BUDGETS[kind]}")
+        if role != "lead":
+            card, _ = _persona_parts(repo, seat, load_template(repo, role))
+            assert not over_budget("advisor card", card), (role, len(card.encode("utf-8")))
+            assert persona_text(load_template(repo, role)).strip().startswith("# ")
+    skills = ROOT / "src" / "foil" / "defaults" / "skills"
+    master = (skills / "master.md").read_text(encoding="utf-8")
+    operator = (skills / "operator.md").read_text(encoding="utf-8")
+    assert not over_budget("master", master)
+    assert not over_budget("operator", operator)
+    report.append(f"master {len(master.encode('utf-8'))} operator {len(operator.encode('utf-8'))}")
+    print("\n".join(report))
+    assert problems == []
+
+
+def test_a_launched_render_drops_the_joined_lead_sections(short_project: Path) -> None:
+    """F24: a section file the new render does not point at is removed, not left behind."""
+    from foil.store import fleet_dir
+
+    repo = short_project
+    folder = fleet_dir(repo) / "run" / "sections" / "lead"
+    _launched(repo, "lead", "lead", joined=True)
+    assert (folder / "hearing-from-the-fleet-and-leaving.md").is_file()
+    text = _launched(repo, "lead", "lead")
+    assert not (folder / "hearing-from-the-fleet-and-leaving.md").exists()
+    assert {path.name for path in folder.glob("*.md")} == {
+        Path(path).name for path in _POINTER.findall(text)
+    }
+
+
+def test_n10_floor_catches_an_oversized_persona(short_project: Path) -> None:
+    """The 40 KiB ceiling stays: a 39,000 byte inline persona pushes a core over it."""
+    from foil.lifecycle import _instruction
+
+    repo = short_project
+    persona = "# Custom\n\n" + ("x" * 38_990) + "\n"
+    template = {"name": "implementer", "worktree": True, "persona": persona}
+    text = _instruction(
+        repo,
+        "implementer-1",
+        template,
+        restarted=False,
+        placement=placement_for(repo, "implementer-1", "own"),
+    )
+    assert len(persona.encode("utf-8")) >= 39_000
+    assert over_the_n10_ceiling(text)
+    assert not over_the_n10_ceiling("x" * (N10_CEILING - 1))
+
+
+def test_on_demand_sections_pointers_resolve_to_files(short_project: Path) -> None:
+    """F24: each pointer in a core names a regular file under the seat's own sections folder."""
+    from foil.store import fleet_dir
+
+    repo = short_project
+    for _kind, seat, role, joined in _seats(repo):
+        text = _launched(repo, seat, role, joined=joined)
+        folder = fleet_dir(repo) / "run" / "sections" / seat
+        paths = [Path(path) for path in _POINTER.findall(text)]
+        assert paths, seat
+        assert len({path.name for path in paths}) == len(paths), seat
+        for path in paths:
+            assert path.parent == folder, (seat, path)
+            assert path.is_file() and not path.is_symlink(), (seat, path)
+            body = path.read_text(encoding="utf-8")
+            assert body.count("```") % 2 == 0, path
+            assert "<!--" not in body, path
+        assert {path.name for path in folder.glob("*.md")} == {path.name for path in paths}, seat
+
+
+def test_rare_persona_cards_are_generated_only_for_their_seats(short_project: Path) -> None:
+    from foil.store import fleet_dir
+
+    repo = short_project
+    seats = _seats(repo)
+    for _kind, seat, role, joined in seats:
+        _launched(repo, seat, role, joined=joined)
+    sections = fleet_dir(repo) / "run" / "sections"
+    rare_titles = {
+        "documentation-writer": "Documentation writer",
+        "domain-designer": "Domain designer",
+        "memory-curator": "Memory curator",
+        "role-designer": "Role designer",
+    }
+    for _kind, seat, role, _joined in seats:
+        everything = "\n".join(
+            [(fleet_dir(repo) / "run" / "instructions" / f"{seat}.md").read_text(encoding="utf-8")]
+            + [path.read_text(encoding="utf-8") for path in (sections / seat).glob("*.md")]
+        )
+        for rare, title in rare_titles.items():
+            assert (f"# {title}\n" in everything) == (role == rare), (seat, rare)
+
+
+def test_master_charter_has_no_worker_text() -> None:
+    master = (ROOT / "src" / "foil" / "defaults" / "skills" / "master.md").read_text(
+        encoding="utf-8"
+    )
+    for phrase in ("worktree", "implementer", "In a squad", "result/v1", "--no-verify"):
+        assert phrase not in master, phrase
+
+
+def test_a_credential_in_a_persona_or_a_section_is_refused(short_project: Path) -> None:
+    from foil.errors import FoilError
+    from foil.lifecycle import _write_instruction
+
+    repo = short_project
+    secret = "sk-refused"
+    sectioned = f"# Custom\n\n## Craft\n<!-- on demand: Later -->\n\n{secret}\n"
+    for persona in (f"# Custom\n\n{secret}\n", sectioned):
+        template = {"name": "implementer", "worktree": True, "persona": persona}
+        with pytest.raises(FoilError, match="credential-shaped text refused"):
+            _write_instruction(
+                repo,
+                "implementer-1",
+                template,
+                restarted=False,
+                placement=placement_for(repo, "implementer-1", "own"),
+            )
+
+
+def _normalized(repo: Path, text: str) -> str:
+    from foil.project import foil_root, store_root
+    from foil.store import fleet_dir
+
+    for real, label in (
+        (fleet_dir(repo), "<FLEET>"),
+        (foil_root(repo), "<PROJECT>"),
+        (store_root(), "<STORE>"),
+        (repo, "<REPO>"),
+    ):
+        text = text.replace(str(real.resolve()), label).replace(str(real), label)
+    text = text.replace(f"foil {__version__}", "foil <VERSION>")
+    return re.sub(r"lessons-json-[0-9a-f]{16}", "lessons-json-<TOKEN>", text)
+
+
+def test_generated_instruction_snapshots(short_project: Path) -> None:
+    """The core of each lead kind and a worker of each placement matches its snapshot."""
+    from foil.store import fleet_dir
+
+    repo = short_project
+    chosen = (
+        ("launched-lead", "lead", "lead", False, "own"),
+        ("joined-lead", "lead", "lead", True, "joined"),
+        ("implementer", "implementer-1", "implementer", False, "own"),
+        ("reviewer", "reviewer-1", "reviewer", False, "lead-worktree"),
+        ("requirements-analyst", "analyst-1", "requirements-analyst", False, "checkout"),
+    )
+    update = os.environ.get("FOIL_UPDATE_SNAPSHOTS") == "1"
+    for name, seat, role, joined, kind in chosen:
+        text = _launched(repo, seat, role, joined=joined, kind=kind)
+        folder = fleet_dir(repo) / "run" / "sections" / seat
+        names = sorted(path.name for path in folder.glob("*.md"))
+        snapshot = _normalized(repo, text) + "\n--- sections\n" + "\n".join(names) + "\n"
+        expected = SNAPSHOTS / f"{name}.md"
+        if update:
+            SNAPSHOTS.mkdir(parents=True, exist_ok=True)
+            expected.write_text(snapshot, encoding="utf-8")
+        assert snapshot == expected.read_text(encoding="utf-8"), name
+

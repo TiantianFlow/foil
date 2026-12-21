@@ -32,6 +32,7 @@ SEAT_FIELDS = (
     "branch",
     "session_id",
     "effort",
+    "family",
 )
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 # Fleet ids also name tmux suffixes and git branches: no '.' (F20).
