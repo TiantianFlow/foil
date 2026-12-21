@@ -1,0 +1,69 @@
+{
+  "board": "opendesign",
+  "audit": {
+    "board": "opendesign",
+    "tasks": 32,
+    "results": 29,
+    "outcomes": {
+      "pass": 21,
+      "fail": 8
+    },
+    "pass_rate_by_role": {
+      "architect": 1.0,
+      "builder": 1.0,
+      "challenger": 0.62,
+      "dep": 1.0,
+      "fixer": 1.0,
+      "implementer": 0.0,
+      "media-researcher": 1.0,
+      "repo-researcher": 1.0,
+      "reviewer": 0.0,
+      "verifier": 0.33
+    },
+    "subjects_failed_3_or_more": {
+      "media": 5,
+      "showall": 3
+    },
+    "longest_fail_streak": [
+      "showall",
+      2
+    ],
+    "longest_fail_streak_by_role": [
+      "reviewer",
+      2
+    ],
+    "results_without_subject": 0,
+    "state": "done",
+    "open_questions": 0
+  },
+  "factory_flow_audit": {
+    "tasks": 32,
+    "results": 29,
+    "state": "done",
+    "open_questions": 0,
+    "outcomes": {
+      "pass": 21,
+      "fail": 8
+    },
+    "pass_rate_by_role": {
+      "challenger": 0.62,
+      "reviewer": 0.0,
+      "verifier": 0.33,
+      "architect": 1.0
+    },
+    "subjects_failed_3_or_more": {
+      "media": 5,
+      "showall": 3
+    },
+    "longest_fail_streak": [
+      "showall",
+      2
+    ],
+    "longest_fail_streak_by_role": [
+      "reviewer",
+      2
+    ],
+    "results_without_subject": 0
+  },
+  "grown_since_audit_document": {}
+}

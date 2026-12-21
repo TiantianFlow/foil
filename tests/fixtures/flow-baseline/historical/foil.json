@@ -1,0 +1,114 @@
+{
+  "board": "foil",
+  "audit": {
+    "board": "foil",
+    "tasks": 350,
+    "results": 354,
+    "outcomes": {
+      "pass": 275,
+      "fail": 66,
+      "dropped": 10,
+      "blocked": 3
+    },
+    "pass_rate_by_role": {
+      "arch": 1.0,
+      "architect": 1.0,
+      "audit075": 1.0,
+      "bar075": 1.0,
+      "base075": 1.0,
+      "baseline": 1.0,
+      "builder": 1.0,
+      "challenge075": 1.0,
+      "check075": 1.0,
+      "critic": 0.5,
+      "design075": 1.0,
+      "designer": 1.0,
+      "final075": 1.0,
+      "flowarch": 1.0,
+      "gate": 0.5,
+      "hkbar233": 1.0,
+      "hkbase075": 1.0,
+      "hkbridge075": 1.0,
+      "hkbridgerev075": 1.0,
+      "hkcheck075": 1.0,
+      "hkedit075": 1.0,
+      "hkgate233": 1.0,
+      "hkguard075": 1.0,
+      "hkguardrev075": 0.0,
+      "hkphone233": 0.0,
+      "hkscope233": 1.0,
+      "implementer": 0.98,
+      "judge": 0.86,
+      "live-test": 1.0,
+      "patch075": 1.0,
+      "publish075": 1.0,
+      "reqs": 1.0,
+      "researcher": 1.0,
+      "review075": 1.0,
+      "review237": 1.0,
+      "review238": 1.0,
+      "review240": 1.0,
+      "review241": 1.0,
+      "reviewer": 0.44,
+      "scope075": 1.0,
+      "sizes075": 1.0,
+      "verifier": 0.67,
+      "verify075": 1.0,
+      "walker": 0.5,
+      "write075": 1.0
+    },
+    "subjects_failed_3_or_more": {
+      "bridge-phone": 5
+    },
+    "longest_fail_streak": [
+      "bridge-phone",
+      3
+    ],
+    "longest_fail_streak_by_role": [
+      "reviewer",
+      7
+    ],
+    "results_without_subject": 287,
+    "state": "working",
+    "open_questions": 0
+  },
+  "factory_flow_audit": {
+    "tasks": 350,
+    "results": 352,
+    "state": "working",
+    "open_questions": 0,
+    "outcomes": {
+      "pass": 273,
+      "fail": 66,
+      "dropped": 10,
+      "blocked": 3
+    },
+    "pass_rate_by_role": {
+      "implementer": 0.98,
+      "reviewer": 0.44,
+      "verifier": 0.67
+    },
+    "subjects_failed_3_or_more": {
+      "bridge-phone": 5
+    },
+    "longest_fail_streak": [
+      "bridge-phone",
+      3
+    ],
+    "longest_fail_streak_by_role": [
+      "reviewer",
+      7
+    ],
+    "results_without_subject": 286
+  },
+  "grown_since_audit_document": {
+    "results": 354,
+    "outcomes": {
+      "pass": 275,
+      "fail": 66,
+      "dropped": 10,
+      "blocked": 3
+    },
+    "results_without_subject": 287
+  }
+}
