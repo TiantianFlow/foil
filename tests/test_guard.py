@@ -282,6 +282,29 @@ def test_a_seat_does_not_delete_a_tag(
     assert _seat_git(env, remote, "rev-parse", "topic").stdout.strip() == tip
 
 
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_a_seat_does_not_mirror_push_which_deletes_tags_unseen_by_the_hook(
+    seat: tuple[Path, dict[str, str]], tmp_path: Path, configured: bool
+) -> None:
+    repo, env = seat
+    remote = _remote(env, repo, tmp_path)
+    _stage(repo, env, "one\n")
+    assert _seat_git(env, repo, "commit", "-m", "one").returncode == 0
+    assert _seat_git(env, repo, "push", "origin", "HEAD:refs/heads/topic").returncode == 0
+    tip = _seat_git(env, remote, "rev-parse", "topic").stdout.strip()
+    assert _seat_git(env, remote, "tag", "v9.9.9", tip).returncode == 0
+    if configured:
+        _seat_git(env, repo, "config", "remote.origin.mirror", "true")
+        done = _seat_git(env, repo, "push", "origin")
+    else:
+        done = _seat_git(env, repo, "push", "--mirror", "origin")
+    assert done.returncode != 0
+    assert "foil: push refused: a seat does not mirror-push, which can delete tags" in done.stderr
+    assert _seat_git(env, remote, "tag", "--list").stdout.split() == ["v9.9.9"]
+    assert _seat_git(env, remote, "rev-parse", "topic").stdout.strip() == tip
+
+
 def test_concluding_a_merge_that_brings_a_protected_change_is_not_refused(
     seat: tuple[Path, dict[str, str]],
 ) -> None:

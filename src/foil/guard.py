@@ -198,7 +198,29 @@ def _pre_commit() -> str | None:
     return f"foil: commit refused: the staged change adds {found}" if found else None
 
 
-def _pre_push(updates: str) -> str | None:
+def _mirror_push(remote: str) -> bool:
+    """Git lists no line for a ref a mirror push deletes, so read the push's own command line.
+
+    The remote setting is exact. The command line comes from the parent process, so it catches an
+    ordinary mistake and not a seat that hides the flag.
+    """
+
+    if _git(["config", "--bool", f"remote.{remote}.mirror"]).strip() == "true":
+        return True
+    done = subprocess.run(
+        ["ps", "-o", "args=", "-p", str(os.getppid())],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    words = done.stdout.split()
+    return "push" in words and any(len(word) > 3 and "--mirror".startswith(word) for word in words)
+
+
+def _pre_push(updates: str, remote: str) -> str | None:
+    if _mirror_push(remote):
+        return "foil: push refused: a seat does not mirror-push, which can delete tags"
     for update in updates.splitlines():
         parts = update.split()
         if len(parts) != 4:
@@ -236,20 +258,22 @@ def _pre_push(updates: str) -> str | None:
     return None
 
 
-def _refusal(name: str, data: bytes) -> str | None:
+def _refusal(name: str, arguments: list[str], data: bytes) -> str | None:
     """Checks run only in the project's own repository, not in one a seat makes or tests."""
 
     here = _git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
     project = os.environ.get("FOIL_GIT_COMMON", "")
     if name not in CHECKED or not here or not project or Path(here).resolve() != Path(project):
         return None
-    return _pre_push(data.decode("utf-8", "replace")) if name == "pre-push" else _pre_commit()
+    if name == "pre-push":
+        return _pre_push(data.decode("utf-8", "replace"), arguments[0] if arguments else "")
+    return _pre_commit()
 
 
 def main(argv: list[str]) -> int:
     name, arguments = argv[0], argv[1:]
     data = sys.stdin.buffer.read()
-    refused = _refusal(name, data)
+    refused = _refusal(name, arguments, data)
     if refused:
         print(refused, file=sys.stderr)
         return 1
