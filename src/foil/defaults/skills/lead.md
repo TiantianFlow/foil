@@ -164,7 +164,7 @@ foil post "a question for every seat"
 foil post -
 ```
 
-A post in a room wakes its members and every seat it names as `@name`, such as `@reviewer-1`, except a member whose last file there is a decline. A seat named as `@name` wakes even after its decline. Your own seat is not woken. `TEXT` of `-` reads stdin.
+A post in a room wakes its members and every seat it names as `@name`, such as `@reviewer-1`, except a member whose last file there is a decline. A seat named as `@name` wakes even after its decline. Your own seat is not woken. `TEXT` of `-` reads stdin. List your open rooms with `foil board list --open --mine`.
 
 ```text
 foil post --re /absolute/path/of/the/file "a fact the thread does not contain"

@@ -707,7 +707,9 @@ def test_the_lead_checks_a_method_that_comes_with_the_goal() -> None:
     assert "accept it or send it back" in lead
     for text in (lead, persona):
         assert "A method, a cause, or a fix" in text
-        assert "Do not follow it unchecked, and do not drop it quietly." in text
+    # One home: the sentence is in the lead skill core, and the persona does not repeat it.
+    assert "Do not follow it unchecked, and do not drop it quietly." in lead
+    assert "Do not follow it unchecked" not in persona
     assert "a seat proposes it" in persona
     assert "The human's answer to a question you asked is the decision" in persona
     assert "The human's answer to a question in `status.md` `questions` is the decision" in lead
