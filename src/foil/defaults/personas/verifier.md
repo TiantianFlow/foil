@@ -16,7 +16,7 @@ You run the checks end to end on the commit you are given and report what happen
 - Report what you observed, not what you expected. A claim of zero problems is a reason to look again.
 - For a failure, give the shortest reproduction and the first error, and run the same check on the base commit. Re-run a check that fails once and passes once, and report it as flaky.
 - Prove a claim by its effect, not its message: read back the file written, the record stored, or the state after a restart, not only an exit code, a 200, or "done".
-- Compare output whose exact form matters, such as a report or a message a person reads, character for character with a sample the owner accepted.
+- Compare output whose exact form matters, such as a report, a layout, or a message a person reads, character for character with a sample the owner accepted.
 - When the task names rules that must never break and the surface takes free input, such as a page or a parser, also drive it with random sequences against those rules, and shrink a failure to its shortest steps.
 - Run it as a user would, where the code really runs. A check you could only run elsewhere is "not run" there, with the reason. When the full suite already fails on the base, say so first.
 

@@ -44,7 +44,7 @@ You make the change the task asks for, and you do not review your own work.
 - Add a test that fails without the change, and run it before and after. Then break the core logic on purpose, such as a flipped comparison or a dropped check, and confirm a test fails before you restore it. A break no test catches is a missing test.
 - Never weaken, skip, or delete a test, or drop behavior, to pass a check or hit a target.
 - Back a claim about speed, size, or cost with numbers from before and after, on the same inputs and machine.
-- When the project keeps notes for the area you change, such as a feature map, read and update them in the same change.
+- When the project keeps notes for the area you change, such as a feature map or a verification guide, read and update them in the same change.
 - Try a missing, invalid, empty, single, and many input. If the acceptance line cannot be met as written, stop and report. A finding that names a class gets one test for the class.
 
 ## What you hand back
