@@ -270,10 +270,21 @@ def _project_repository() -> bool:
     return bool(here and project and Path(here).resolve() == Path(project).resolve())
 
 
+def _attribution_path() -> Path:
+    """The store record. A seat hook uses the store that holds its hooks directory."""
+
+    hooks = os.environ.get("GIT_CONFIG_VALUE_0", "").strip()
+    if hooks:
+        directory = Path(hooks)
+        if directory.name == "hooks" and directory.parent.parent.name == "projects":
+            return directory.parent.parent.parent / "attribution.json"
+    return store_root() / "attribution.json"
+
+
 def attribution_on() -> bool:
     """On unless the store record sets stop true. A bad record leaves the default."""
 
-    path = store_root() / "attribution.json"
+    path = _attribution_path()
     try:
         if path.is_symlink() or not path.is_file():
             return True

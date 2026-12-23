@@ -1150,10 +1150,12 @@ def _write_plan(
         "FOIL_PROJECT": project_key(common_dir(root)),
         "FOIL_FLEET": fleet_id(),
     }
-    for name in ("FOIL_HOME", "XDG_DATA_HOME"):
-        value = os.environ.get(name)
-        if value:
-            environment[name] = value
+    home = os.environ.get("FOIL_HOME")
+    if home:
+        environment["FOIL_HOME"] = str(store_root())
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if xdg:
+        environment["XDG_DATA_HOME"] = xdg
     environment.update(hook_environment(root, cwd, worktree))
     plan = {
         **argv,
