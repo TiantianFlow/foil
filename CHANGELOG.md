@@ -6,6 +6,7 @@ Notable changes to Foil, newest first.
 
 ### Added
 
+- **Seat commits name Foil as a co-author, and you can turn that off.** A launched seat's commit in the project repository gets `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>`, so the history shows the fleet's part. A joined lead adds the same line. Attribution is on by default. `foil init` prints how to turn it off: set `"stop": true` in `attribution.json` in the store root. The star ask stays. The package was already over the 2,500-line target; this adds the hook path and the init line.
 - **A security policy explains how to report a vulnerability privately.** `SECURITY.md` points to GitHub's private reporting form.
 - **The READMEs open with what Foil is and its release history.** Both first screens state who Foil serves and link to the 21 GitHub releases through v0.7.5, published December 13, 2026 UTC.
 - **The live-run record explains its historical snapshot.** The November 29, 2026 results stay intact, with the known failure and later changes cited above them.

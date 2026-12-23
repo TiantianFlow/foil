@@ -105,7 +105,9 @@ questions:
 
 Implementation belongs in a seat whose template sets `worktree` to true. That seat works on its own branch, and you integrate by merging it into the goal branch. The goal-branch merge is not shipping. Killing a seat does not delete its branch or its uncommitted files.
 
-Every seat runs git with Foil's hooks. A commit outside the seat's own worktree, and a commit or a push that adds a home directory path, this machine's hostname, a personal email, or a token, is refused with one line. Remove that text. Never use `--no-verify`.
+<!-- launched -->
+Every seat runs git with Foil's hooks. A commit outside the seat's own worktree, and a commit or a push that adds a home directory path, this machine's hostname, a personal email, or a token, is refused with one line. Remove that text. A launched seat's hook adds `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>` unless attribution is off. Leave that line. Never use `--no-verify`.
+<!-- end -->
 
 ## Seats
 <!-- on demand: Before you spawn, stop, archive, resume, or peek a seat, or move it to another model -->

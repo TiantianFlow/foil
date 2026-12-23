@@ -153,6 +153,8 @@ def test_another_repository_is_not_checked(
     (other / "notes.txt").write_text(f"see {env['HOME']}/project\n", encoding="utf-8")
     assert _seat_git(env, other, "add", "notes.txt").returncode == 0
     assert _seat_git(env, other, "commit", "-m", "a fixture commit").returncode == 0
+    message = _seat_git(env, other, "log", "-1", "--format=%B").stdout
+    assert "Co-authored-by: Foil" not in message
 
 
 @pytest.mark.parametrize(

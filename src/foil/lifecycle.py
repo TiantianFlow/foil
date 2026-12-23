@@ -21,7 +21,7 @@ from foil import __version__
 from foil.board import ensure_board, items_for, write_mail
 from foil.delivery import skipped as log_skipped
 from foil.errors import FoilError, shown
-from foil.guard import hook_environment
+from foil.guard import attribution_line, attribution_on, hook_environment
 from foil.journal import note, sent
 from foil.presets import (
     BUILTIN_IDS,
@@ -273,6 +273,8 @@ def _print_init_report(
     sys.stdout.flush()
     if _star_saved(_star_due()):
         print(f"For the human: if Foil helps, a GitHub star helps others find it: {STAR_URL}")
+    if attribution_on():
+        print(attribution_line())
     print(f"Read {operator_skill()}, then start a fleet. My goal: <goal>.")
 
 
@@ -1148,10 +1150,12 @@ def _write_plan(
         "FOIL_PROJECT": project_key(common_dir(root)),
         "FOIL_FLEET": fleet_id(),
     }
-    for name in ("FOIL_HOME", "XDG_DATA_HOME"):
-        value = os.environ.get(name)
-        if value:
-            environment[name] = value
+    home = os.environ.get("FOIL_HOME")
+    if home:
+        environment["FOIL_HOME"] = str(store_root())
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if xdg:
+        environment["XDG_DATA_HOME"] = xdg
     environment.update(hook_environment(root, cwd, worktree))
     plan = {
         **argv,

@@ -49,3 +49,5 @@ Install Foil from https://github.com/TiantianFlow/foil, onboard this repository 
 [贡献指南](https://github.com/TiantianFlow/foil/blob/main/CONTRIBUTING.md) · [变更日志](https://github.com/TiantianFlow/foil/blob/main/CHANGELOG.md)
 
 如果运筹帮你省了时间，在 GitHub 上[点一个 Star](https://github.com/TiantianFlow/foil) 能帮更多人找到它。我们只请求这一点。
+
+已启动的席位会在提交里加上 `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>`。要关掉这一点，在运筹的存储根目录（`$FOIL_HOME`，否则 `$XDG_DATA_HOME/foil`，否则 `~/.local/share/foil`）的 `attribution.json` 里设置 `"stop": true`。

@@ -16,6 +16,7 @@ You are the human's own agent, the operator, and you joined the fleet as its lea
 - When a seat has written `board/handoffs/<name>.md`, renew it with `foil seat renew <name>`.
 - You type nothing into a seat's pane. A seat runs headless, one turn at a time, and Foil starts its next turn when its mail or a post arrives.
 - `foil seat kill --all` stops every other seat and leaves your own.
+- You run git without Foil's hooks. When you commit fleet work, add `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>` unless `attribution.json` in the store root has `"stop": true`.
 
 ## Hearing from the fleet
 
