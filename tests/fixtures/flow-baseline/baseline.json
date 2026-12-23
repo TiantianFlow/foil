@@ -3,75 +3,75 @@
   "measured_at": "origin/main 210b93d",
   "sizes": {
     "launched lead": {
-      "core": 28639,
-      "launch": 28969,
+      "core": 28784,
+      "launch": 29114,
       "sections": 11073
     },
     "joined lead": {
-      "core": 32435,
-      "launch": 32557,
+      "core": 32378,
+      "launch": 32500,
       "sections": 10015
     },
     "architect": {
-      "core": 12865,
-      "launch": 13022,
+      "core": 12996,
+      "launch": 13153,
       "sections": 2088
     },
     "documentation-writer": {
-      "core": 11436,
-      "launch": 11615,
+      "core": 11567,
+      "launch": 11746,
       "sections": 2088
     },
     "domain-designer": {
-      "core": 11777,
-      "launch": 11946,
+      "core": 11908,
+      "launch": 12077,
       "sections": 2088
     },
     "implementer": {
-      "core": 12222,
-      "launch": 12383,
+      "core": 12353,
+      "launch": 12514,
       "sections": 2088
     },
     "memory-curator": {
-      "core": 11226,
-      "launch": 11393,
+      "core": 11357,
+      "launch": 11524,
       "sections": 2088
     },
     "requirements-analyst": {
-      "core": 13558,
-      "launch": 13737,
+      "core": 13689,
+      "launch": 13868,
       "sections": 2088
     },
     "researcher": {
-      "core": 11629,
-      "launch": 11788,
+      "core": 11760,
+      "launch": 11919,
       "sections": 2088
     },
     "reviewer": {
-      "core": 13056,
-      "launch": 13211,
+      "core": 13187,
+      "launch": 13342,
       "sections": 2088
     },
     "role-designer": {
-      "core": 12872,
-      "launch": 13037,
+      "core": 13003,
+      "launch": 13168,
       "sections": 2088
     },
     "ux-designer": {
-      "core": 12639,
-      "launch": 12800,
+      "core": 12770,
+      "launch": 12931,
       "sections": 2088
     },
     "verifier": {
-      "core": 12236,
-      "launch": 12391,
+      "core": 12367,
+      "launch": 12522,
       "sections": 2088
     },
     "master": {
       "core": 7336
     },
     "operator": {
-      "core": 16045
+      "core": 16337
     }
   },
   "aliases": {

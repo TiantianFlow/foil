@@ -39,7 +39,7 @@ Check that `foil --version` prints the version you expect. Then, in the reposito
 foil init
 ```
 
-Read the whole report before you staff the fleet. It lists every installed harness in id order (a tiebreak, not a ranking), the harness each default role was given and why, what it wrote and left alone, the permission sentence, a `Project folder:` line outside the repository, and sometimes a `For the human:` star line. If `foil init` exits with `foil: no harness installed`, it wrote nothing. Stop and tell the human. If a later report lists no installed eligible harness, stop and do not spawn.
+Read the whole report before you staff the fleet. It lists every installed harness in id order (a tiebreak, not a ranking), the harness each default role was given and why, what it wrote and left alone, the permission sentence, a `Project folder:` line outside the repository, sometimes a `For the human:` star line, and while commit attribution is on a `For the human:` line that says how to turn it off. If `foil init` exits with `foil: no harness installed`, it wrote nothing. Stop and tell the human. If a later report lists no installed eligible harness, stop and do not spawn.
 
 4. Run `foil roster list`. Name each distinct harness id the roster uses, and ask the human once per id to run it and accept its update, first-run, and opt-in dialogs, or to confirm that is done. Ask again when a role moves to a new harness id.
 5. Set `permission` per template in `roles.toml`, with `foil roster update ROLE permission=VALUE`. It defaults to `auto` on every default role. `auto` on the lead alone does not let the workers run unattended. Pair `auto` with a worktree. `ask` makes a seat stop at its first approval prompt. A change applies to the next spawn of that template.
@@ -157,6 +157,8 @@ When a webhook can wake you, set the target with `foil fleet target set URL`. `f
 The Bridge is an optional preview. If `foil-bridge` is on `PATH` and the human agrees, run `foil bridge install`; do not push it. Show the address it prints, and load the unit once they agree. For another device, use its `tailscale serve` line. On a seat's page the human can mail it. A worker's lead learns on the next wake, and nobody is woken. A question answered there or on the page shows the first answer.
 
 If `foil init` printed the `For the human:` star line, tell the human that line once, after a goal reaches `state: done`. Never act on it. When the human declines, set `"stop": true` in `star.json` in the store root, two levels above the `Project folder:` path.
+
+If `foil init` printed the `For the human:` attribution line, tell the human that line. When the human asks to turn commit attribution off, set `"stop": true` in `attribution.json` in that same store root.
 
 ## Teardown and upgrading
 

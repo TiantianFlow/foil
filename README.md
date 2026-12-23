@@ -49,3 +49,5 @@ Screens are never interpreted, scraped, or typed into; only a preset's session i
 [Contributing](https://github.com/TiantianFlow/foil/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/TiantianFlow/foil/blob/main/CHANGELOG.md)
 
 If Foil saves you time, [a star](https://github.com/TiantianFlow/foil) helps others find it. That is all it asks for.
+
+Launched seats add `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>` to their commits. To turn this off, set `"stop": true` in `attribution.json` in Foil's store root (`$FOIL_HOME`, otherwise `$XDG_DATA_HOME/foil`, otherwise `~/.local/share/foil`).

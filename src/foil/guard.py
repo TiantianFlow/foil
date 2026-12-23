@@ -1,10 +1,12 @@
 """Seat-only git hooks: keep private text and protected paths out of a seat's commits.
 
 They also keep a seat inside its worktree, and its pushes off tags and rewritten history.
+When attribution is on, a seat commit in the project's repository gets Foil's co-author trailer.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -16,8 +18,10 @@ from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
 
-from foil.project import common_dir, foil_root
+from foil.project import common_dir, foil_root, store_root
 from foil.store import private_dir
+
+COAUTHOR = "Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>"
 
 CHECKED = ("pre-commit", "pre-push")
 # core.hooksPath replaces the whole directory, so every client hook passes through.
@@ -260,12 +264,60 @@ def _pre_push(updates: str, remote: str) -> str | None:
     return None
 
 
+def _project_repository() -> bool:
+    here = _git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
+    project = os.environ.get("FOIL_GIT_COMMON", "")
+    return bool(here and project and Path(here).resolve() == Path(project).resolve())
+
+
+def attribution_on() -> bool:
+    """On unless the store record sets stop true. A bad record leaves the default."""
+
+    path = store_root() / "attribution.json"
+    try:
+        if path.is_symlink() or not path.is_file():
+            return True
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError):
+        return True
+    return not (isinstance(record, dict) and record.get("stop") is True)
+
+
+def attribution_line() -> str:
+    path = store_root() / "attribution.json"
+    return (
+        "For the human: launched seats add Co-authored-by: Foil "
+        "<177855728+TiantianFlow@users.noreply.github.com> to their commits. "
+        f'To turn this off, set "stop": true in {path}.'
+    )
+
+
+def _add_trailer(arguments: list[str]) -> None:
+    if not arguments or not _project_repository() or not attribution_on():
+        return
+    path = Path(arguments[0])
+    if not path.is_file() or path.is_symlink():
+        return
+    subprocess.run(
+        [
+            "git",
+            "interpret-trailers",
+            "--in-place",
+            "--if-exists",
+            "doNothing",
+            "--trailer",
+            COAUTHOR,
+            str(path),
+        ],
+        env=_plain_environment(),
+        check=False,
+    )
+
+
 def _refusal(name: str, arguments: list[str], data: bytes) -> str | None:
     """Checks run only in the project's own repository, not in one a seat makes or tests."""
 
-    here = _git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
-    project = os.environ.get("FOIL_GIT_COMMON", "")
-    if name not in CHECKED or not here or not project or Path(here).resolve() != Path(project):
+    if name not in CHECKED or not _project_repository():
         return None
     if name == "pre-push":
         return _pre_push(data.decode("utf-8", "replace"), arguments[0] if arguments else "")
@@ -283,12 +335,15 @@ def main(argv: list[str]) -> int:
     found = _git(["rev-parse", "--git-path", "hooks"]).strip()
     original = Path(found or "/nonexistent").resolve() / name
     ours = Path(os.environ.get("GIT_CONFIG_VALUE_0") or "/nonexistent").resolve()
+    code = 0
     if found and os.access(original, os.X_OK) and original.parent != ours:
         done = subprocess.run(
             [str(original), *arguments], input=data, env=_plain_environment(), check=False
         )
-        return done.returncode
-    return 0
+        code = done.returncode
+    if code == 0 and name == "prepare-commit-msg":
+        _add_trailer(arguments)
+    return code
 
 
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in HOOKS:

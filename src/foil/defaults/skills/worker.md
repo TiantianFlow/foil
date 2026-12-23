@@ -40,7 +40,7 @@ If your task mail names another seat's handoff file, read it first, and with a w
 
 If you have a worktree, do the task there. Do not edit the project checkout. If you have no worktree, work in the project checkout and do not take another seat's branch. Killing you does not delete your branch or uncommitted files.
 
-Your git runs Foil's hooks. A commit outside your own worktree, and a commit or a push that adds a home directory path, this machine's hostname, a personal email, or a token, is refused with one line. Remove that text. Never use `--no-verify`.
+Your git runs Foil's hooks. A commit outside your own worktree, and a commit or a push that adds a home directory path, this machine's hostname, a personal email, or a token, is refused with one line. Remove that text. The hook adds `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>` unless attribution is off. Leave that line. Never use `--no-verify`.
 
 A pane is raw text. Nobody decides from it whether you are done. You do not type into a pane, and you do not answer a dialog. You may not spawn, kill, resume, renew, or swap the model of a seat, accept or reject a lesson, or change a role or its mapping; ask the lead when one of those is needed.
 
