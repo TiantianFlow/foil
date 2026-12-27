@@ -37,7 +37,11 @@ def test_the_fallback_follows_the_seat_s_entry_and_keeps_its_harness() -> None:
         {"id": "claude", "model": "opus"},
     ]
     root = Path("/nonexistent")
-    pick = lambda harness, model: fallback_models(root, "worker", entries, harness, model)  # noqa: E731
+
+    def pick(harness: str, model: str) -> list[str]:
+        found = fallback_models(root, "worker", entries, harness, model)
+        return [item["model"] for item in found]
+
     assert pick("claude", "opus") == ["sonnet", "haiku"]
     assert pick("claude", "sonnet") == ["haiku", "opus"]
     assert pick("codex", "gpt-6") == []

@@ -123,7 +123,7 @@ def card_flags(fields: dict[str, str]) -> dict[str, object]:
 
 
 def next_roles(checkout: Path, fleet: str) -> list[dict[str, object]]:
-    """Each role and the harness and model its next spawn takes (F3)."""
+    """Each role and the harness, model and effort its next spawn takes (F3)."""
 
     try:
         registry = load_registry(checkout, fleet)
@@ -143,7 +143,14 @@ def next_roles(checkout: Path, fleet: str) -> list[dict[str, object]]:
             chosen = spawn_entry(checkout, role, entries, count, fleet)
         except FoilError as exc:
             rows.append(
-                {"role": role, "harness": "", "model": "", "note": str(exc), "confirm": confirm}
+                {
+                    "role": role,
+                    "harness": "",
+                    "model": "",
+                    "effort": "",
+                    "note": str(exc),
+                    "confirm": confirm,
+                }
             )
             continue
         rows.append(
@@ -151,6 +158,7 @@ def next_roles(checkout: Path, fleet: str) -> list[dict[str, object]]:
                 "role": role,
                 "harness": chosen["id"],
                 "model": chosen["model"],
+                "effort": chosen.get("effort", ""),
                 "note": "",
                 "confirm": confirm,
             }

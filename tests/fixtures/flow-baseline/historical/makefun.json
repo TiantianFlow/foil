@@ -1,0 +1,82 @@
+{
+  "board": "makefun",
+  "captured_at": "2026-12-21T18:01:41Z",
+  "audit": {
+    "board": "makefun",
+    "tasks": 103,
+    "results": 107,
+    "outcomes": {
+      "pass": 92,
+      "fail": 15
+    },
+    "pass_rate_by_role": {
+      "architect": 1.0,
+      "implementer": 0.81,
+      "platform": 1.0,
+      "researcher": 1.0,
+      "reviewer": 0.88
+    },
+    "subjects_failed_3_or_more": {
+      "p0-autosubmit-design": 3
+    },
+    "longest_fail_streak": [
+      "p0-autosubmit-design",
+      3
+    ],
+    "longest_fail_streak_by_role": [
+      "reviewer",
+      3
+    ],
+    "results_without_subject": 31,
+    "first_round_pass_rate": 0.9,
+    "rework_rounds_before_pass": {
+      "average": 0.2,
+      "max": 3
+    },
+    "subjects_never_passed": 0,
+    "human_messages": 76,
+    "human_messages_per_passed_subject": 2.53,
+    "state": "blocked",
+    "open_questions": 1
+  },
+  "factory_flow_audit": {
+    "tasks": 95,
+    "results": 99,
+    "state": "blocked",
+    "open_questions": 1,
+    "outcomes": {
+      "pass": 86,
+      "fail": 13
+    },
+    "pass_rate_by_role": {
+      "architect": 1.0,
+      "implementer": 0.84,
+      "reviewer": 0.87
+    },
+    "subjects_failed_3_or_more": {
+      "p0-autosubmit-design": 3
+    },
+    "longest_fail_streak": [
+      "p0-autosubmit-design",
+      3
+    ],
+    "longest_fail_streak_by_role": [
+      "reviewer",
+      3
+    ],
+    "results_without_subject": 23
+  },
+  "grown_since_audit_document": {
+    "tasks": 103,
+    "results": 107,
+    "outcomes": {
+      "pass": 92,
+      "fail": 15
+    },
+    "pass_rate_by_role": {
+      "implementer": 0.81,
+      "reviewer": 0.88
+    },
+    "results_without_subject": 31
+  }
+}

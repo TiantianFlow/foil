@@ -1,0 +1,3 @@
+{"event":"spawn","n":1,"seat":"lead","time":"2026-01-02T03:01:00Z"}
+{"event":"stage","from":"explore","n":2,"time":"2026-01-02T03:02:00Z","to":"decide"}
+{"event":"stage","from":"decide","n":3,"time":"2026-01-02T03:03:00Z","to":"implement"}

@@ -76,7 +76,7 @@ def test_exited_fake_leaves_a_window_until_kill(
             check=True, capture_output=True, text=True,
         ).stdout.strip()
         os.kill(int(pid), signal.SIGKILL)
-        _wait(repo, lambda: "implementer-1\timplementer\tdead\t" in _list(capsys))
+        _wait(repo, lambda: "implementer-1\timplementer\tdead\t" in _list(capsys), deaths=True)
         assert window in _windows(session)
         assert "foil-fake implementer-1 turn 0" in _peek(capsys, "implementer-1").replace("\n", "")
         assert main(["seat", "archive", "implementer-1"]) == 1

@@ -69,7 +69,8 @@ def test_first_init_shows_the_line_once_and_records_it(
     assert len(star) == 1
     assert "https://github.com/TiantianFlow/foil" in star[0]
     assert "star.json" not in star[0]
-    assert lines.index(star[0]) == len(lines) - 2
+    assert lines.index(star[0]) == len(lines) - 3
+    assert "To turn this off" in lines[-2]
     assert lines[-1].startswith("Read ") and "operator.md, then start a fleet." in lines[-1]
     assert _saved() == {
         "schema_version": 1,

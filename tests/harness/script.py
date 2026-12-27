@@ -55,6 +55,24 @@ def _safe_segment(value: str) -> bool:
     return bool(value) and value not in (".", "..") and "/" not in value and "\\" not in value
 
 
+def role(instruction: Path, system: str, conversation: str) -> str:
+    """Where the seat's role is in view: `system`, `conversation`, `named`, or `missing`.
+
+    `named` means the instruction file's path is in view, so the seat can re-read it.
+    """
+
+    if not instruction.is_file():
+        return "missing"
+    head = instruction.read_text(encoding="utf-8").split("\n", 1)[0]
+    if head and head in system:
+        return "system"
+    if head and head in conversation:
+        return "conversation"
+    if str(instruction) in system + conversation:
+        return "named"
+    return "missing"
+
+
 def log(path: Path, message: str) -> None:
     with path.open("a", encoding="utf-8") as handle:
         handle.write(message.rstrip() + "\n")

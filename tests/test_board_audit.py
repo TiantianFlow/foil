@@ -103,3 +103,47 @@ def test_a_folder_that_is_not_a_board_is_refused(
 ) -> None:
     assert _load().main([str(tmp_path)]) == 1
     assert "not a board" in capsys.readouterr().err
+
+
+def test_first_round_passes_rework_rounds_and_human_mail_are_counted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    board = tmp_path / "board"
+    order = 0
+    for subject, outcomes in (("a", ["pass"]), ("b", ["fail", "fail", "pass"]), ("c", ["fail"])):
+        for outcome in outcomes:
+            task = f"t{order}"
+            _task(board, task, subject, order)
+            _result(board, task, "reviewer-1", outcome, order)
+            order += 1
+    for name in (
+        "lead/20261201T000000Z-user-0a1b2c3d.md",
+        "implementer-1/20261201T000001Z-user-ffff0000.md",
+    ):
+        _write(board / "mail" / name, "hi\n", 50)
+    _write(board / "mail" / "user" / "20261201T000002Z-lead-12345678.md", "ask\n", 51)
+    _write(board / "mail" / "lead" / "20261201T000003Z-implementer-1-12345678.md", "x\n", 52)
+
+    module = _load()
+    report = module.audit(board)
+
+    assert report["first_round_pass_rate"] == 0.33
+    assert report["rework_rounds_before_pass"] == {"average": 1.0, "max": 2}
+    assert report["subjects_never_passed"] == 1
+    assert report["human_messages"] == 2
+    assert report["human_messages_per_passed_subject"] == 1.0
+    assert module.main([str(board)]) == 0
+    shown = capsys.readouterr().out
+    assert "first-round pass rate: 0.33" in shown
+    assert "messages from the human: 2, per passed subject 1.0" in shown
+
+
+def test_a_board_with_no_subjects_shows_no_rates(tmp_path: Path) -> None:
+    board = tmp_path / "board"
+    _task(board, "t1", "", 1)
+    _result(board, "t1", "verifier-1", "pass", 1)
+    report = _load().audit(board)
+    assert report["first_round_pass_rate"] is None
+    assert report["rework_rounds_before_pass"] == {"average": None, "max": None}
+    assert report["human_messages"] == 0
+    assert report["human_messages_per_passed_subject"] is None

@@ -46,7 +46,9 @@ uv run --frozen --extra dev pytest
 ```
 
 pytest runs the tests in parallel, one worker per CPU (pytest-xdist's
-`-n auto`). Add `-n 0` to run them in one process, for example to use
+`-n auto`), and an idle worker takes queued tests from a busy one
+(`--dist worksteal`), so the slow end-to-end scenarios do not all queue on
+one worker. Add `-n 0` to run them in one process, for example to use
 `pdb` or to time a single test.
 
 The end-to-end tests start real tmux sessions. The default tier points
@@ -143,6 +145,8 @@ Re-check each preset's model ids in `src/foil/defaults/harnesses.toml` against t
 - `opencode`: <https://opencode.ai/docs/cli/> and <https://opencode.ai/docs/models/>. Its model id is `provider_id/model_id`, and its docs say the built-in provider and model names come from <https://models.dev/>. The packaged list, `anthropic/claude-sonnet-4-5` and `openai/gpt-5.5`, was checked there on 2026-10-21 and both ids were current.
 
 `fake` has no vendor model list.
+
+Re-check each preset's `effort` words against the same docs and the CLI's `--help`: `--effort` for `agy`, `claude`, and `grok`, `-c model_reasoning_effort=` for `codex` (codex 0.177 labels `-c` deprecated but has no dedicated effort flag), and `--variant` for `opencode`. Foil keeps no list of levels, so check only the flag.
 
 Run the live tier against each harness CLI installed and logged in on your
 machine, with `FOIL_E2E_HARNESS` naming one harness per run, and commit

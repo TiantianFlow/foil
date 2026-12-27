@@ -11,7 +11,6 @@ import json
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -21,7 +20,8 @@ from foil.bridge_cmd import read_desk_token
 from foil.cli import main
 from foil.master import load_record as load_master
 from foil.project import foil_root, store_root
-from tests.e2e.test_scenarios import _close, _git, _logs, _prepare
+from tests.e2e.test_scenarios import _close, _git, _prepare
+from tests.e2e.test_scenarios import _wait as _scenario_wait
 from tests.test_bridge_http import _origin, _request, _serving
 from tests.test_bridge_push import _decrypt, _endpoint, _subscribe
 
@@ -81,14 +81,12 @@ def _status(repo: Path) -> str:
 
 
 def _wait(repo: Path, predicate, timeout: float) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.2)
-    master_log = store_root() / "master" / "run" / "fake" / "master.log"
-    extra = master_log.read_text(encoding="utf-8") if master_log.is_file() else ""
-    raise AssertionError(f"timed out\n{_logs(repo)}\n{extra}")
+    try:
+        _scenario_wait(repo, predicate, timeout)
+    except AssertionError as exc:
+        master_log = store_root() / "master" / "run" / "fake" / "master.log"
+        extra = master_log.read_text(encoding="utf-8") if master_log.is_file() else ""
+        raise AssertionError(f"{exc}\n{extra}") from None
 
 
 def _ancestor(repo: Path, commit: str, ref: str) -> bool:
