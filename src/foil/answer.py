@@ -35,9 +35,16 @@ def answer_question(root: Path, question_id: str, text: str) -> None:
     with exclusive_lock(fleet_dir(root) / "run" / "answer.lock"):
         # The first mail is the answer. A later one, from the desk or the app, writes nothing.
         _readable_quotes(board)
-        if quoted_answer(board, question_id) is not None:
+        since = _asked_since(board, question_id, match["title"])
+        if quoted_answer(board, question_id, since) is not None:
             return
         send_mail(root, "lead", f"question: {question_id}\n\n{body}\n")
+
+
+def _asked_since(board: Path, question_id: str, ask: str) -> str | None:
+    from foil.statuslog import asked_since
+
+    return asked_since(board.parent, question_id, ask)
 
 
 def _open(root: Path) -> list[dict[str, Any]]:
@@ -79,11 +86,12 @@ def _readable_quotes(board: Path) -> None:
             raise FoilError("foil: mail cannot be read") from exc
 
 
-def quoted_answer(board: Path, question_id: str) -> str | None:
+def quoted_answer(board: Path, question_id: str, since: str | None = None) -> str | None:
     """The first mail from ``user`` whose first line quotes ``question_id``.
 
     None means no such mail. An empty string is a quote with no further text.
-    A later mail for the same id is not the answer.
+    A later mail for the same id is not the answer. ``since``, when given, skips
+    mail older than that stamp.
     """
 
     mail_dir = board / "mail"
@@ -102,6 +110,8 @@ def quoted_answer(board: Path, question_id: str) -> str | None:
     for path in directory.glob("*.md"):
         named = mail_name(path.name)
         if named is None or named[1] != "user" or path.is_symlink() or not path.is_file():
+            continue
+        if since and named[0] < since:
             continue
         if not path.resolve().is_relative_to(mail_root):
             continue
@@ -138,7 +148,11 @@ def question_cards() -> list[dict[str, Any]]:
             for question in parsed:
                 if question["from"] == "master":
                     continue
-                answer = quoted_answer(board, question["id"])
+                answer = quoted_answer(
+                    board,
+                    question["id"],
+                    _asked_since(board, question["id"], question["title"]),
+                )
                 found.append(
                     {
                         "project": key,

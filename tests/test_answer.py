@@ -145,3 +145,35 @@ def test_a_joined_lead_must_pass_as_user(
     assert os.environ.get("FOIL_SEAT_ID", "") == ""
     assert main(["answer", "--as", "user", "reading", "keep"]) == 0
     assert len(_lead_mail(repo)) == 1
+
+
+def test_an_old_q1_answer_does_not_close_a_new_q1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _fleet(repo, _seat("lead", window="@1"))
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    fleet = foil_root(repo) / "fleets" / "main"
+    lead = board / "mail" / "lead"
+    lead.mkdir(parents=True, exist_ok=True)
+    old = lead / "20200101T000000Z-user-abcd1234.md"
+    old.write_text(
+        "---\ncontract: mail/v1\nfrom: user\nto: lead\ntime: 2020-01-01T00:00:00Z\n---\n\n"
+        "question: q1\n\nold answer\n",
+        encoding="utf-8",
+    )
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\nupdated: 2026-12-01T12:00:00Z\n"
+        "questions:\n  - Ship the notes too?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    from foil.statuslog import record
+
+    record(fleet)
+    capsys.readouterr()
+    assert main(["answer", "q1", "new answer"]) == 0
+    files = _lead_mail(repo)
+    assert len(files) == 2
+    texts = [path.read_text(encoding="utf-8") for path in files]
+    assert any("new answer" in text for text in texts)
+    assert any("old answer" in text for text in texts)

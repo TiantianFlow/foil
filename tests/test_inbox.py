@@ -265,8 +265,14 @@ def test_a_refused_status_is_one_raw_question(
     assert payload[0]["id"] == "raw"
     assert payload[0]["options"] == []
     assert payload[0]["since"] == ""
-    assert "state: blocked" in payload[0]["title"]
-    assert "nested:" in payload[0]["title"]
+    assert payload[0]["title"] == "status.md front matter could not be read at line 6"
+    assert payload[0]["evidence"] == "status.md"
+    assert "state: blocked" not in payload[0]["title"]
+    assert "nested:" not in payload[0]["title"]
+    assert main(["inbox"]) == 0
+    human = capsys.readouterr().out
+    assert "status.md front matter could not be read at line 6" in human
+    assert "nested:" not in human
 
 
 def test_a_duplicate_id_falls_back_and_stays_unique(
@@ -388,6 +394,20 @@ def test_a_journal_symlink_leaves_the_rest_of_the_brief(
     record = collect_brief(repo, ["main"], "demo")[0]
     assert record["journal"] == []
     assert record["goal"]
+    assert set(record) >= {
+        "project",
+        "fleet",
+        "goal",
+        "state",
+        "paused",
+        "journal",
+        "questions",
+        "stuck",
+        "overview",
+    }
+    assert record["state"] == "blocked"
+    assert record["overview"]["state"]
+    assert record["overview"]["reason"]
 
 
 def test_a_page_shows_a_mapping_ask(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

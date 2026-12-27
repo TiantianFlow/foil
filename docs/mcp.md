@@ -31,7 +31,7 @@ A client that connects to a URL uses that https address and the bearer header. I
 
 Give the client [mcp-client.md](mcp-client.md). It speaks as you to the master. It is not the master. `talk_to_master` writes your words into the same mailbox the home reads, and returns the master's reply for you to pass on.
 
-`initialize` says the same in one paragraph. The tools are `talk_to_master`, `brief`, `inbox`, `fleet`, `agent_transcript`, and `answer`. None of them kills, archives, merges, or changes a setting.
+`initialize` says the same in one paragraph. The tools are `talk_to_master`, `brief`, `inbox`, `fleet`, `agent_transcript`, and `answer`. None of them kills, archives, merges, or changes a setting. `brief` returns the same records as `foil brief --json`, including each fleet's `overview` record.
 
 ## Wake
 

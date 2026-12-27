@@ -8,7 +8,7 @@ from pathlib import Path
 
 from foil.board import mail_from
 from foil.board_ops import board_root, inside, read_text, split_front_matter
-from foil.delivery import age_seconds, derived, latest_line
+from foil.delivery import age_seconds, derived, latest_line, read_log
 from foil.errors import FoilError
 from foil.runner import covered_by_watermark, load_record
 from foil.store import actor
@@ -186,6 +186,45 @@ def sent_rows() -> list[dict[str, str]]:
     return rows
 
 
+def _latest_from_log(events: list[dict], path: str) -> dict | None:
+    found = None
+    for item in events:
+        if item.get("path") == path and item.get("state") in {
+            "inflight",
+            "delivered",
+            "retry",
+            "skipped",
+            "printed",
+        }:
+            found = item
+    return found
+
+
+def _state_from_cache(
+    recipient: str,
+    relative: str,
+    when: str,
+    logs: dict[str, list[dict]],
+    records: dict[str, dict],
+    board: Path,
+) -> str:
+    if recipient not in logs:
+        logs[recipient] = read_log(board.parent, recipient)
+        records[recipient] = load_record(board, recipient)
+    item = _latest_from_log(logs[recipient], relative)
+    latest = str(item["state"]) if item is not None else None
+    record = records[recipient]
+    running = (
+        record["turn_started"] is not None
+        and relative in record["inflight"]
+        and _group_alive(record["pgid"])
+    )
+    stamp = when
+    if item is not None and isinstance(item.get("time"), str):
+        stamp = item["time"]
+    return derived(latest, age=age_seconds(stamp), running=running)
+
+
 def undelivered(board: Path | None = None) -> list[dict[str, str]]:
     """Stuck mail in this fleet, oldest first. ``foil inbox`` reads this."""
 
@@ -195,6 +234,8 @@ def undelivered(board: Path | None = None) -> list[dict[str, str]]:
     if mail_dir.is_symlink() or not mail_dir.is_dir():
         return found
     mail_root = mail_dir.resolve()
+    logs: dict[str, list[dict]] = {}
+    records: dict[str, dict] = {}
     for directory in mail_root.iterdir():
         if directory.is_symlink() or not directory.is_dir():
             continue
@@ -212,7 +253,7 @@ def undelivered(board: Path | None = None) -> list[dict[str, str]]:
                 continue
             relative = path.resolve().relative_to(root.resolve()).as_posix()
             try:
-                state = _sent_state(root, recipient, relative, when)
+                state = _state_from_cache(recipient, relative, when, logs, records, root)
             except (FoilError, OSError, ValueError):
                 continue
             if state != "stuck":

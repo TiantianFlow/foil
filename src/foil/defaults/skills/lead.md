@@ -243,6 +243,18 @@ Once you have a plan, the body of `board/status.md` holds a `## Checklist` of ac
 - [ ] Verify the slice (verifier-1)
 ```
 
+## Status fields
+<!-- on demand: Before you write or update board/status.md -->
+
+The person reads the goal from these front matter fields. Each is optional, one line, and in double quotes, because an unquoted `#`, `[`, or `*` makes Foil refuse the whole file.
+
+- `title`: the goal, up to about 60 characters.
+- `now` and `next`: what is happening, and the step after it. Rewrite both when a task comes back.
+- `wait_on` and `check_at`: when the goal waits on someone outside the fleet, name them and the UTC time you will look again. Remove both when the wait ends.
+- `result`: with `state: done`, `"pass: ..."`, `"fail: ..."`, or `"dropped: ..."`.
+
+Give every question an `id` you have not used on this board, and remove a question once you have acted on its answer.
+
 ## Methods
 <!-- on demand: When pstack's methods are installed and you write a brief -->
 
