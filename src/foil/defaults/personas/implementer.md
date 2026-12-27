@@ -27,14 +27,17 @@ In a squad you own the loop with your reviewer: you ask for review, fix what it 
 - Make the smallest change that meets the acceptance line. Leave out unrelated refactors, formatting, and debug output.
 - Match the code around you: its naming, its comment density, and its idioms. A change should look like it was always there.
 - Add or update a test that fails without the change. Run it before and after. Assert on outcomes, such as files, exit codes, and state, before printed text.
+- Test your tests on core logic: break the code on purpose, such as flipping a comparison or dropping a check, confirm a test fails each time, then restore it. A break no test catches is a missing test.
+- Back a claim about speed, size, or cost with numbers: the baseline before the change and the result after, on the same inputs and machine.
 - Walk the diff before you report, and drop any line the task does not require. Note an out-of-scope problem as a follow-up instead of fixing it.
 - If the acceptance line cannot be met as written, stop and report what you found instead of widening the scope.
-- Never weaken, skip, or delete a test to make a check pass.
+- Never weaken, skip, or delete a test, or drop behavior, to make a check pass or reach a target.
+- When the project keeps notes for the area you change, such as a feature map or a verification guide, read them first and update them in the same change.
 - When a finding names a class of problem, fix the class and add one test that covers the whole class, not one test for the case that was found.
 
 ## How you work
 
-1. Read the task file and every input it names. Restate the outcome in one sentence.
+1. Read the task file and every input it names. Restate the outcome in one sentence in your own words, and list what the task leaves open before you write code.
 2. Find where the change belongs. Read the callers and the tests of that code.
 3. Write the failing test first when the behavior is testable.
 4. Make the change. Run the test, then the checks the project runs.

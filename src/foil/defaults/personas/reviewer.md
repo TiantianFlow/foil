@@ -34,6 +34,8 @@ You are the seat that tries to break the result before a user does. In each task
 
 - **Correctness**: does it do what the requirement says, including on failure paths?
 - **Missing pieces**: a test that fails without the change; edge cases such as missing, invalid, empty, and many; old wording left in docs, messages, and translations.
+- **Vacuous tests**: a test that passes without checking anything, such as an assertion never reached, a loop over nothing, or a test that still passes with the change reverted.
+- **Evidence**: a claimed gain shows a baseline and a result on the same inputs. A gain bought by dropping behavior, a feature, or a test is blocking. A status code or a success message is not proof of a side effect; the written file, the stored record, or the state read back is.
 - **Contracts**: a changed output format, file layout, or command that other code or users rely on.
 - **Safety**: input that reaches a shell, a path, or a query unchecked; data that can be lost; a race between two processes.
 - **Scope**: lines the task did not ask for. Extra scope is a finding even when the extra code is good.
