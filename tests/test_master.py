@@ -976,3 +976,12 @@ def test_mode_refuses_an_unknown_value_a_symlink_and_a_seat(
     assert main(["master", "mode", "nudge", "act"]) == 1
     assert capsys.readouterr().err == "foil: not allowed\n"
     assert repo.is_dir()
+
+
+def test_a_master_on_opencode_gets_no_unfilled_instruction_path(tmp_path: Path) -> None:
+    from foil.master import _plan_env
+    from foil.presets import load_preset
+
+    environment, _forward = _plan_env(load_preset(tmp_path, "opencode"))
+    config = json.loads(environment["OPENCODE_CONFIG_CONTENT"])
+    assert config == {"permission": {"question": "deny"}, "instructions": []}

@@ -11,7 +11,7 @@ import pytest
 from foil.cli import main
 from foil.errors import FoilError
 from foil.lifecycle import _git, _refused_worktree
-from foil.presets import BUILTIN_IDS, load_preset
+from foil.presets import BUILTIN_IDS, load_preset, system_slot
 from foil.project import foil_root, store_root
 from foil.store import load_registry, save_registry
 from foil.tmux import TmuxController, TmuxError, TmuxTarget
@@ -734,19 +734,18 @@ def test_launch_prompt_inlines_the_skill_and_only_system_presets_gain_a_flag(
         ).read_text(encoding="utf-8")
         assert Path(plan["instruction"]).read_text(encoding="utf-8") == text
         assert plan["start"].count("{prompt}") == 1
-        skill = "lead.md" if seat == "lead" else "worker.md"
-        packaged = Path(__file__).resolve().parents[1] / "src" / "foil" / "defaults" / "skills"
-        skill_text = (packaged / skill).read_text(encoding="utf-8").strip()
-        if seat == "lead":
-            from foil.lifecycle import _for_lead
+        from foil.lifecycle import _skill_parts
 
-            skill_text = _for_lead(skill_text, joined=False)
+        skill_text, sections = _skill_parts(repo, seat, seat == "lead", False)
         assert skill_text in text
+        for section, section_text in sections.items():
+            assert f"read `{section}`" in text
+            assert section.read_text(encoding="utf-8") == section_text
         reread = (
             foil_root(repo) / "fleets" / "main" / "run" / "instructions" / f"{seat}.md"
         ).resolve()
         preset = load_preset(repo, harness)
-        if preset["instructions"] is None:
+        if not system_slot(preset):
             assert plan["system"] is False
             assert (
                 f"Re-read `{reread}` after your harness compacts this conversation, "
@@ -757,6 +756,11 @@ def test_launch_prompt_inlines_the_skill_and_only_system_presets_gain_a_flag(
             assert plan["system"] is True
             assert f"These instructions are also kept in `{reread}`." in text
             assert "whenever you are woken." not in text
+        if harness == "opencode":
+            # The CLI's own config names the file, added after its own prompt (F23).
+            config = json.loads(plan["env"]["OPENCODE_CONFIG_CONTENT"])
+            assert config["instructions"] == [str(reread)]
+            assert config["permission"] == {"question": "deny"}
         allowed = {
             token
             for token in (
@@ -1071,7 +1075,7 @@ def test_an_in_fleet_model_edits_the_fleet_list_and_names_its_harness(
     # An older model-only row becomes a row that names the mapping's harness.
     assert main(["roster", "update", "implementer", "model=big"]) == 0
     assert fleet_overrides(repo) == [
-        {"role": "implementer", "id": "claude", "model": "big", "note": ""}
+        {"role": "implementer", "id": "claude", "model": "big", "effort": "", "note": ""}
     ]
     assert main(["roster", "update", "implementer", "harness=codex/gpt-5.5"]) == 0
     assert main(["roster", "update", "implementer", "model=gpt-6"]) == 0

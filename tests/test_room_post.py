@@ -1018,7 +1018,7 @@ def test_open_mine_lists_membership_mentions_and_answers(
     monkeypatch.setenv("FOIL_SEAT_ID", "lead")
     assert main(["board", "list", "--open", "--mine", "--json"]) == 0
     lead_rows = json.loads(capsys.readouterr().out)["rooms"]
-    assert [item["id"] for item in lead_rows] == [outsider, room]
+    assert [item["id"] for item in lead_rows] == sorted([outsider, room])
     by_id = {item["id"]: item for item in lead_rows}
     assert by_id[room]["answered"] is True
     assert by_id[outsider]["members"] == ["lead"]
@@ -1029,7 +1029,11 @@ def test_f24_instruction_offers_unanswered_room_threads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _repo(tmp_path, monkeypatch)
+    from foil.lifecycle import _skill_parts
+
     lead = _instruction(repo, "lead", load_template(repo, "lead"), restarted=False)
+    # The room rules a lead needs to reply are in its on-demand Room section (F24).
+    lead += "\n".join(_skill_parts(repo, "lead", True, False)[1].values())
     worker = _instruction(
         repo, "implementer-1", load_template(repo, "implementer"), restarted=False
     )

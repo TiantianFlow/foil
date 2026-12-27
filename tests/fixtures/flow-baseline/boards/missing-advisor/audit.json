@@ -1,0 +1,25 @@
+{
+  "board": "board",
+  "tasks": 3,
+  "results": 1,
+  "outcomes": {
+    "pass": 1
+  },
+  "pass_rate_by_role": {
+    "researcher": 1.0
+  },
+  "subjects_failed_3_or_more": {},
+  "longest_fail_streak": null,
+  "longest_fail_streak_by_role": null,
+  "results_without_subject": 0,
+  "first_round_pass_rate": 1.0,
+  "rework_rounds_before_pass": {
+    "average": 0.0,
+    "max": 0
+  },
+  "subjects_never_passed": 0,
+  "human_messages": 0,
+  "human_messages_per_passed_subject": 0.0,
+  "state": "working",
+  "open_questions": 0
+}

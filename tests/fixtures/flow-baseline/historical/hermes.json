@@ -1,0 +1,78 @@
+{
+  "board": "hermes",
+  "captured_at": "2026-12-21T18:01:41Z",
+  "audit": {
+    "board": "hermes",
+    "tasks": 29,
+    "results": 33,
+    "outcomes": {
+      "pass": 33
+    },
+    "pass_rate_by_role": {
+      "a-impl": 1.0,
+      "a-rev": 1.0,
+      "b-impl": 1.0,
+      "b-rev": 1.0,
+      "c1-res": 1.0,
+      "c2-fix": 1.0,
+      "c2-impl": 1.0,
+      "c2-rev": 1.0,
+      "final-rev": 1.0,
+      "fix-impl": 1.0,
+      "fix2-impl": 1.0,
+      "lead": 1.0,
+      "r2-adapter-impl": 1.0,
+      "r2-adapter-rev": 1.0,
+      "r2-final-rev": 1.0,
+      "r2-fix-impl": 1.0,
+      "r2-inbox-impl": 1.0,
+      "r2-inbox-rev": 1.0,
+      "r2-replay-impl": 1.0,
+      "r2-replay-rev": 1.0,
+      "r2-skills-impl": 1.0,
+      "r2-skills-rev": 1.0,
+      "r2-sources-res": 1.0,
+      "r2-sources-rev": 1.0,
+      "r3-replay-impl": 1.0,
+      "r3-replay-rev": 1.0,
+      "r3-skills-impl": 1.0,
+      "r4-sources-res": 1.0,
+      "tidy-impl": 1.0
+    },
+    "subjects_failed_3_or_more": {},
+    "longest_fail_streak": null,
+    "longest_fail_streak_by_role": null,
+    "results_without_subject": 0,
+    "first_round_pass_rate": 1.0,
+    "rework_rounds_before_pass": {
+      "average": 0.0,
+      "max": 0
+    },
+    "subjects_never_passed": 0,
+    "human_messages": 4,
+    "human_messages_per_passed_subject": 0.4,
+    "state": "working",
+    "open_questions": 0
+  },
+  "factory_flow_audit": {
+    "tasks": 24,
+    "results": 29,
+    "state": "done",
+    "open_questions": 0,
+    "outcomes": {
+      "pass": 29
+    },
+    "subjects_failed_3_or_more": {},
+    "longest_fail_streak": null,
+    "longest_fail_streak_by_role": null,
+    "results_without_subject": 0
+  },
+  "grown_since_audit_document": {
+    "tasks": 29,
+    "results": 33,
+    "state": "working",
+    "outcomes": {
+      "pass": 33
+    }
+  }
+}

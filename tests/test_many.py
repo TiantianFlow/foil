@@ -29,7 +29,9 @@ def _slow(home: Path) -> None:
     script.write_text(
         "import pathlib, time\n"
         "pathlib.Path('ran-start').write_text('started\\n', encoding='utf-8')\n"
-        "time.sleep(15)\n"
+        "deadline = time.monotonic() + 15\n"
+        "while not pathlib.Path('release').exists() and time.monotonic() < deadline:\n"
+        "    time.sleep(0.05)\n"
         "pathlib.Path('ran-done').write_text('done\\n', encoding='utf-8')\n",
         encoding="utf-8",
     )
@@ -89,6 +91,9 @@ def test_two_repos_run_at_once(
                     plans.append(path.read_text(encoding="utf-8") if path.is_file() else "missing")
                 raise AssertionError(plans)
             assert not any((place / "ran-done").exists() for place in places)
+            # Both turns are running at once; let them finish.
+            for place in places:
+                (place / "release").write_text("go\n", encoding="utf-8")
             deadline = time.monotonic() + 25
             while time.monotonic() < deadline:
                 if all((place / "ran-done").is_file() for place in places):

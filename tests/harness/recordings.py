@@ -145,15 +145,18 @@ def argv_shape(harness, argv):
     slots = {
         "--model": "model", "-p": "prompt", "--session-id": "id", "--resume": "id",
         "--session": "id", "--conversation": "id", "--append-system-prompt-file": "instruction",
-        "-c": "instruction",
+        "--effort": "effort", "--variant": "effort",
     }
+    configs = {"developer_instructions": "instruction", "model_reasoning_effort": "effort"}
     result = [harness]
     args = iter(argv[1:])
     for index, arg in enumerate(args):
-        if arg in slots:
+        if arg == "-c":
+            key = next(args).partition("=")[0]
+            result.extend((arg, f"{key}=<{configs[key]}>"))
+        elif arg in slots:
             next(args)
-            value = f"<{slots[arg]}>"
-            result.extend((arg, f"developer_instructions={value}" if arg == "-c" else value))
+            result.extend((arg, f"<{slots[arg]}>"))
         elif index == 0 and arg in {"exec", "run"}:
             result.append(arg)
         elif arg in {"--format", "--output-format", "--permission-mode", "--disallowedTools"}:

@@ -12,6 +12,7 @@ from foil.errors import FoilError, shown
 from foil.presets import (
     DEFAULT_ROLES,
     description_of,
+    effort_warning,
     entry_label,
     fleet_list,
     installed_harness,
@@ -27,6 +28,7 @@ from foil.presets import (
     read_maps,
     read_roles,
     remember_entries,
+    split_effort,
     template_permission,
 )
 from foil.project import foil_root, store_root
@@ -62,21 +64,26 @@ def _formatted_value(field: str, value: str) -> str:
     return f'"{value}"'
 
 
-def _entries(value: str, current: list[dict[str, str]]) -> list[dict[str, str]]:
-    """A ``harness`` value: ``ID[/MODEL][,ID[/MODEL]...]``, the form ``roster list`` prints.
+def _pair(item: dict[str, str]) -> dict[str, str]:
+    return {"id": item["id"], "model": item["model"], "effort": item.get("effort", "")}
 
-    A single bare id on a one-entry list keeps that entry's model.
+
+def _entries(value: str, current: list[dict[str, str]]) -> list[dict[str, str]]:
+    """A ``harness`` value: ``ID[/MODEL][#EFFORT][,...]``, the form ``roster list`` prints.
+
+    A single bare id on a one-entry list keeps that entry's model and effort.
     """
 
     _formatted_value("harness", value)
-    if "," not in value and "/" not in value and len(current) == 1:
-        return [{"id": value, "model": current[0]["model"]}]
+    if not any(char in value for char in ",/#") and len(current) == 1:
+        return [{**_pair(current[0]), "id": value}]
     entries = []
     for label in value.split(","):
-        harness_id, _sep, model = label.partition("/")
+        text, effort = split_effort(label)
+        harness_id, _sep, model = text.partition("/")
         if not SAFE_ID.fullmatch(harness_id) or model.startswith("-"):
             raise FoilError(f"foil: invalid harness entry '{shown(label)}'")
-        entries.append({"id": harness_id, "model": model})
+        entries.append({"id": harness_id, "model": model, "effort": effort})
     return entries
 
 
@@ -92,7 +99,9 @@ def _new_entries(
             f"foil: template '{role}' has more than one harness entry; "
             "set the whole list with harness=ID/MODEL,ID/MODEL"
         )
-    return [{"id": current[0]["id"], "model": value}]
+    # MODEL#EFFORT sets both. A bare model keeps the entry's effort.
+    model, effort = split_effort(value)
+    return [{**_pair(current[0]), "model": model, "effort": effort or current[0].get("effort", "")}]
 
 
 def _persona_inside(persona: str) -> None:
@@ -202,9 +211,13 @@ def _check_entries(toplevel: Path, entries: list[dict[str, str]]) -> None:
     """Refuse an unknown harness id. Warn about a model that harness does not list."""
 
     for entry in entries:
-        warning = model_warning(load_preset(toplevel, str(entry["id"])), entry["model"])
-        if warning:
-            print(warning, file=sys.stderr)
+        preset = load_preset(toplevel, str(entry["id"]))
+        for warning in (
+            model_warning(preset, entry["model"]),
+            effort_warning(preset, entry.get("effort", "")),
+        ):
+            if warning:
+                print(warning, file=sys.stderr)
 
 
 def _accept(toplevel: Path, role: str, root: Path, *, mapping_only: bool) -> None:
@@ -310,11 +323,7 @@ def _fleet_rows(toplevel: Path, role: str) -> list[dict[str, str]]:
         return []
     from foil.presets import fleet_overrides
 
-    return [
-        {"id": item["id"], "model": item["model"]}
-        for item in fleet_overrides(toplevel)
-        if item["role"] == role
-    ]
+    return [_pair(item) for item in fleet_overrides(toplevel) if item["role"] == role]
 
 
 def _visible_maps(toplevel: Path) -> list[dict[str, str]]:
@@ -330,9 +339,7 @@ def _visible_maps(toplevel: Path) -> list[dict[str, str]]:
     if not replaced:
         return maps
     kept = [item for item in maps if item["role"] not in replaced]
-    kept.extend(
-        {"role": item["role"], "id": item["id"], "model": item["model"]} for item in rows
-    )
+    kept.extend({"role": item["role"], **_pair(item)} for item in rows)
     return kept
 
 
@@ -373,11 +380,7 @@ def _listed(toplevel: Path, name: str) -> dict | None:
     match = next((role for role in roles if role["id"] == name), None)
     if match is None:
         return None
-    entries = [
-        {"id": item["id"], "model": item["model"]}
-        for item in _visible_maps(toplevel)
-        if item["role"] == name
-    ]
+    entries = [_pair(item) for item in _visible_maps(toplevel) if item["role"] == name]
     if not entries:
         return None
     template = {
@@ -396,7 +399,7 @@ def _listed(toplevel: Path, name: str) -> dict | None:
     entries = template["harness"]
     return {
         "role": name,
-        "harness": [{"id": entry["id"], "model": entry["model"]} for entry in entries],
+        "harness": [_pair(entry) for entry in entries],
         "worktree": template.get("worktree", False),
         "permission": template.get("permission", "auto"),
         "preset": [preset_source(toplevel, str(entry["id"])) for entry in entries],
@@ -482,11 +485,7 @@ def roster_show_payload(toplevel: Path, role: str) -> dict:
         raise FoilError(f"foil: unknown template '{shown(role)}'")
     roles = _visible_roles(toplevel) or []
     match = next((item for item in roles if item["id"] == role), None)
-    entries = [
-        {"id": item["id"], "model": item["model"]}
-        for item in _visible_maps(toplevel)
-        if item["role"] == role
-    ]
+    entries = [_pair(item) for item in _visible_maps(toplevel) if item["role"] == role]
     if match is None or not entries:
         raise FoilError(f"foil: unknown template '{role}'")
     template = {
@@ -502,7 +501,7 @@ def roster_show_payload(toplevel: Path, role: str) -> dict:
     description = read_description(template)
     payload = {
         "role": role,
-        "harness": [{"id": entry["id"], "model": entry["model"]} for entry in entries],
+        "harness": [_pair(entry) for entry in entries],
         "persona": template.get("persona", ""),
         "worktree": template.get("worktree", False),
         "permission": template.get("permission", "auto"),
@@ -593,7 +592,7 @@ def _add_listed(
             "persona": persona,
             "worktree": False,
             "permission": "auto",
-            "harness": [{"id": installed_harness(toplevel), "model": ""}],
+            "harness": [{"id": installed_harness(toplevel), "model": "", "effort": ""}],
         }
     try:
         description = description_of(_persona_body(toplevel, str(parsed["persona"])))
@@ -611,7 +610,7 @@ def _add_listed(
     )
     maps = list(_maps_at(root))
     for entry in parsed["harness"]:
-        maps.append({"role": role, "id": entry["id"], "model": entry["model"]})
+        maps.append({"role": role, **_pair(entry)})
     original_roles = roles_path.read_bytes() if roles_path.is_file() else None
     original_maps = maps_path.read_bytes() if maps_path.is_file() else None
     _check_base(toplevel, base, project=project, fleet_memory=False)
@@ -661,10 +660,7 @@ def _effective_maps(toplevel: Path, role: str) -> list[dict[str, str]]:
     if rows:
         return rows
     template = load_template(toplevel, role)
-    return [
-        {"role": role, "id": entry["id"], "model": entry["model"]}
-        for entry in template["harness"]
-    ]
+    return [{"role": role, **_pair(entry)} for entry in template["harness"]]
 
 
 def _update_listed(

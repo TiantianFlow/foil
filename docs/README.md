@@ -18,6 +18,7 @@
 | [demo.zh-CN.md](demo.zh-CN.md) | The same demo in Chinese. Linked from the Chinese README. |
 
 Outside this folder: [README.md](../README.md) for users,
+[SECURITY.md](../SECURITY.md) for reporting a vulnerability,
 [CONTRIBUTING.md](../CONTRIBUTING.md) for contributors,
 [CHANGELOG.md](../CHANGELOG.md) for release history, and
 [AGENTS.md](../AGENTS.md) for coding agents working on Foil.

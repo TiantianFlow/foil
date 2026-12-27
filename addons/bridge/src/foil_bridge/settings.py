@@ -149,7 +149,9 @@ def field_text(row: dict[str, Any], field: str) -> str:
         entries = row.get("harness") or []
         if len(entries) != 1:
             return ""
-        return str(entries[0].get("model") or "")
+        model = str(entries[0].get("model") or "")
+        effort = str(entries[0].get("effort") or "")
+        return f"{model}#{effort}" if effort else model
     if field == "worktree":
         return "true" if row.get("worktree") else "false"
     if field in {"permission", "persona"}:

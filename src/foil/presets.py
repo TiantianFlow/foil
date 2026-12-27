@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import tomllib
@@ -20,10 +21,14 @@ _PLACEHOLDERS = (
     "{session_id}",
     "{permission}",
     "{instructions}",
+    "{effort}",
 )
-# What a preset's instructions may name: the instruction file, or its text as a TOML string.
-INSTRUCTION_PLACEHOLDERS = ("{instruction}", "{instruction_toml}")
+# What a preset's instructions may name: the instruction file, or its text, as a TOML
+# string or as it is.
+INSTRUCTION_PLACEHOLDERS = ("{instruction}", "{instruction_toml}", "{instruction_text}")
 WAKE_PLACEHOLDERS = ("{session_id}", "{text}")
+# What a preset's effort words may name: the entry's reasoning effort.
+EFFORT_PLACEHOLDER = "{level}"
 _PRESET_KEYS = {
     "id",
     "start",
@@ -31,6 +36,7 @@ _PRESET_KEYS = {
     "permission",
     "wake",
     "instructions",
+    "effort",
     "session_id",
     "session_key",
     "env",
@@ -40,17 +46,18 @@ _PRESET_KEYS = {
     "transcript",
 }
 _TEMPLATE_KEYS = {"harness", "model", "persona", "worktree", "permission"}
-_ENTRY_KEYS = {"id", "model"}
+_ENTRY_KEYS = {"id", "model", "effort"}
 _ROLE_KEYS = {"id", "description", "persona", "worktree", "permission", "turn_timeout"}
 TURN_TIMEOUT = 14400
-_MAP_KEYS = {"role", "harness", "model"}
-_FLEET_KEYS = {"role", "harness", "model", "note"}
+_MAP_KEYS = {"role", "harness", "model", "effort"}
+_FLEET_KEYS = {"role", "harness", "model", "effort", "note"}
 _PRESET_SAME = (
     "start",
     "turn",
     "permission",
     "wake",
     "instructions",
+    "effort",
     "session_id",
     "session_key",
     "env",
@@ -72,6 +79,7 @@ DEFAULT_ROLES = (
     "reviewer",
     "researcher",
     "requirements-analyst",
+    "architect",
     "ux-designer",
     "verifier",
     "role-designer",
@@ -105,7 +113,7 @@ def _strings(
 
 
 def _instruction_tokens(value: Any) -> list[str]:
-    """Tokens that may hold ``{instruction}`` or ``{instruction_toml}`` inside a longer one."""
+    """Tokens that may hold an instruction placeholder inside a longer one."""
 
     if (
         not isinstance(value, list)
@@ -113,10 +121,25 @@ def _instruction_tokens(value: Any) -> list[str]:
         or any("\x00" in item for item in value)
     ):
         _fail("preset")
-    bare = [item.replace("{instruction_toml}", "").replace("{instruction}", "") for item in value]
+    bare = list(value)
+    for name in INSTRUCTION_PLACEHOLDERS:
+        bare = [item.replace(name, "") for item in bare]
     if any("{" in item or "}" in item for item in bare):
         _fail("preset")
     if not any(a != b for a, b in zip(value, bare, strict=True)):
+        _fail("preset")
+    return list(value)
+
+
+def _effort_tokens(value: Any) -> list[str]:
+    """Words that pass the effort. ``{level}`` may sit inside a longer word."""
+
+    if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+        _fail("preset")
+    bare = [item.replace(EFFORT_PLACEHOLDER, "") for item in value]
+    if any("{" in item or "}" in item or "\x00" in item for item in bare):
+        _fail("preset")
+    if bare == value:
         _fail("preset")
     return list(value)
 
@@ -175,6 +198,12 @@ def _preset_from_table(raw: dict[str, Any], label: str = "harnesses.toml") -> di
     for argv in (start, turn):
         if argv.count("{instructions}") != (0 if instructions is None else 1):
             _fail("preset")
+    effort = raw.get("effort")
+    if effort is not None:
+        effort = _effort_tokens(effort)
+    for argv in (start, turn):
+        if argv.count("{effort}") != (0 if effort is None else 1):
+            _fail("preset")
     env = _strings(raw.get("env", []), "preset")
     assert_no_secret(env)
     set_env = _set_env(raw.get("set_env", {}), env)
@@ -196,6 +225,7 @@ def _preset_from_table(raw: dict[str, Any], label: str = "harnesses.toml") -> di
         },
         "wake": None if wake is None else list(wake),
         "instructions": None if instructions is None else list(instructions),
+        "effort": None if effort is None else list(effort),
         "session_id": mode,
         "session_key": key or "",
         "env": env,
@@ -231,6 +261,48 @@ def _set_env(raw: Any, forwarded: list[str]) -> dict[str, str]:
         values[name] = value
     assert_no_secret(values)
     return values
+
+
+def system_slot(preset: dict[str, Any]) -> bool:
+    """The CLI gets the instruction file as system instructions on every turn (F23)."""
+
+    return preset.get("instructions") is not None or any(
+        "{instruction}" in value for value in preset.get("set_env", {}).values()
+    )
+
+
+def fill_set_env(preset: dict[str, Any], instruction: str | None) -> dict[str, str]:
+    """``set_env`` with ``{instruction}`` as the file's path, escaped for a JSON string.
+
+    With no instruction file, as for the master, a JSON list item that is only
+    ``{instruction}`` is dropped, and any other value that holds it is left out.
+    """
+
+    filled = {}
+    for name, value in preset.get("set_env", {}).items():
+        if "{instruction}" not in value:
+            filled[name] = value
+        elif instruction is not None:
+            filled[name] = value.replace(
+                "{instruction}", json.dumps(instruction, ensure_ascii=False)[1:-1]
+            )
+        else:
+            try:
+                pruned = _without_instruction(json.loads(value))
+            except ValueError:
+                continue
+            text = json.dumps(pruned, separators=(",", ":"), ensure_ascii=False)
+            if "{instruction}" not in text:
+                filled[name] = text
+    return filled
+
+
+def _without_instruction(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_without_instruction(item) for item in value if item != "{instruction}"]
+    if isinstance(value, dict):
+        return {key: _without_instruction(item) for key, item in value.items()}
+    return value
 
 
 def _parse_preset(text: str, harness_id: str) -> dict[str, Any]:
@@ -362,16 +434,29 @@ def _toml_basic(value: str) -> str:
     return f'"{escaped}"'
 
 
-def _entry(harness_id: Any, model: Any) -> dict[str, str]:
+def _entry(harness_id: Any, model: Any, effort: Any = "") -> dict[str, str]:
     if (
         not isinstance(harness_id, str)
         or not harness_id
         or not SAFE_ID.fullmatch(harness_id)
         or not isinstance(model, str)
         or model.startswith("-")
+        or not isinstance(effort, str)
+        or (effort and not SAFE_ID.fullmatch(effort))
     ):
         _fail("template")
-    return {"id": harness_id, "model": model}
+    return {"id": harness_id, "model": model, "effort": effort}
+
+
+def split_effort(text: str) -> tuple[str, str]:
+    """``TEXT#EFFORT``: the text before the last ``#``, and the effort after it."""
+
+    rest, separator, effort = text.rpartition("#")
+    if not separator:
+        return text, ""
+    if not SAFE_ID.fullmatch(effort):
+        raise FoilError(f"foil: invalid effort '{shown(effort)}'")
+    return rest, effort
 
 
 def _harness_entries(raw: dict[str, Any]) -> list[dict[str, str]]:
@@ -386,12 +471,15 @@ def _harness_entries(raw: dict[str, Any]) -> list[dict[str, str]]:
     for item in harness:
         if not isinstance(item, dict) or set(item) - _ENTRY_KEYS or "id" not in item:
             _fail("template")
-        entries.append(_entry(item["id"], item.get("model", "")))
+        entries.append(_entry(item["id"], item.get("model", ""), item.get("effort", "")))
     return entries
 
 
 def entry_label(entry: dict[str, str]) -> str:
-    return f"{entry['id']}/{entry['model']}" if entry["model"] else entry["id"]
+    """``ID[/MODEL][#EFFORT]``, the form ``roster list`` prints and ``roster update`` takes."""
+
+    label = f"{entry['id']}/{entry['model']}" if entry["model"] else entry["id"]
+    return f"{label}#{entry['effort']}" if entry.get("effort") else label
 
 
 def render_roles(roles: list[dict[str, Any]]) -> str:
@@ -421,6 +509,8 @@ def render_maps(maps: list[dict[str, str]]) -> str:
         ]
         if item.get("model"):
             lines.append(f"model = {_toml_basic(item['model'])}")
+        if item.get("effort"):
+            lines.append(f"effort = {_toml_basic(item['effort'])}")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks) + ("\n" if blocks else "")
 
@@ -489,8 +579,8 @@ def _parse_maps(text: str) -> list[dict[str, str]]:
         role = item.get("role")
         if not isinstance(role, str) or not SAFE_ID.fullmatch(role) or "harness" not in item:
             _fail("template")
-        entry = _entry(item["harness"], item.get("model", ""))
-        maps.append({"role": role, "id": entry["id"], "model": entry["model"]})
+        entry = _entry(item["harness"], item.get("model", ""), item.get("effort", ""))
+        maps.append({"role": role, **entry})
     return maps
 
 
@@ -576,6 +666,8 @@ def render_fleet(items: list[dict[str, str]]) -> str:
             lines.append(f"harness = {_toml_basic(item['id'])}")
         if item["model"]:
             lines.append(f"model = {_toml_basic(item['model'])}")
+        if item.get("effort"):
+            lines.append(f"effort = {_toml_basic(item['effort'])}")
         if item.get("note"):
             lines.append(f"note = {_toml_basic(item['note'])}")
         blocks.append("\n".join(lines))
@@ -604,6 +696,7 @@ def fleet_overrides(toplevel: Path, fleet: str | None = None) -> list[dict[str, 
         role = item.get("role")
         harness = item.get("harness", "")
         model = item.get("model", "")
+        effort = item.get("effort", "")
         note = item.get("note", "")
         if (
             not isinstance(role, str)
@@ -613,12 +706,16 @@ def fleet_overrides(toplevel: Path, fleet: str | None = None) -> list[dict[str, 
             or not isinstance(model, str)
             or not (model or harness)
             or model.startswith("-")
+            or not isinstance(effort, str)
+            or (effort and not SAFE_ID.fullmatch(effort))
             or not isinstance(note, str)
         ):
             _fail("fleet memory")
         scan(model)
         scan(note)
-        found.append({"role": role, "id": harness, "model": model, "note": note})
+        found.append(
+            {"role": role, "id": harness, "model": model, "effort": effort, "note": note}
+        )
     return found
 
 
@@ -629,11 +726,12 @@ def spawn_entry(
     count: int,
     fleet: str | None = None,
 ) -> dict[str, str]:
-    """The harness and model the next spawn of ``role`` takes (F3).
+    """The harness, model, and effort the next spawn of ``role`` takes (F3).
 
     The fleet's rows for the role, when it has any, replace the mapping list.
-    A row with no harness keeps the id the mapping selects when that list has
-    one entry. On a longer list the older model-only row is refused.
+    A row with no harness keeps the id, and unless it sets one the effort, that
+    the mapping selects when that list has one entry. On a longer list the
+    older model-only row is refused.
     """
 
     chosen = select_harness(entries, count)
@@ -646,7 +744,10 @@ def spawn_entry(
             f"foil: template '{role}' has more than one harness entry; "
             f"set the whole list with foil roster update {role} harness=ID/MODEL,ID/MODEL"
         )
-    return {"id": row["id"] or chosen["id"], "model": row["model"]}
+    if not row["id"]:
+        # The older row replaces only the model of the entry the mapping selects.
+        return {**chosen, "model": row["model"], "effort": row["effort"] or chosen["effort"]}
+    return {"id": row["id"], "model": row["model"], "effort": row["effort"]}
 
 
 def fallback_models(
@@ -656,29 +757,36 @@ def fallback_models(
     harness: str,
     model: str,
     fleet: str | None = None,
-) -> list[str]:
+) -> list[dict[str, str]]:
     """The models a failed turn of a seat on ``harness``/``model`` moves to, in order (F48).
 
     The role's list as spawn reads it, kept to the seat's harness, because a
     session cannot move to another harness. The order starts after the seat's
     own model and wraps, so each seat falls back through the rest of the list.
+    Each runs at its own entry's effort: the levels depend on the model.
     """
 
     rows = [item for item in fleet_overrides(toplevel, fleet) if item["role"] == role]
     if rows:
-        # A model-only row keeps the id of a one-entry list, as spawn does.
-        alone = entries[0]["id"] if len(entries) == 1 else ""
-        listed = [{"id": row["id"] or alone, "model": row["model"]} for row in rows]
+        # A model-only row keeps the id of a one-entry list, and its effort unless
+        # the row sets one, as spawn does.
+        alone = entries[0] if len(entries) == 1 else {"id": "", "effort": ""}
+        listed = [
+            row if row["id"] else
+            {**row, "id": alone["id"], "effort": row["effort"] or alone["effort"]}
+            for row in rows
+        ]
     else:
         listed = entries
-    models = [item["model"] for item in listed if item["id"] == harness]
+    pairs = [item for item in listed if item["id"] == harness]
+    models = [item["model"] for item in pairs]
     if model in models:
         start = models.index(model)
-        models = models[start + 1 :] + models[:start]
-    found: list[str] = []
-    for item in models:
-        if item != model and item not in found:
-            found.append(item)
+        pairs = pairs[start + 1 :] + pairs[:start]
+    found: list[dict[str, str]] = []
+    for item in pairs:
+        if item["model"] != model and item["model"] not in [seen["model"] for seen in found]:
+            found.append({"model": item["model"], "effort": item.get("effort", "")})
     return found
 
 
@@ -709,6 +817,14 @@ def split_harness(spec: str) -> tuple[str, str]:
     return harness, model
 
 
+def effort_warning(preset: dict[str, Any], effort: str) -> str | None:
+    """A warning when an entry sets an effort its harness has no way to pass."""
+
+    if not effort or preset.get("effort") is not None:
+        return None
+    return f"foil: warning: harness '{preset['id']}' takes no effort; '{shown(effort)}' is ignored"
+
+
 def model_warning(preset: dict[str, Any], model: str) -> str | None:
     """A warning when ``model`` is not one of the ids the preset lists. Nothing is refused."""
 
@@ -727,7 +843,7 @@ def fleet_list(toplevel: Path, role: str) -> list[dict[str, str]]:
     rows = [item for item in fleet_overrides(toplevel) if item["role"] == role]
     if not all(item["id"] for item in rows):
         return []
-    return [{"id": item["id"], "model": item["model"]} for item in rows]
+    return [{"id": item["id"], "model": item["model"], "effort": item["effort"]} for item in rows]
 
 
 def remember_entries(toplevel: Path, role: str, entries: list[dict[str, str]]) -> None:
@@ -736,10 +852,19 @@ def remember_entries(toplevel: Path, role: str, entries: list[dict[str, str]]) -
     if not SAFE_ID.fullmatch(role) or not entries:
         _fail("fleet memory")
     for entry in entries:
-        _entry(entry["id"], entry["model"])
+        _entry(entry["id"], entry["model"], entry.get("effort", ""))
         scan(entry["model"])
     items = [item for item in fleet_overrides(toplevel) if item["role"] != role]
-    items += [{"role": role, "id": e["id"], "model": e["model"], "note": ""} for e in entries]
+    items += [
+        {
+            "role": role,
+            "id": e["id"],
+            "model": e["model"],
+            "effort": e.get("effort", ""),
+            "note": "",
+        }
+        for e in entries
+    ]
     path = fleet_dir(toplevel) / "overrides.toml"
     if path.is_symlink():
         raise FoilError("foil: refusing symlink")
@@ -760,6 +885,7 @@ def expand_argv(
     permission: str = "ask",
     turn: bool = False,
     instruction: str | None = None,
+    effort: str | None = None,
 ) -> list[str]:
     """A preset's start or turn argv, with ``{prompt}`` left for the runner.
 
@@ -781,6 +907,14 @@ def expand_argv(
         index = argv.index("{instructions}")
         words = [] if slot is None or instruction is None else [
             token.replace("{instruction}", instruction) for token in slot
+        ]
+        argv = argv[:index] + words + argv[index + 1 :]
+    if "{effort}" in argv:
+        # An entry with no effort passes nothing, and the harness keeps its own.
+        index = argv.index("{effort}")
+        slot = preset.get("effort")
+        words = [] if slot is None or not effort else [
+            token.replace(EFFORT_PLACEHOLDER, effort) for token in slot
         ]
         argv = argv[:index] + words + argv[index + 1 :]
     values = {
@@ -827,7 +961,7 @@ def _listed_template(toplevel: Path, name: str) -> dict[str, Any] | None:
     if match is None:
         return None
     entries = [
-        {"id": item["id"], "model": item["model"]}
+        {"id": item["id"], "model": item["model"], "effort": item["effort"]}
         for item in read_maps(toplevel)
         if item["role"] == name
     ]
@@ -1000,6 +1134,7 @@ def launch_command(toplevel: Path, name: str, *, session_id: str | None = None) 
         model=entry["model"] or None,
         session_id=session_id,
         permission=template["permission"],
+        effort=entry["effort"],
     )
 
 
@@ -1113,7 +1248,7 @@ def write_default_templates(toplevel: Path) -> list[str]:
                 "permission": "auto",
             }
         )
-        maps.append({"role": role, "id": harness, "model": ""})
+        maps.append({"role": role, "id": harness, "model": "", "effort": ""})
     save_roles(toplevel, roles)
     save_maps(toplevel, maps)
     return updated
