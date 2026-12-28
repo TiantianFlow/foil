@@ -665,9 +665,9 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
         last_dispatch = max(dispatched[key], key=lambda item: item[0])
         last_return = max((item[0] for item in returned[key]), default="")
         closed_file = closed_by_file.get(key, "")
-        is_open = last_dispatch[0] > last_return and not (
-            not last_return and closed_file
-        )
+        if not last_return and closed_file:
+            last_return = closed_file
+        is_open = last_dispatch[0] > last_return
         if not is_open:
             continue
         holder = last_dispatch[1]
