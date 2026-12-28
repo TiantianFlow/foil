@@ -547,11 +547,12 @@ def _status_log(root: Path) -> None:
         return
 
 
-def notice(root: Path) -> None:
+def notice(root: Path, *, record_status: bool = True) -> None:
     """The stderr line a joined lead's other commands end with (F41).
 
     ``--as user`` is the human, so the line is not printed. The dead-seat
-    check still runs while a lead is joined.
+    check still runs while a lead is joined. ``record_status`` is false for
+    ``foil brief`` and ``foil inbox``, which stay read-only.
     """
 
     if not _outside() or not joined(root):
@@ -566,5 +567,6 @@ def notice(root: Path) -> None:
     if count and actor(root) == "lead":
         print(f"foil: {count} new for lead. Run foil mail wait --timeout 0.", file=sys.stderr)
     notice_flush(fleet_dir(root))
-    _status_log(root)
+    if record_status:
+        _status_log(root)
 

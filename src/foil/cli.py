@@ -830,7 +830,7 @@ def _notice(args: argparse.Namespace) -> None:
     try:
         root = discover_project()
         if is_initialized(root):
-            notice(root)
+            notice(root, record_status=args.command not in {"brief", "inbox"})
     except (FoilError, OSError):
         pass
 

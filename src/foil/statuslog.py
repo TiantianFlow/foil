@@ -219,7 +219,8 @@ def asked_since(fleet: Path, question_id: str, ask: str) -> str | None:
     """The earlier of time and updated on the first line with this id and ask."""
 
     wanted = clean_text(ask)
-    for item in read_lines(fleet):
+    lines = read_lines(fleet)
+    for item in lines:
         questions = item.get("questions")
         if not isinstance(questions, list):
             continue
@@ -236,7 +237,21 @@ def asked_since(fleet: Path, question_id: str, ask: str) -> str | None:
                 if stamp
             ]
             return min(stamps) if stamps else None
-    return None
+    if not lines:
+        return None
+    # The question is on the board and not yet in the log. Skip older answers.
+    current = snapshot(fleet)
+    if current:
+        stamp = _stamp(current.get("updated"))
+        if stamp:
+            return stamp
+    last = lines[-1]
+    stamps = [
+        stamp
+        for stamp in (_stamp(last.get("time")), _stamp(last.get("updated")))
+        if stamp
+    ]
+    return max(stamps) if stamps else None
 
 
 def first_seen(fleet: Path, key: str, value: str) -> str:

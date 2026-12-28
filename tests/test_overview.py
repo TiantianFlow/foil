@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -269,12 +270,41 @@ def test_11_result_file_without_message_closes(
     _status(board)
     _task(board, "t1", "builder-1")
     _dispatch(board, "builder-1", "t1", AT - timedelta(minutes=40))
+    result = board / "results" / "t1.md"
     _write(
-        board / "results" / "t1.md",
+        result,
         "---\ncontract: result/v1\ntask: t1\nauthor: builder-1\noutcome: pass\n---\nDone.\n",
     )
+    closed_at = (AT - timedelta(minutes=20)).timestamp()
+    os.utime(result, (closed_at, closed_at))
     rec = _record(repo, monkeypatch, {"lead": "idle", "builder-1": "idle"})
     assert rec["running"] == []
+
+
+def test_11b_resent_after_file_close_is_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead"), "builder-1": _seat("builder-1", "implementer")})
+    _status(board)
+    _task(board, "t1", "builder-1")
+    _dispatch(board, "builder-1", "t1", AT - timedelta(minutes=40))
+    result = board / "results" / "t1.md"
+    _write(
+        result,
+        "---\ncontract: result/v1\ntask: t1\nauthor: builder-1\noutcome: pass\n---\nDone.\n",
+    )
+    past = (AT - timedelta(minutes=20)).timestamp()
+    os.utime(result, (past, past))
+    _write(
+        board / "mail" / "builder-1" / _mail_name(AT - timedelta(minutes=5), "lead", "eeeeeeee"),
+        "---\ncontract: mail/v1\nfrom: lead\nto: builder-1\n"
+        f"time: {(AT - timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M:%SZ')}\n---\n\n"
+        "Please do tasks/t1.md again\n",
+    )
+    rec = _record(repo, monkeypatch, {"lead": "idle", "builder-1": "idle"})
+    assert rec["running"] and rec["running"][0]["task"] == "t1"
 
 
 def test_12_wait_with_future_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
