@@ -250,7 +250,7 @@ def _seen(fleet: Path) -> set[str]:
     seats = fleet / "run" / "seats"
     path = seats / "user.json"
     try:
-        if seats.is_symlink() or path.is_symlink() or not path.is_file():
+        if read_is_symlink(seats) or read_is_symlink(path) or not read_is_file(path):
             return set()
     except OSError:
         return set()
@@ -610,8 +610,8 @@ def fleet_groups(
     the registry is a fresh one. The return value is the same either way.
     """
 
-    # One Home read remembers each checkout's common dir. The next read
-    # asks again, including after a checkout stops being a repository.
+    # One Home read remembers each checkout's common dir. A later read
+    # reuses that answer while the checkout and its .git are unchanged.
     from foil.overview import reading
 
     with reading():
@@ -627,7 +627,7 @@ def _fleet_group_rows(
         usable = []
         for fleet in fleet_ids(root):
             directory = fleet_dir(root, fleet)
-            if (directory / "board").is_symlink() or (directory / "run").is_symlink():
+            if read_is_symlink(directory / "board") or read_is_symlink(directory / "run"):
                 blocked.append(fleet)
                 if facts is not None:
                     facts[(key, fleet)] = {

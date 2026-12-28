@@ -246,6 +246,14 @@ a.row.fleet-link {
   grid-column: 1 / -1;
   font: 16px/1.3 ui-sans-serif, system-ui, sans-serif;
 }
+.fleet-project, .fleet-running {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .fleet-now {
   display: -webkit-box;
   -webkit-box-orient: vertical;

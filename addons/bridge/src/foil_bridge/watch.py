@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from pathlib import Path
 
 CAP = 500
@@ -86,7 +87,11 @@ def scan(root: Path) -> dict[str, int]:
             continue
         record = _record(relative)
         with entries:
+            seen = 0
             for entry in entries:
+                seen += 1
+                if seen % 256 == 0:
+                    time.sleep(0)
                 try:
                     if entry.is_symlink():
                         continue

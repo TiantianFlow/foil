@@ -545,6 +545,109 @@ def test_overview_since_cases(monkeypatch: pytest.MonkeyPatch) -> None:
         assert at.endswith("Z")
 
 
+def test_a_request_during_the_fill_waits_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request that arrives during the start fill shares that fill."""
+
+    from foil_bridge import overview as overview_mod
+
+    active = {"n": 0, "peak": 0}
+    lock = threading.Lock()
+    real = overview_mod.snapshot
+
+    def slow(since: str = "") -> dict:
+        with lock:
+            active["n"] += 1
+            active["peak"] = max(active["peak"], active["n"])
+        time.sleep(0.8)
+        try:
+            return real(since)
+        finally:
+            with lock:
+                active["n"] -= 1
+
+    monkeypatch.setattr(overview_mod, "snapshot", slow)
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        deadline = time.time() + 2
+        while active["n"] == 0 and time.time() < deadline:
+            time.sleep(0.01)
+        assert active["n"] == 1
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        assert json.loads(body)["goals"] == []
+        assert server.overview_filled.is_set()
+        assert active["peak"] == 1
+
+
+def test_overview_answers_when_the_start_fill_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed start fill still lets GET /v1/overview answer."""
+
+    from foil_bridge import overview as overview_mod
+
+    real = overview_mod.snapshot
+    calls = {"n": 0}
+
+    def boom(since: str = "") -> dict:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("fill failed")
+        return real(since)
+
+    monkeypatch.setattr(overview_mod, "snapshot", boom)
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        deadline = time.time() + 2
+        while not server.overview_filled.is_set() and time.time() < deadline:
+            time.sleep(0.01)
+        assert server.overview_filled.is_set()
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        assert json.loads(body)["goals"] == []
+        assert calls["n"] >= 2
+
+
+def test_overview_answers_when_the_start_fill_hangs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A hung start fill still lets GET /v1/overview answer after the wait."""
+
+    from foil_bridge import overview as overview_mod
+    from foil_bridge import server as server_mod
+
+    started = threading.Event()
+    release = threading.Event()
+    real = overview_mod.snapshot
+    calls = {"n": 0}
+
+    def hang(since: str = "") -> dict:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            started.set()
+            release.wait(30)
+        return real(since)
+
+    monkeypatch.setattr(server_mod, "_OVERVIEW_FILL_WAIT", 0.2)
+    monkeypatch.setattr(overview_mod, "snapshot", hang)
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        assert started.wait(2)
+        began = time.time()
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        elapsed = time.time() - began
+        release.set()
+        assert status == 200
+        assert json.loads(body)["goals"] == []
+        assert elapsed < 2
+        assert not server.overview_filled.is_set()
+
+
 def test_a_large_change_is_one_star() -> None:
     current = {f"files/{index}.txt": 1 for index in range(501)}
     assert diff({}, current) == ["*"]

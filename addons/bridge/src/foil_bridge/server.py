@@ -73,6 +73,8 @@ _PAGE_POLICY = (
     "connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+# A hung fill must not hold /v1/overview past the page's 10 s request limit.
+_OVERVIEW_FILL_WAIT = 8.0
 
 
 def _websocket(headers: object) -> bool:
@@ -133,6 +135,7 @@ class BridgeServer(ThreadingTCPServer):
     node: tuple[str, str] | None
     watch: Watcher
     stopped: threading.Event
+    overview_filled: threading.Event
 
     def shutdown(self) -> None:
         terminal.end_sessions()
@@ -295,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/overview" and method in {"GET", "HEAD"}:
             query = parse_qs(urlsplit(self.path).query)
             since = (query.get("since") or [""])[-1]
+            self.server.overview_filled.wait(_OVERVIEW_FILL_WAIT)
             self._call(lambda: overview.snapshot(since))
             return
         if path == "/v1/send" and method == "POST":
@@ -861,6 +865,7 @@ def open_server(port: int | None = None) -> BridgeServer:
     server.root = store_root()
     server.node = tailnet.tailnet()
     server.stopped = threading.Event()
+    server.overview_filled = threading.Event()
     server.watch = Watcher(server.root, interval())
     server.watch.start()
     server.push_thread = threading.Thread(
@@ -874,16 +879,20 @@ def open_server(port: int | None = None) -> BridgeServer:
         server.push_thread.join(timeout=2)
         raise FoilError("foil: bridge watcher did not start")
     threading.Thread(
-        target=_warm_overview, name="foil-bridge-overview", daemon=True
+        target=_warm_overview, args=(server,), name="foil-bridge-overview", daemon=True
     ).start()
     return server
 
 
-def _warm_overview() -> None:
+def _warm_overview(server: BridgeServer) -> None:
     """Fill the in-process read cache. Writes nothing. Start does not wait."""
 
-    with contextlib.suppress(Exception):
+    try:
         overview.snapshot()
+    except Exception:
+        pass
+    finally:
+        server.overview_filled.set()
 
 
 

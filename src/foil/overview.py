@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import stat
 import threading
@@ -142,6 +143,7 @@ def _log_lines(directory: Path) -> list[dict[str, Any]]:
 
 _front_lock = threading.Lock()
 _fronts: dict[tuple, Any] = {}
+_front_latest: dict[str, tuple] = {}
 _FRONT_CAP = 100_000
 _RECENT_NS = 2_000_000_000
 
@@ -168,8 +170,8 @@ def _parsed(path: Path, text: str) -> Any:
     if found is not None and not found[1]:
         with _front_lock:
             stored = _fronts.get(found[0])
-        if isinstance(stored, tuple) and stored[0] == text:
-            front = stored[1]
+        if stored is not None:
+            front = stored
     if front is None:
         front = parse_front(text)
         again = _front_info(path)
@@ -177,7 +179,13 @@ def _parsed(path: Path, text: str) -> Any:
             with _front_lock:
                 if len(_fronts) >= _FRONT_CAP:
                     _fronts.clear()
-                _fronts[found[0]] = (text, front)
+                    _front_latest.clear()
+                path_key = found[0][0]
+                previous = _front_latest.get(path_key)
+                if previous is not None and previous != found[0]:
+                    _fronts.pop(previous, None)
+                _front_latest[path_key] = found[0]
+                _fronts[found[0]] = front
     if cache is not None:
         cache[key] = (text, front)
     return front
@@ -387,8 +395,18 @@ def _walk_md(directory: Path) -> list[Path]:
     try:
         if read_is_symlink(directory) or not read_is_dir(directory):
             return []
-        for path in directory.rglob("*.md"):
-            found.append(path)
+        for top, dirs, names in os.walk(directory, followlinks=False):
+            base = Path(top)
+            kept = []
+            for name in dirs:
+                child = base / name
+                if read_is_symlink(child):
+                    continue
+                kept.append(name)
+            dirs[:] = kept
+            for name in names:
+                if name.endswith(".md"):
+                    found.append(base / name)
     except OSError:
         return []
     return found
@@ -447,8 +465,6 @@ def _results(board: Path, aliases: dict[str, str]) -> dict[str, dict[str, str]]:
     root_text = str(root)
     prefix = root_text + "/"
     for path in _walk_md(root):
-        if read_is_symlink(path):
-            continue
         text = _read_file(path)
         if text is None:
             continue

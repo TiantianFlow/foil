@@ -39,6 +39,7 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _read_memo: threading.local = threading.local()
 _fact_lock = threading.Lock()
 _facts: dict[tuple, Any] = {}
+_fact_latest: dict[tuple, tuple] = {}
 _FACT_CAP = 100_000
 _RECENT_NS = 2_000_000_000
 
@@ -172,6 +173,12 @@ def _fact_put(key: tuple, info: os.stat_result, value: Any) -> None:
     with _fact_lock:
         if len(_facts) >= _FACT_CAP:
             _facts.clear()
+            _fact_latest.clear()
+        slot = (key[0], key[1], key[2])
+        previous = _fact_latest.get(slot)
+        if previous is not None and previous != key:
+            _facts.pop(previous, None)
+        _fact_latest[slot] = key
         _facts[key] = value
 
 

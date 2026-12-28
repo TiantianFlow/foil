@@ -937,7 +937,9 @@ def test_stale_parse_does_not_hide_a_rewritten_task(
         "acceptance: ok\n---\n# Newer title\n",
     )
     _age_clock(monkeypatch)
-    _parsed(task, text)
+    fresh = _read_file(task)
+    assert fresh is not None
+    _parsed(task, fresh)
     record = goal(repo, "main", "demo", at=AT)
     assert [item["title"] for item in record["running"]] == ["Newer title"]
 
@@ -1039,6 +1041,44 @@ def test_a_new_inode_is_read_again(
     monkeypatch.setattr("foil.overview.read_lstat", frozen)
     _age_clock(monkeypatch)
     assert _read_file(task) == "# BBBB\n"
+
+
+def test_a_kept_parse_does_not_keep_the_file_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _status(board)
+    task = board / "tasks" / "kept.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text(
+        "---\ncontract: task/v1\nid: kept\nowner: lead\nstate: open\n"
+        "acceptance: ok\n---\n# Kept title\n",
+        encoding="utf-8",
+    )
+    from foil.overview import _front_latest, _fronts, _parsed, _read_file
+
+    _age_clock(monkeypatch)
+    text = _read_file(task)
+    assert text is not None
+    _parsed(task, text)
+    assert _fronts
+    assert all(not isinstance(value, tuple) for value in _fronts.values())
+    first_keys = set(_fronts)
+    task.write_text(
+        "---\ncontract: task/v1\nid: kept\nowner: lead\nstate: open\n"
+        "acceptance: ok\n---\n# Later title\n",
+        encoding="utf-8",
+    )
+    _age_clock(monkeypatch)
+    later = _read_file(task)
+    assert later is not None
+    parsed = _parsed(task, later)
+    assert parsed.fields["id"] == "kept"
+    assert "# Later title" in later
+    assert str(task) in _front_latest
+    assert _front_latest[str(task)] in _fronts
+    assert first_keys.isdisjoint(_fronts) or _front_latest[str(task)] not in first_keys
 
 
 def test_timeline_linked_board_is_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -15,7 +15,7 @@ from foil.errors import FoilError
 from foil.inbox import _goal, collect_brief, fleet_groups, format_brief
 from foil.lifecycle import TmuxController
 from foil.project import foil_root
-from tests.test_spawn import _repo
+from tests.test_spawn import _commit, _repo
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "brief"
 _SECRET = "BODY-SECRET"
@@ -539,6 +539,156 @@ def test_replacing_a_repository_stops_the_old_project(
     assert main(["init"]) == 0
     assert foil_root(repo) == second
     assert (second / "project.json").is_file()
+
+
+def test_a_worktree_common_dir_change_is_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A linked worktree keeps .git as a file. A commondir rewrite must be seen."""
+
+    import subprocess
+
+    from foil.project import _common_dir, _common_kept
+    from tests.test_init import _identity_environ
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    linked = tmp_path / "linked"
+    subprocess.run(
+        ["git", "-C", str(repo), "worktree", "add", "--detach", str(linked)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_identity_environ(),
+    )
+    _common_kept.clear()
+    first = _common_dir(linked)
+    assert first == (repo / ".git").resolve()
+    gitdir = None
+    for line in (linked / ".git").read_text(encoding="utf-8").splitlines():
+        if line.lower().startswith("gitdir:"):
+            gitdir = Path(line.split(":", 1)[1].strip())
+    assert gitdir is not None
+    other = tmp_path / "other-git"
+    other.mkdir()
+    subprocess.run(
+        ["git", "init", "--quiet", str(other)],
+        check=True,
+        capture_output=True,
+        env=_identity_environ(),
+    )
+    (gitdir / "commondir").write_text(str(other / ".git") + "\n", encoding="utf-8")
+    seen = _common_dir(linked)
+    raw = subprocess.run(
+        ["git", "-C", str(linked), "rev-parse", "--git-common-dir"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    fresh = Path(raw)
+    fresh = (linked / fresh).resolve() if not fresh.is_absolute() else fresh.resolve()
+    assert seen == fresh
+    assert seen != first
+
+
+def test_a_missing_worktree_gitdir_is_not_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Removing the worktree gitdir drops the kept common dir."""
+
+    import shutil
+    import subprocess
+
+    from foil.errors import FoilError
+    from foil.project import _common_dir, _common_kept
+    from tests.test_init import _identity_environ
+
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo)
+    linked = tmp_path / "linked-gone"
+    subprocess.run(
+        ["git", "-C", str(repo), "worktree", "add", "--detach", str(linked)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_identity_environ(),
+    )
+    _common_kept.clear()
+    _common_dir(linked)
+    gitdir = None
+    for line in (linked / ".git").read_text(encoding="utf-8").splitlines():
+        if line.lower().startswith("gitdir:"):
+            gitdir = Path(line.split(":", 1)[1].strip())
+    assert gitdir is not None
+    shutil.rmtree(gitdir)
+    with pytest.raises(FoilError, match="not a git repository"):
+        _common_dir(linked)
+
+
+def test_a_moved_or_replaced_checkout_asks_git_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checkout moved to a new path, or replaced in place, is a new lookup."""
+
+    import shutil
+    import subprocess
+
+    from foil.project import _common_dir, _common_kept
+    from tests.test_init import _identity_environ, _init_git_repository
+
+    repo = _repo(tmp_path, monkeypatch)
+    _common_kept.clear()
+    first = _common_dir(repo)
+    moved = tmp_path / "moved"
+    repo.rename(moved)
+    with pytest.raises(FoilError, match="not a git repository"):
+        _common_dir(repo)
+    assert _common_dir(moved) == (moved / ".git").resolve()
+    shutil.rmtree(moved)
+    moved.mkdir()
+    _init_git_repository(moved)
+    separate = tmp_path / "replaced.git"
+    shutil.rmtree(moved / ".git")
+    subprocess.run(
+        ["git", "init", "--quiet", f"--separate-git-dir={separate}", str(moved)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_identity_environ(),
+    )
+    replaced = _common_dir(moved)
+    assert replaced == separate.resolve()
+    assert replaced != first
+
+
+def test_a_missing_separate_git_dir_is_not_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checkout whose .git is a file drops the kept dir when that git dir is gone."""
+
+    import shutil
+    import subprocess
+
+    from foil.errors import FoilError
+    from foil.project import _common_dir, _common_kept
+    from tests.test_init import _identity_environ
+
+    repo = tmp_path / "separate-checkout"
+    repo.mkdir()
+    gitdir = tmp_path / "separate.git"
+    subprocess.run(
+        ["git", "init", "--quiet", f"--separate-git-dir={gitdir}", str(repo)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_identity_environ(),
+    )
+    monkeypatch.chdir(repo)
+    _common_kept.clear()
+    assert _common_dir(repo) == gitdir.resolve()
+    shutil.rmtree(gitdir)
+    with pytest.raises(FoilError, match="not a git repository"):
+        _common_dir(repo)
 
 
 def test_one_home_read_keeps_the_common_dir_it_first_resolved(

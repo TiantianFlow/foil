@@ -676,6 +676,68 @@ def test_a_long_goal_row_stays_within_two_lines_at_390(
             context.close()
 
 
+LONG_PROJECT = "invented-project-key-" + ("segment-" * 18) + "tail"
+LONG_SEAT = (
+    "Rewrite the opening so the harm is named, then keep every later sentence "
+    "on the same names and the same citations as the first draft."
+)
+
+
+def test_a_long_project_and_running_line_stay_within_two_lines_at_390(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A wrapping project key or running-seat line made a 230 px row."""
+
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(viewport={"width": 390, "height": 740})
+            page = context.new_page()
+            page.goto(f"{origin}/?token={token}")
+            page.wait_for_function("() => typeof window.loadHome === 'function'")
+            row = page.locator("#fleets a.row").first
+            expect(row).to_be_visible()
+            measured = row.evaluate(
+                """(node, payload) => {
+                  const project = node.querySelector(".fleet-project");
+                  project.textContent = payload.project;
+                  let running = node.querySelector(".fleet-running");
+                  if (!running) {
+                    running = document.createElement("span");
+                    running.className = "fleet-running quiet";
+                    node.append(running);
+                  }
+                  running.textContent = payload.running;
+                  const lines = (el) => {
+                    const style = getComputedStyle(el);
+                    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize);
+                    return el.getBoundingClientRect().height / line;
+                  };
+                  return {
+                    height: node.getBoundingClientRect().height,
+                    project: lines(project),
+                    running: lines(running),
+                    projectClamp: getComputedStyle(project).webkitLineClamp
+                      || getComputedStyle(project).lineClamp,
+                    runningClamp: getComputedStyle(running).webkitLineClamp
+                      || getComputedStyle(running).lineClamp,
+                  };
+                }""",
+                {
+                    "project": LONG_PROJECT,
+                    "running": ", ".join(
+                        f"worker-{index} · {LONG_SEAT}" for index in range(5)
+                    ),
+                },
+            )
+            assert measured["project"] <= 2.15, measured
+            assert measured["running"] <= 2.15, measured
+            assert float(measured["projectClamp"]) == 2, measured
+            assert float(measured["runningClamp"]) == 2, measured
+            assert measured["height"] < 230, measured
+            context.close()
+
+
 def test_the_first_home_load_asks_overview_once_with_a_day(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:

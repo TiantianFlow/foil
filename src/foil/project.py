@@ -93,6 +93,30 @@ def common_dir(start: Path | None = None) -> Path:
     return _common_dir(cwd)
 
 
+def _gitdir_target(git: Path, info: os.stat_result) -> Path:
+    """The directory Git uses for this checkout's ``.git``."""
+
+    mode = info.st_mode
+    if stat.S_ISDIR(mode):
+        return git
+    if stat.S_ISLNK(mode):
+        return git.resolve()
+    raw = git.read_bytes()[:8192].decode("utf-8", "replace")
+    for line in raw.splitlines():
+        if line.lower().startswith("gitdir:"):
+            target = Path(line.split(":", 1)[1].strip())
+            if not target.is_absolute():
+                target = git.parent / target
+            return target
+    raise OSError("foil: not a git repository")
+
+
+def _file_mark(path: Path) -> tuple:
+    info = path.lstat()
+    body = path.read_bytes()[:4096] if stat.S_ISREG(info.st_mode) else b""
+    return (str(path), body, info.st_mtime_ns, info.st_ino, info.st_ctime_ns, info.st_size)
+
+
 def _git_mark(cwd: Path) -> tuple | None:
     """Identity of a checkout and its ``.git``, or None when either is missing."""
 
@@ -100,31 +124,27 @@ def _git_mark(cwd: Path) -> tuple | None:
     try:
         top = cwd.lstat()
         info = git.lstat()
+        pointed = _gitdir_target(git, info)
+        pointed_info = pointed.lstat()
     except OSError:
         return None
-    extra: tuple = ()
+    extra: tuple = (
+        str(pointed),
+        pointed_info.st_mtime_ns,
+        pointed_info.st_ino,
+        pointed_info.st_ctime_ns,
+    )
     try:
         if stat.S_ISLNK(info.st_mode):
-            extra = (os.readlink(git),)
-            pointed = git.resolve().lstat()
-            extra += (pointed.st_mtime_ns, pointed.st_ino, pointed.st_ctime_ns, pointed.st_size)
+            extra += (os.readlink(git),)
         elif stat.S_ISREG(info.st_mode):
-            raw = git.read_bytes()[:8192]
-            extra = (raw,)
-            pointed = git.resolve().lstat()
-            extra += (pointed.st_mtime_ns, pointed.st_ino, pointed.st_ctime_ns, pointed.st_size)
-            common = git.resolve() / "commondir"
+            extra += (git.read_bytes()[:8192],)
+        for name in ("commondir", "gitdir"):
+            marker = pointed / name
             try:
-                common_info = common.lstat()
+                extra += (_file_mark(marker),)
             except OSError:
-                common_info = None
-            if common_info is not None and stat.S_ISREG(common_info.st_mode):
-                extra += (
-                    common.read_bytes()[:4096],
-                    common_info.st_mtime_ns,
-                    common_info.st_ino,
-                    common_info.st_ctime_ns,
-                )
+                extra += ((name, None),)
     except OSError:
         return None
     return (

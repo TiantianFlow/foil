@@ -19,7 +19,14 @@ from foil.journal import render as render_event
 from foil.lifecycle import seat_rows
 from foil.project import checkout_for_key, foil_root
 from foil.quote import decision_lines
-from foil.store import fleet_dir, load_registry, read_token
+from foil.store import (
+    fleet_dir,
+    load_registry,
+    read_is_dir,
+    read_is_file,
+    read_is_symlink,
+    read_token,
+)
 from foil_bridge import home
 from foil_bridge import overview as overview_page
 from foil_bridge.controls import needs_confirm, next_roles
@@ -390,7 +397,7 @@ def board_listing(board: Path) -> list[str]:
         if key in cache:
             return cache[key]
     try:
-        if board.is_symlink() or not board.is_dir():
+        if read_is_symlink(board) or not read_is_dir(board):
             found: list[str] = []
         else:
             found = []
@@ -401,11 +408,11 @@ def board_listing(board: Path) -> list[str]:
                 dirs[:] = [
                     name
                     for name in dirs
-                    if _name_ok(name) and not (base / name).is_symlink()
+                    if _name_ok(name) and not read_is_symlink(base / name)
                 ]
                 for name in names:
                     path = base / name
-                    if not _name_ok(name) or path.is_symlink() or not path.is_file():
+                    if not _name_ok(name) or read_is_symlink(path) or not read_is_file(path):
                         continue
                     relative = path.relative_to(board).as_posix()
                     if all(_name_ok(part) for part in relative.split("/")):
