@@ -513,6 +513,19 @@ def _panes(session: str) -> dict[str, str]:
     return panes
 
 
+def _ended_panes(repo: Path, session: str) -> dict[str, str]:
+    """Capture the remaining pane after the runner prints its last turn line."""
+
+    def ended() -> bool:
+        panes = _panes(session)
+        return len(panes) == 1 and all(
+            "foil: turn ended (exit 0)" in text for text in panes.values()
+        )
+
+    _wait(repo, ended)
+    return _panes(session)
+
+
 def test_send_to_a_killed_seat_types_into_no_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -524,10 +537,9 @@ def test_send_to_a_killed_seat_types_into_no_window(
         _wait(repo, lambda: len(_panes(session)) == 2)
         assert main(["seat", "kill", "implementer-1"]) == 0
         assert capsys.readouterr().err == ""
-        before = _panes(session)
-        assert len(before) == 1
+        before = _ended_panes(repo, session)
         assert main(["send", "implementer-1", "do not type this"]) == 0
-        after = _panes(session)
+        after = _ended_panes(repo, session)
         assert after == before
         assert all("do not type this" not in text for text in after.values())
         mail = foil_root(repo) / "fleets" / "main" / "board" / "mail" / "implementer-1"

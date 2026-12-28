@@ -264,6 +264,21 @@ def _fleet_summary(model: dict[str, Any], token: str, lang: str) -> str:
             f'<p class="quiet">{html.escape(word("result", lang))}  '
             f"{html.escape(shown_result)}</p>"
         )
+    alerts = summary.get("alerts") if isinstance(summary.get("alerts"), list) else []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        kind = str(alert.get("kind") or "")
+        n = str(alert.get("text") or "")
+        if kind == "mail":
+            note = word("alert_mail", lang, n=n)
+        elif kind == "undelivered":
+            note = word("alert_undelivered", lang, n=n)
+        elif kind == "merge":
+            note = word("alert_merge", lang)
+        else:
+            continue
+        extra += f'<p class="quiet fleet-alert">{html.escape(note)}</p>'
     goal = html.escape(model["goal"] or word("none", lang))
     home = _attr(_home_href(token))
     state = str(summary.get("state") or "unclear")
@@ -316,6 +331,15 @@ def _timeline_html(model: dict[str, Any], token: str, lang: str) -> str:
         title = short_ask(title, 64) if title else title
         target = str(row.get("target") or "")
         label = html.escape(word(kind, lang) if kind else kind)
+        if kind == "returned":
+            outcome = str(row.get("outcome") or "")
+            seat = str(row.get("seat") or "")
+            bits = [label]
+            if outcome in {"pass", "fail", "blocked", "dropped"}:
+                bits.append(html.escape(word("return_" + outcome, lang)))
+            if seat:
+                bits.append(html.escape(seat))
+            label = " ".join(bits)
         body = html.escape(title)
         boardish = target.endswith(".md") or target.startswith(("tasks/", "results/"))
         if boardish:
