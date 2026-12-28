@@ -1186,8 +1186,10 @@ because `stalled` and `check_overdue` happen because time passed. Both
 stop when the page is hidden, and the page loads once when it returns.
 Conversation and More load `GET /v1/home` when first opened, then follow
 the same rule while they are the open tab. A question card is not
-repainted while its text box has text or focus. The first load shows
-`Loading.` in each section. A failed reload keeps the last rows, dims
+repainted while its text box has text or focus. After a successful
+answer the card is painted again, even if the text box still held the
+reply. The first load shows `Loading.` in each section. A later load
+keeps the rows already shown. A failed reload keeps the last rows, dims
 them, and says when they are from. A 401 shows the existing re-pair
 message. A request over 10 seconds counts as failed. One `unclear` row
 never blocks the others.

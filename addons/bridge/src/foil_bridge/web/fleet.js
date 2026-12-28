@@ -1,6 +1,12 @@
 const token = new URLSearchParams(location.search).get("token") || "";
 const root = document.querySelector("#controls");
 const seen = new Set();
+let word = (code) => String(code || "");
+let wordsReady = import("./words.js?token=" + encodeURIComponent(token))
+  .then((module) => {
+    word = (code, vars) => module.word(code, vars);
+  })
+  .catch(() => {});
 
 // The fetch starts here but is not awaited: a top-level await would leave the
 // buttons below unbound until recover.js arrived, and a tap is lost. A failed
@@ -167,7 +173,9 @@ function answered(button) {
   for (const node of card.querySelectorAll("[data-answer], [data-send]")) node.remove();
   const note = document.createElement("p");
   note.dataset.answered = "yes";
-  note.textContent = "Answered, waiting for the lead";
+  note.textContent = word("answered") === "answered"
+    ? "Answered, waiting for the lead"
+    : word("answered");
   card.append(note);
 }
 
@@ -179,7 +187,11 @@ function goal() {
   button.addEventListener("click", () => {
     const open = text.classList.toggle("open");
     button.setAttribute("aria-expanded", open ? "true" : "false");
-    button.textContent = open ? "Hide full goal" : "Show full goal";
+    const hide = word("hide_full_goal");
+    const show = word("show_full_goal");
+    button.textContent = open
+      ? (hide === "hide_full_goal" ? "Hide full goal" : hide)
+      : (show === "show_full_goal" ? "Show full goal" : show);
   });
 }
 
@@ -228,8 +240,10 @@ function timelineDays() {
   }
 }
 
-goal();
-timelineDays();
+wordsReady.then(() => {
+  goal();
+  timelineDays();
+});
 
 // Warm the fetch now, after every listener above is bound.
 recover();

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from foil_bridge.overview import snapshot
+from foil_bridge.words import reason_line
 from playwright.sync_api import Browser, expect, sync_playwright
 
+from foil.inbox import projects
 from foil.store import fleet_dir
 from tests.playwright_launch import chromium_launch_options
 from tests.test_answer import _question
@@ -299,3 +303,105 @@ def test_a_future_check_time_is_not_shown_as_just_now(
             text = row.inner_text()
             assert "just now" not in text
             assert "in " in text
+
+
+def test_a_words_reply_shows_the_answer_and_drops_the_controls(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            card = page.locator("#questions article.card").first
+            card.locator("textarea").fill("keep this reply")
+            card.get_by_role("button", name="Send this reply").click()
+            expect(card).to_contain_text("Answered, waiting for the lead")
+            expect(card).to_contain_text("keep this reply")
+            expect(card.locator("textarea")).to_have_count(0)
+            expect(card.get_by_role("button", name="Send this reply")).to_have_count(0)
+
+
+def test_the_first_home_paint_does_not_wait_for_a_second_overview(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            seen = {"n": 0}
+            held: list = []
+
+            def hold_later(route):
+                seen["n"] += 1
+                if seen["n"] == 1:
+                    route.continue_()
+                    return
+                held.append(route)
+
+            context = browser.new_context(viewport=VIEW)
+            page = context.new_page()
+            page.route("**/v1/overview**", hold_later)
+            page.goto(f"{origin}/?token={token}")
+            expect(page.locator("#fleets a.row").first).to_be_visible()
+            expect(page.locator("#fleets")).not_to_contain_text("Loading.")
+            for route in held:
+                route.continue_()
+            context.close()
+
+
+def test_goal_page_words_follow_accept_language(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            chinese = browser.new_context(viewport=VIEW, locale="zh-CN")
+            page = chinese.new_page()
+            page.goto(
+                f"{origin}/evidence?target=projects/{key}/fleets/main&token={token}"
+            )
+            expect(page.locator("html")).to_have_attribute("lang", "zh")
+            expect(page.locator(".crumbs")).to_contain_text("首页")
+            expect(page.locator(".fleet-head h2")).to_have_text("目标")
+            expect(page.locator("#show-goal")).to_have_text("显示完整目标")
+            chinese.close()
+
+
+def test_a_quiet_reason_names_the_duration() -> None:
+    line = reason_line(
+        {"reason": "quiet", "since": "2026-11-22T12:00:00Z"},
+        "en",
+    )
+    assert line.startswith("Quiet for ")
+    assert line != "Quiet for "
+    asked = reason_line(
+        {"reason": "question", "since": "2026-11-22T12:00:00Z"},
+        "en",
+    )
+    assert "2026-11-22T12:00:00Z" not in asked
+    assert asked.startswith("Asked ")
+
+
+def test_overview_snapshot_asks_git_once_per_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        calls = {"git": 0}
+        original = subprocess.run
+
+        def counted(*args, **kwargs):
+            command = args[0] if args else kwargs.get("args")
+            if (
+                isinstance(command, (list, tuple))
+                and command
+                and "git" in str(command[0])
+                and "rev-parse" in command
+            ):
+                calls["git"] += 1
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "run", counted)
+        snapshot()
+        # projects() asks once per checkout. One overview read keeps that
+        # answer, so enrich and news do not ask again for each fleet.
+        assert calls["git"] <= max(2, len(projects()) + 1)

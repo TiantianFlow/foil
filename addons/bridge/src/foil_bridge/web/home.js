@@ -447,7 +447,9 @@ function goalRow(goal) {
   const reason = document.createElement("span");
   reason.className = "fleet-reason";
   const when = relative(goal.since || "");
-  reason.textContent = reasonLine(goal) + (when ? " · " + when : "");
+  const lineText = reasonLine(goal);
+  const timed = goal.reason === "question" && when && lineText.includes(when);
+  reason.textContent = lineText + (when && !timed ? " · " + when : "");
   anchor.append(name, stateNode, project, reason);
   const unread = ["refused", "oversized", "unreadable", "linked"].includes(
     goal.status_file || ""
@@ -858,7 +860,7 @@ async function load(again) {
   const seq = ++overviewSeq;
   const seen = recoveryEpoch;
   const keep = drafting();
-  if (again || !painted()) markLoading();
+  if (!painted()) markLoading();
   const since = prepareSeen(lastAt);
   let response;
   try {
@@ -915,10 +917,7 @@ async function load(again) {
   }
   lastAt = body.at;
   const wanted = prepareSeen(body.at);
-  if (wanted && wanted !== body.changes.since && !again) {
-    overviewBusy = false;
-    return load(true);
-  }
+  const sinceMismatch = Boolean(wanted && wanted !== body.changes.since && !again);
   const lede = document.querySelector("#lede");
   const recoverable = lede.dataset.recover === "home";
   const refusedPage = lede.textContent === word("refused_page") || lede.textContent === "This machine refused the page.";
@@ -937,6 +936,10 @@ async function load(again) {
   if (!document.hidden) storeSet("foil.last", body.at);
   openCard();
   overviewBusy = false;
+  if (sinceMismatch) {
+    load(true);
+    return;
+  }
   if (overviewAgain) {
     overviewAgain = false;
     load();
@@ -1037,6 +1040,8 @@ async function reply(row, text, card) {
       id: row.id,
       text,
     });
+    const box = card && card.querySelector("textarea");
+    if (box) box.value = "";
     await load();
     if (card && card.isConnected) line(card, word("answered"));
   } catch (error) {

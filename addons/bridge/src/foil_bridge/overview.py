@@ -19,8 +19,8 @@ from foil.inbox import projects
 from foil.journal import read_log as read_journal
 from foil.merge import merged_mark
 from foil.overview import _news as _item
-from foil.overview import _results, _sort_key, _tasks, goal, public_record, timeline
-from foil.project import checkout_for_key
+from foil.overview import _reading, _results, _sort_key, _tasks, goal, public_record, timeline
+from foil.project import checkout_for_key, foil_root
 from foil.statuslog import asked_since
 from foil.store import fleet_dir, fleet_ids
 from foil_bridge.home import _current, _proposals, links_in, merge_directory
@@ -87,12 +87,14 @@ def _walk(at: datetime) -> tuple[list[dict[str, Any]], int]:
     found: list[dict[str, Any]] = []
     empty = 0
     for key, root in projects():
+        folder = foil_root(root)
         for fleet in fleet_ids(root):
-            record = goal(root, fleet, key, at=at)
+            directory = folder / "fleets" / fleet
+            record = goal(root, fleet, key, at=at, directory=directory)
             if record.get("_empty"):
                 empty += 1
                 continue
-            found.append(_enrich(public_record(record)))
+            found.append(_enrich(public_record(record), root))
     found.sort(key=_sort_key)
     return found, empty
 
@@ -226,7 +228,7 @@ def _news(records: list[dict[str, Any]], since: str) -> tuple[list[dict[str, Any
         if root is None:
             continue
         try:
-            directory = fleet_dir(root, fleet)
+            directory = foil_root(root) / "fleets" / fleet
             board = directory / "board"
             if board.is_symlink() or (directory / "run").is_symlink():
                 continue
@@ -289,27 +291,29 @@ def snapshot(since: str = "") -> dict[str, Any]:
     at = _now()
     stamp = _stamp(at)
     since_at = clamp_since(since, at)
-    records, empty = _walk(at)
-    finished = [row for row in records if row.get("state") == "finished"]
-    live = [row for row in records if row.get("state") != "finished"]
-    shown = live + finished[:_FINISHED]
-    news, more = _news(records, since_at)
-    payload = {
-        "at": stamp,
-        "goals": shown,
-        "finished_more": max(0, len(finished) - _FINISHED),
-        "empty": empty,
-        "approvals": _approvals(directory()),
-        "changes": {"since": since_at, "items": news, "more": more},
-    }
-    return _mask(payload)
+    with _reading():
+        records, empty = _walk(at)
+        finished = [row for row in records if row.get("state") == "finished"]
+        live = [row for row in records if row.get("state") != "finished"]
+        shown = live + finished[:_FINISHED]
+        news, more = _news(records, since_at)
+        payload = {
+            "at": stamp,
+            "goals": shown,
+            "finished_more": max(0, len(finished) - _FINISHED),
+            "empty": empty,
+            "approvals": _approvals(directory()),
+            "changes": {"since": since_at, "items": news, "more": more},
+        }
+        return _mask(payload)
 
 
 def records() -> list[dict[str, Any]]:
     """Every goal record, masked, with ``target``. Empty fleets are left out."""
 
-    found, _empty = _walk(_now())
-    return _mask(found)
+    with _reading():
+        found, _empty = _walk(_now())
+        return _mask(found)
 
 
 def one(

@@ -95,7 +95,14 @@ export const TABLE = {
     "resume_fleet": "Resume fleet",
     "nothing_waiting": "Nothing is waiting on you.",
     "all_questions": "All questions ({n})",
-    "answered_short": "Answered, waiting for the lead"
+    "answered_short": "Answered, waiting for the lead",
+    "crumb_home": "‹ Home",
+    "goal_heading": "Goal",
+    "no_seat": "No seat.",
+    "why": "Why",
+    "none": "None.",
+    "merge_into": "Merge into {into}",
+    "questions": "Questions"
   },
   "zh": {
     "needs_you": "等你",
@@ -190,7 +197,14 @@ export const TABLE = {
     "resume_fleet": "恢复舰队",
     "nothing_waiting": "没有在等你的事。",
     "all_questions": "全部问题（{n}）",
-    "answered_short": "已答复，等 Lead"
+    "answered_short": "已答复，等 Lead",
+    "crumb_home": "‹ 首页",
+    "goal_heading": "目标",
+    "no_seat": "没有席位。",
+    "why": "原因",
+    "none": "无。",
+    "merge_into": "合并到 {into}",
+    "questions": "问题"
   }
 };
 

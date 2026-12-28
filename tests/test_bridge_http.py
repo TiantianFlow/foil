@@ -17,7 +17,7 @@ import pytest
 from foil_bridge import auth
 from foil_bridge.qr import svg
 from foil_bridge.server import open_server
-from foil_bridge.watch import diff
+from foil_bridge.watch import diff, scan
 
 from foil.bridge_cmd import read_desk_token
 from foil.cli import main
@@ -553,3 +553,20 @@ def test_overview_since_cases(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_large_change_is_one_star() -> None:
     current = {f"files/{index}.txt": 1 for index in range(501)}
     assert diff({}, current) == ["*"]
+
+
+def test_scan_records_board_files_and_skips_symlinks(tmp_path: Path) -> None:
+    board = tmp_path / "projects" / "demo" / "fleets" / "main" / "board"
+    board.mkdir(parents=True)
+    note = board / "status.md"
+    note.write_text("ok\n", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+    (board / "linked.md").symlink_to(outside)
+    work = tmp_path / "projects" / "demo" / "worktrees" / "main"
+    work.mkdir(parents=True)
+    (work / "hidden.md").write_text("no\n", encoding="utf-8")
+    found = scan(tmp_path)
+    assert "projects/demo/fleets/main/board/status.md" in found
+    assert "projects/demo/fleets/main/board/linked.md" not in found
+    assert "projects/demo/worktrees/main/hidden.md" not in found

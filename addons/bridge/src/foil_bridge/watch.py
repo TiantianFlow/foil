@@ -73,38 +73,35 @@ def scan(root: Path) -> dict[str, int]:
     found: dict[str, int] = {}
     if not root.is_dir() or root.is_symlink():
         return found
-    root_resolved = root.resolve()
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        current = Path(dirpath)
+    stack = [root]
+    while stack:
+        current = stack.pop()
         try:
             relative = current.relative_to(root)
         except ValueError:
-            dirnames[:] = []
             continue
-        kept: list[str] = []
-        for name in dirnames:
-            child = current / name
-            if child.is_symlink() or not _enter(relative, name):
-                continue
-            kept.append(name)
-        dirnames[:] = kept
-        if not _record(relative):
+        try:
+            entries = os.scandir(current)
+        except OSError:
             continue
-        for name in filenames:
-            path = current / name
-            if path.is_symlink():
-                continue
-            try:
-                relative = path.relative_to(root)
-                resolved = path.resolve()
-            except (OSError, ValueError):
-                continue
-            if relative.parts[:1] == ("bridge",) or not resolved.is_relative_to(root_resolved):
-                continue
-            try:
-                found[relative.as_posix()] = path.stat().st_mtime_ns
-            except OSError:
-                continue
+        record = _record(relative)
+        with entries:
+            for entry in entries:
+                try:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if _enter(relative, entry.name):
+                            stack.append(Path(entry.path))
+                        continue
+                    if not record or not entry.is_file(follow_symlinks=False):
+                        continue
+                    rel = relative / entry.name
+                    if rel.parts[:1] == ("bridge",):
+                        continue
+                    found[rel.as_posix()] = entry.stat(follow_symlinks=False).st_mtime_ns
+                except OSError:
+                    continue
     return found
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from importlib.resources import files
 from typing import Any
 
@@ -67,6 +68,43 @@ def mark(state: str) -> str:
     return marks().get(state, "")
 
 
+def _parse(stamp: str) -> datetime | None:
+    try:
+        return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def relative(stamp: str, lang: str = "en", now: datetime | None = None) -> str:
+    """Relative time in the same words the home uses."""
+
+    if not stamp:
+        return ""
+    then = _parse(stamp)
+    if then is None:
+        return stamp
+    moment = now or datetime.now(UTC)
+    delta = (moment - then).total_seconds()
+    age = abs(delta)
+    ahead = delta < 0
+    if age < 60:
+        return word("just_now", lang)
+    if age < 3600:
+        return word("in_minutes" if ahead else "minutes", lang, n=str(int(age // 60)))
+    if age < 86400:
+        return word("in_hours" if ahead else "hours", lang, n=str(int(age // 3600)))
+    return word("in_days" if ahead else "days", lang, n=str(int(age // 86400)))
+
+
+def duration(seconds: float, lang: str = "en") -> str:
+    age = max(0.0, float(seconds) or 0.0)
+    if age < 3600:
+        return word("duration_minutes", lang, n=str(max(1, int(age // 60))))
+    if age < 86400:
+        return word("duration_hours", lang, n=str(int(age // 3600)))
+    return word("duration_days", lang, n=str(int(age // 86400)))
+
+
 def reason_line(record: dict[str, Any], lang: str = "en") -> str:
     """One reason sentence from an overview record. Codes come from words.js."""
 
@@ -103,11 +141,11 @@ def reason_line(record: dict[str, Any], lang: str = "en") -> str:
             reason,
             lang,
             on=str(wait.get("on") or ""),
-            time=str(wait.get("check_at") or ""),
+            time=relative(str(wait.get("check_at") or ""), lang),
         )
     if reason == "check_overdue":
         stamp = str(wait.get("check_at") or record.get("since") or "")
-        return word("check_overdue", lang, time=stamp)
+        return word("check_overdue", lang, time=relative(stamp, lang))
     if reason == "seat_down":
         seat = ""
         for alert in alerts:
@@ -116,7 +154,11 @@ def reason_line(record: dict[str, Any], lang: str = "en") -> str:
                 break
         return word("seat_down", lang, seat=seat or str(first.get("seat") or ""))
     if reason == "question":
-        return word("question", lang, time=str(record.get("since") or ""))
+        return word("question", lang, time=relative(str(record.get("since") or ""), lang))
     if reason == "quiet":
-        return word("quiet", lang, duration="")
+        since = _parse(str(record.get("since") or ""))
+        seconds = 0.0
+        if since is not None:
+            seconds = max(0.0, (datetime.now(UTC) - since).total_seconds())
+        return word("quiet", lang, duration=duration(seconds, lang))
     return word(reason, lang)
