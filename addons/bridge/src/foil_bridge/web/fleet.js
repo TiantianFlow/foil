@@ -167,7 +167,7 @@ function answered(button) {
   for (const node of card.querySelectorAll("[data-answer], [data-send]")) node.remove();
   const note = document.createElement("p");
   note.dataset.answered = "yes";
-  note.textContent = "answered, waiting for lead";
+  note.textContent = "Answered, waiting for the lead";
   card.append(note);
 }
 
@@ -198,7 +198,38 @@ for (const button of document.querySelectorAll("[data-send]")) {
   });
 }
 
+function timelineDays() {
+  const list = document.querySelector("#timeline-list");
+  if (!list) return;
+  const items = [...list.querySelectorAll("li[data-time]")];
+  if (!items.length) return;
+  const groups = [];
+  let current = "";
+  for (const item of items) {
+    const stamp = item.dataset.time || "";
+    const day = stamp ? new Date(stamp).toLocaleDateString() : "";
+    if (day !== current) {
+      current = day;
+      groups.push({ day, items: [] });
+    }
+    groups[groups.length - 1].items.push(item);
+  }
+  list.replaceChildren();
+  for (const group of groups) {
+    const wrap = document.createElement("li");
+    wrap.className = "timeline-day";
+    const heading = document.createElement("p");
+    heading.className = "quiet";
+    heading.textContent = group.day;
+    const inner = document.createElement("ol");
+    for (const item of group.items) inner.append(item);
+    wrap.append(heading, inner);
+    list.append(wrap);
+  }
+}
+
 goal();
+timelineDays();
 
 // Warm the fetch now, after every listener above is bound.
 recover();

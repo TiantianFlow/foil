@@ -1,0 +1,237 @@
+"""Bridge overview page: language, since-you-left, refresh, and widths."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from playwright.sync_api import Browser, expect, sync_playwright
+
+from foil.store import fleet_dir
+from tests.playwright_launch import chromium_launch_options
+from tests.test_answer import _question
+from tests.test_bridge_phone import VIEW, _home, _served, _store, _three
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as playwright:
+        launched = playwright.chromium.launch(**chromium_launch_options())
+        yield launched
+        launched.close()
+
+
+def test_home_has_no_side_scroll_at_the_four_widths_and_both_schemes(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            for width in (320, 360, 390, 430):
+                for scheme in ("light", "dark"):
+                    context = browser.new_context(
+                        viewport={"width": width, "height": 740},
+                        color_scheme=scheme,
+                    )
+                    page = context.new_page()
+                    page.goto(f"{origin}/?token={token}")
+                    page.wait_for_function("() => typeof window.loadHome === 'function'")
+                    expect(page.locator("#goals-heading")).to_have_text("Goals")
+                    assert page.evaluate("() => document.scrollingElement.scrollWidth") <= width
+                    context.close()
+
+
+def test_home_words_follow_the_browser_language(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            english = browser.new_context(viewport=VIEW, locale="en-US")
+            page = english.new_page()
+            page.goto(f"{origin}/?token={token}")
+            expect(page.locator("#goals-heading")).to_have_text("Goals")
+            expect(page.locator("html")).to_have_attribute("lang", "en")
+            english.close()
+            chinese = browser.new_context(viewport=VIEW, locale="zh-CN")
+            page = chinese.new_page()
+            page.goto(f"{origin}/?token={token}")
+            expect(page.locator("#goals-heading")).to_have_text("目标")
+            expect(page.locator("html")).to_have_attribute("lang", "zh")
+            expect(page.locator("ul.fleets .state-mark").first).to_contain_text("等你")
+            chinese.close()
+
+
+def test_since_you_left_survives_a_refresh_and_starts_after_ten_minutes(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.evaluate(
+                """() => {
+                  const iso = (ms) => new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, "Z");
+                  const now = Date.now();
+                  localStorage.setItem("foil.last", iso(now - 60 * 1000));
+                  localStorage.setItem("foil.seen", iso(now - 2 * 3600 * 1000));
+                }"""
+            )
+            board = fleet_dir(repo, "main") / "board" / "status.md"
+            text = board.read_text(encoding="utf-8")
+            board.write_text(text.replace("state: working", "state: blocked"), encoding="utf-8")
+            page.reload()
+            expect(page.locator("#since-you-left")).to_be_visible()
+            listed = page.locator("#since-items").inner_text()
+            page.reload()
+            expect(page.locator("#since-you-left")).to_be_visible()
+            expect(page.locator("#since-items")).to_contain_text(listed.split("\n")[0])
+            page.locator("#since-got-it").click()
+            expect(page.locator("#since-you-left")).to_be_hidden()
+            page.evaluate(
+                """() => {
+                  const at = localStorage.getItem("foil.last");
+                  const then = new Date(Date.parse(at) - 11 * 60 * 1000)
+                    .toISOString().replace(/\\.\\d{3}Z$/, "Z");
+                  localStorage.setItem("foil.last", then);
+                }"""
+            )
+            board.write_text(text.replace("state: working", "state: done"), encoding="utf-8")
+            page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+            page.reload()
+            expect(page.locator("#since-you-left")).to_be_visible()
+
+
+def test_fifty_events_load_the_home_once(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(viewport=VIEW)
+            context.add_init_script(
+                """
+                window.__sources = [];
+                const Orig = window.EventSource;
+                window.EventSource = function (url) {
+                  const source = new Orig(url);
+                  window.__sources.push(source);
+                  return source;
+                };
+                window.EventSource.prototype = Orig.prototype;
+                """
+            )
+            page = context.new_page()
+            page.goto(f"{origin}/?token={token}")
+            page.wait_for_function("() => typeof window.loadHome === 'function'")
+            page.wait_for_function("() => !document.querySelector('#fleets .loading')")
+            expect(page.locator("#goals-heading")).to_have_text("Goals")
+            loads = {"n": 0}
+
+            def _count(route) -> None:
+                loads["n"] += 1
+                route.continue_()
+
+            page.route("**/v1/overview**", _count)
+            page.evaluate(
+                """() => {
+                  const source = window.__sources[0];
+                  for (let i = 0; i < 50; i += 1) {
+                    source.onmessage({ data: "{}" });
+                  }
+                }"""
+            )
+            page.wait_for_timeout(1200)
+            assert loads["n"] == 1
+            context.close()
+
+
+def test_a_draft_survives_refresh_and_stale_and_401(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            field = page.locator("#questions textarea").first
+            field.fill("keep this draft")
+            field.focus()
+            page.evaluate("() => window.loadHome()")
+            expect(field).to_have_value("keep this draft")
+            page.route("**/v1/overview**", lambda route: route.abort("failed"))
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#fleets [data-stale]")).to_be_visible()
+            expect(field).to_have_value("keep this draft")
+            page.unroute("**/v1/overview**")
+            page.route("**/v1/overview**", lambda route: route.fulfill(status=401, body=b""))
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#lede")).to_contain_text("This machine refused the page.")
+            expect(field).to_have_value("keep this draft")
+
+
+def test_a_long_ask_stays_short_until_the_card_is_opened(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    ask = (
+        "Please decide whether the opening paragraph should stay, and then say why "
+        "the reader needs that sentence, with the harm named in the first line. "
+        "Keep the existing names. Do not add a second question in the same card, "
+        "and do not paste the rest of the note into the ask. The person answering "
+        "should see this whole text only after they open the card on the home. "
+        "Until then the list stays short enough to scan on a phone screen. "
+        "This invented ask is longer than seven hundred characters so the home "
+        "cannot fill the list with the raw question. Count the letters if needed: "
+        "the record keeps every character, and the card shows the first sentence. "
+        "The extra clause is only here so the invented ask is at least 707 characters."
+    )
+    assert len(ask) >= 707
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        board = fleet_dir(repo, "main") / "board" / "status.md"
+        text = board.read_text(encoding="utf-8")
+        board.write_text(text.replace("Which reading?", ask), encoding="utf-8")
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            payload = page.evaluate(
+                """async (token) => {
+                  const response = await fetch("/v1/overview", {
+                    headers: { Authorization: "Bearer " + token },
+                  });
+                  return response.json();
+                }""",
+                token,
+            )
+            asks = [
+                question["ask"]
+                for goal in payload["goals"]
+                for question in goal["questions"]
+                if question["id"] == "reading"
+            ]
+            assert asks == [ask]
+            card = page.locator("#questions article.card").first
+            expect(card.locator("a.ask")).not_to_have_text(ask)
+            assert ask[-40:] not in card.inner_text()
+            expect(card.get_by_role("button", name="keep")).to_be_hidden()
+            card.get_by_role("button", name="Show full question").click()
+            expect(card).to_contain_text(ask)
+            expect(card.get_by_role("button", name="keep")).to_be_visible()
+
+
+def test_goal_page_shows_the_timeline(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.locator("ul.fleets a.row").first.click()
+            expect(page.locator("#timeline")).to_be_visible()
+            expect(page.locator("#timeline h2")).to_have_text("Timeline")
+            chinese = browser.new_context(viewport=VIEW, locale="zh-CN")
+            other = chinese.new_page()
+            other.goto(
+                f"{origin}/evidence?target=projects/{key}/fleets/main&token={token}"
+            )
+            expect(other.locator("html")).to_have_attribute("lang", "zh")
+            expect(other.locator("#timeline h2")).to_have_text("经过")
+            chinese.close()

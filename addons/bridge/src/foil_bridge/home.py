@@ -34,7 +34,7 @@ from foil.merge import merged_mark
 from foil.project import checkout_for_key, store_root
 from foil.store import MAX_BYTES, SAFE_ID, fleet_dir
 from foil.tmux import TmuxError
-from foil_bridge import controls, settings, state
+from foil_bridge import controls, settings
 from foil_bridge.transcript import mask
 
 BODY_CAP = 8 * 1024
@@ -443,101 +443,6 @@ def _shown_fleets() -> tuple[list[dict[str, Any]], dict[tuple[str, str], dict[st
     return groups, facts
 
 
-def brief(
-    root: Path,
-    groups: list[dict[str, Any]] | None = None,
-    facts: dict[tuple[str, str], dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """The phone summary: fleet rows with a word, a reason and seats.
-
-    The facts come from the grouping walk already run for the home. Nothing
-    here is stored and no model runs. ``next`` is the recorded next step for
-    a fleet, when ``log.md`` has one.
-    """
-
-    if groups is None or facts is None:
-        groups, facts = _shown_fleets()
-    proposals = _proposals(root)
-    questions: dict[tuple[str, str], int] = {}
-    asks: dict[tuple[str, str], dict[str, str]] = {}
-    for card in question_cards():
-        if card["state"] != "open":
-            continue
-        key = (card["project"], card["fleet"])
-        questions[key] = questions.get(key, 0) + 1
-        asks.setdefault(key, {"id": card["id"], "ask": card["ask"]})
-    asked: dict[tuple[str, str], int] = {}
-    for item in proposals:
-        key = (item["project"], item["fleet"])
-        asked[key] = asked.get(key, 0) + 1
-    steps: dict[tuple[str, str], str] = {}
-    for section in master_log(root)["fleets"]:
-        key = (section["project"], section["fleet"])
-        if section["next"]:
-            steps[key] = section["next"][0]
-    total = 0
-    fleets = []
-    for group in groups:
-        for row in group["fleets"]:
-            key = (group["project"], row["fleet"])
-            package = facts.get(key)
-            open_count = questions.get(key, 0)
-            merge = bool(asked.get(key, 0))
-            total += open_count
-            targets = _current(
-                merge_directory(root, group["project"], row["fleet"]).parent,
-                [item for item in proposals if (item["project"], item["fleet"]) == key],
-            )
-            # A proposal a success already ran is spent, not a new approval.
-            shown = state.row(
-                row["fleet"],
-                group["project"],
-                row["rank"],
-                package,
-                open_questions=open_count,
-                merge=bool(targets),
-                ask=asks.get(key, {}).get("ask", ""),
-            )
-            shown["target"] = row["target"]
-            shown["merge_targets"] = targets
-            shown["kind"] = row["kind"]
-            shown["title"] = row["title"]
-            shown["next"] = steps.get(key, "")
-            shown["questions"] = open_count
-            shown["id"] = asks.get(key, {}).get("id", "")
-            shown["merge"] = bool(targets)
-            shown["merge_count"] = merge
-            fleets.append(shown)
-    return {"fleets": fleets, "questions": total}
-
-
-def fleet_summary(root: Path, project: str, fleet: str) -> dict[str, Any]:
-    """One fleet's phone summary: the same row Home shows, plus its merge."""
-
-    for row in brief(root)["fleets"]:
-        if row["project"] == project and row["fleet"] == fleet:
-            return row
-    return {
-        "fleet": fleet,
-        "project": project,
-        "rank": None,
-        "kind": "",
-        "title": "",
-        "state": "State unavailable",
-        "headline": "State unavailable",
-        "mark": state.MARKS["State unavailable"],
-        "reason": "",
-        "waiting": False,
-        "seats": [],
-        "target": f"projects/{project}/fleets/{fleet}",
-        "next": "",
-        "questions": 0,
-        "merge": False,
-        "merge_targets": [],
-        "merge_count": False,
-    }
-
-
 def _merge_targets(root: Path, project: str, fleet: str) -> list[dict[str, str]]:
     """Merge proposals for this fleet: mail id and the target it names."""
 
@@ -666,13 +571,12 @@ def snapshot() -> dict[str, Any]:
                 question["links"] = links_in(evidence)
         questions.append(question)
     tail = pane_tail(root) if running else ""
-    groups, facts = _shown_fleets()
+    groups, _facts = _shown_fleets()
     return {
         "messages": messages,
         "working": {"running": running, "tail": tail},
         "questions": questions,
         "fleets": groups,
-        "summary": brief(root, groups, facts),
         "log": master_log(root),
         "watches": shown_watches(root),
         "modes": shown_modes(root),

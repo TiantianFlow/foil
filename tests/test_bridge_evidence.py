@@ -208,8 +208,7 @@ def test_pages_list_fleets_a_fleet_a_file_and_a_seat(
             # Each listed fleet carries Home's word and Home's short reason,
             # which for a waiting fleet is the short ask.
             assert b"Waiting for you" in body
-            assert b"Ship it?" in body
-            assert b"Done" in body
+            assert b"Finished" in body
             assert b"Secrets are masked as a best effort." in body
 
             status, body = _open(port, token, f"projects/{key}/fleets/main")
@@ -291,9 +290,9 @@ def test_the_requirements_describe_the_project_page_that_is_printed() -> None:
     assert "`No inbox item.`" not in text
     assert "its rank, its kind, and its title" not in text
     assert (
-        "shown with the same state word\nand mark Home shows (`Working`, "
-        "`Waiting for you`, `Paused`, `Stuck`,\n`Done`, or `State unavailable`) "
-        "and the same short reason."
+        "shown with the same state word and mark Home shows (`Waiting for you`,\n"
+        "`Moving`, `Waiting on others`, `Stopped`, `Finished`, or `Can't tell`) and\n"
+        "the same short reason."
     ) in text
 
 

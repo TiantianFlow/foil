@@ -485,6 +485,71 @@ def test_doctor_is_clear_when_the_page_answers_401(
         ]
 
 
+def test_overview_refuses_a_missing_token_a_wrong_host_and_post(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        status, body = _request(port, "GET", "/v1/overview")
+        assert status == 401 and body == b""
+        status, body = _request(
+            port, "GET", "/v1/overview", token=token, headers={"Host": "evil.example"}
+        )
+        assert status == 403 and body == b""
+        status, body = _request(
+            port,
+            "POST",
+            "/v1/overview",
+            token=token,
+            headers=_origin(port),
+            body={},
+        )
+        assert status == 404 and body == b""
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        payload = json.loads(body)
+        assert set(payload) == {
+            "at",
+            "goals",
+            "finished_more",
+            "empty",
+            "approvals",
+            "changes",
+        }
+        status, body = _request(port, "HEAD", "/v1/overview", token=token)
+        assert status == 200 and body == b""
+        status, body = _request(port, "GET", "/v1/home", token=token)
+        assert status == 200
+        assert "summary" not in json.loads(body)
+
+
+def test_overview_since_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        status, body = _request(port, "GET", "/v1/overview?since=yesterday", token=token)
+        assert status == 400
+        assert json.loads(body)["error"] == "foil: since is YYYY-MM-DDTHH:MM:SSZ"
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        payload = json.loads(body)
+        at = payload["at"]
+        missing = payload["changes"]["since"]
+        status, body = _request(
+            port, "GET", "/v1/overview?since=2020-01-01T00:00:00Z", token=token
+        )
+        assert status == 200
+        old = json.loads(body)
+        assert old["changes"]["since"] == missing
+        future = "2099-01-01T00:00:00Z"
+        status, body = _request(port, "GET", f"/v1/overview?since={future}", token=token)
+        assert status == 200
+        ahead = json.loads(body)
+        assert ahead["changes"]["since"] == ahead["at"]
+        assert at.endswith("Z")
+
+
 def test_a_large_change_is_one_star() -> None:
     current = {f"files/{index}.txt": 1 for index in range(501)}
     assert diff({}, current) == ["*"]

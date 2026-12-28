@@ -897,7 +897,7 @@ def test_a_card_link_opens_that_question(
             page.goto(f"{origin}/?token={token}&card={quote(goal, safe='')}")
             expect(page.locator("#opened article")).to_have_count(1)
             with page.expect_response(
-                lambda response: response.url.endswith("/v1/home")
+                lambda response: "/v1/overview" in response.url
                 and response.request.method == "GET"
             ):
                 stamp = time.time() + 2
@@ -908,7 +908,7 @@ def test_a_card_link_opens_that_question(
                 "---\ncontract: status/v1\nstate: working\n---\n", encoding="utf-8"
             )
             with page.expect_response(
-                lambda response: response.url.endswith("/v1/home")
+                lambda response: "/v1/overview" in response.url
                 and response.request.method == "GET"
             ):
                 stamp = time.time() + 4

@@ -29,6 +29,7 @@ from foil_bridge import (
     evidence,
     home,
     mcp,
+    overview,
     push,
     quote,
     settings,
@@ -63,6 +64,7 @@ _SHELL = {
     "/fleet.js": ("fleet.js", "text/javascript", "max-age=0"),
     "/quote.js": ("quote.js", "text/javascript", "max-age=0"),
     "/recover.js": ("recover.js", "text/javascript", "max-age=0"),
+    "/words.js": ("words.js", "text/javascript", "max-age=0"),
     "/offline": ("offline.html", "text/html", "max-age=0"),
 }
 _PAGE_POLICY = (
@@ -288,6 +290,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/home" and method in {"GET", "HEAD"}:
             self._call(home.snapshot)
+            return
+        if path == "/v1/overview" and method in {"GET", "HEAD"}:
+            query = parse_qs(urlsplit(self.path).query)
+            since = (query.get("since") or [""])[-1]
+            self._call(lambda: overview.snapshot(since))
             return
         if path == "/v1/send" and method == "POST":
             self._send_message()
@@ -795,7 +802,8 @@ class Handler(BaseHTTPRequestHandler):
         level = (query.get("level") or ["summary"])[-1]
         try:
             model = evidence.page(target, level)
-            body = None if model is None else evidence_html(model, token)
+            lang = self.headers.get("Accept-Language", "")
+            body = None if model is None else evidence_html(model, token, lang)
         except (OSError, UnicodeDecodeError, UnicodeEncodeError, ValueError):
             self._send(404, b"")
             return

@@ -112,7 +112,7 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             page.route(
-                "**/v1/home",
+                "**/v1/overview**",
                 lambda route: route.fulfill(status=500, body="no"),
             )
             page.goto(f"{origin}/?token={token}")
@@ -125,7 +125,7 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
             expect(page.locator("#fleets")).to_contain_text("Try again")
             expect(page.locator("#lede")).to_have_text("This machine refused the page.")
             expect(page.locator("body")).not_to_contain_text("Check Tailscale")
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
             held = {"go": False}
 
             def _hold(route) -> None:
@@ -133,38 +133,39 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                     page.wait_for_timeout(20)
                 route.continue_()
 
-            page.route("**/v1/home", _hold)
+            page.route("**/v1/overview**", _hold)
             page.locator("#questions").get_by_role("button", name="Try again").click()
             expect(page.locator("#fleets")).to_have_text("Loading.")
             expect(page.locator("#thread")).to_have_text("Loading.")
             held["go"] = True
             expect(page.locator("#fleets")).not_to_have_text("Loading.")
             expect(page.locator("#lede")).not_to_have_text("This machine refused the page.")
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
             order = {"n": 0}
 
             def _stale(route) -> None:
                 order["n"] += 1
                 which = order["n"]
-                if which == 1:
-                    route.fulfill(
-                        status=200,
-                        content_type="application/json",
-                        body='{"fleets":[],"messages":[],"questions":[],'
-                        '"watches":[],"modes":[],"log":{"fleets":[]},'
-                        '"working":{"running":false,"tail":""}}',
-                    )
-                    return
+                empty = (
+                    '{"at":"2026-12-28T14:31:00Z","goals":[],"finished_more":0,'
+                    '"empty":0,"approvals":[],"changes":{"since":"2026-12-21T14:31:00Z",'
+                    '"items":[],"more":0}}'
+                )
+                newer = (
+                    '{"at":"2026-12-28T14:31:00Z","goals":[{"project":"kept","fleet":"newer",'
+                    '"title":"newer","state":"moving","reason":"lead",'
+                    '"target":"projects/kept/fleets/newer","questions":[],'
+                    '"running":[],"alerts":[]}],"finished_more":0,"empty":0,'
+                    '"approvals":[],"changes":{"since":"2026-12-21T14:31:00Z",'
+                    '"items":[],"more":0}}'
+                )
                 route.fulfill(
                     status=200,
                     content_type="application/json",
-                    body='{"fleets":[{"project":"kept","fleets":[{"fleet":"newer",'
-                    '"rank":null,"kind":"","title":"","target":"projects/kept/fleets/newer"}]}],'
-                    '"messages":[],"questions":[],"watches":[],"modes":[],'
-                    '"log":{"fleets":[]},"working":{"running":false,"tail":""}}',
+                    body=empty if which == 1 else newer,
                 )
 
-            page.route("**/v1/home", _stale)
+            page.route("**/v1/overview**", _stale)
             page.evaluate(
                 """async () => {
                   const older = window.loadHome();
@@ -174,11 +175,11 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                 }"""
             )
             expect(page.locator("#fleets")).to_contain_text("newer")
-            expect(page.locator("#fleets")).to_contain_text("State unavailable")
-            expect(page.locator("#fleets")).not_to_contain_text("No fleet.")
-            page.unroute("**/v1/home")
+            expect(page.locator("#fleets")).to_contain_text("Moving")
+            expect(page.locator("#fleets")).not_to_contain_text("No goal.")
+            page.unroute("**/v1/overview**")
             page.route(
-                "**/v1/home",
+                "**/v1/overview**",
                 lambda route: route.fulfill(
                     status=200, content_type="application/json", body="null"
                 ),
@@ -186,12 +187,11 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
             expect(page.locator("#fleets")).to_contain_text("Try again")
-            # The drawn answer stands as historical, above the recovery, and is
-            # not blanked; the section keeps saying why it is out of date.
             expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
-            expect(page.locator("#questions [data-stale]")).to_be_visible()
+            expect(page.locator("#fleets [data-stale]")).to_be_visible()
             expect(page.locator("#fleets")).not_to_contain_text("Loading.")
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
+            page.get_by_role("tab", name="More").click()
             page.route(
                 "**/v1/home",
                 lambda route: route.fulfill(
@@ -202,12 +202,11 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                     '"working":{"running":false,"tail":""}}',
                 ),
             )
-            page.evaluate("() => window.loadHome()")
+            page.evaluate("() => window.loadConversation()")
             expect(page.locator("#watches")).to_contain_text("The result could not be loaded.")
             expect(page.locator("#watches")).to_contain_text("Try again")
-            expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
-            expect(page.locator("#fleets")).not_to_have_text("No fleet.")
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
+            page.get_by_role("tab", name="Conversation").click()
             page.route(
                 "**/v1/home",
                 lambda route: route.fulfill(
@@ -220,58 +219,24 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                     '"working":{"running":false,"tail":""}}',
                 ),
             )
-            page.evaluate("() => window.loadHome()")
+            page.evaluate("() => window.loadConversation()")
             assert errors == []
-            for section in ("#fleets", "#plan", "#watches", "#modes", "#thread"):
-                expect(page.locator(section)).to_contain_text("The result could not be loaded.")
-                expect(page.locator(section)).to_contain_text("Try again")
-            expect(page.locator("#questions")).to_contain_text("The result could not be loaded.")
-            page.unroute("**/v1/home")
+            expect(page.locator("#thread")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("#thread")).to_contain_text("Try again")
+            page.unroute("**/v1/overview**")
+            page.get_by_role("tab", name="Home").click()
             page.route(
-                "**/v1/home",
+                "**/v1/overview**",
                 lambda route: route.fulfill(
                     status=200,
                     content_type="application/json",
-                    body='{"fleets":[],"messages":[],"questions":[{"project":"p","id":"q",'
-                    '"links":[{"target":"t","path":{}}]}],'
-                    '"watches":[],"modes":[],"log":{"fleets":[]},'
-                    '"working":{"running":false,"tail":""}}',
-                ),
-            )
-            page.evaluate("() => window.loadHome()")
-            assert errors == []
-            for section in ("#questions", "#fleets", "#plan", "#watches", "#modes", "#thread"):
-                expect(page.locator(section)).to_contain_text("The result could not be loaded.")
-                expect(page.locator(section)).to_contain_text("Try again")
-            expect(page.locator("body")).not_to_contain_text("[object Object]")
-            page.unroute("**/v1/home")
-            page.route(
-                "**/v1/home",
-                lambda route: route.fulfill(
-                    status=200,
-                    content_type="application/json",
-                    body='{"fleets":[{"project":"kept","fleets":[{"fleet":"main",'
-                    '"rank":{},"kind":"task","title":"one","target":"projects/kept/fleets/main"}]}],'
-                    '"messages":[],"questions":[],"watches":[],"modes":[],'
-                    '"log":{"fleets":[]},"working":{"running":false,"tail":""}}',
-                ),
-            )
-            page.evaluate("() => window.loadHome()")
-            assert errors == []
-            for section in ("#questions", "#fleets", "#plan", "#watches", "#modes", "#thread"):
-                expect(page.locator(section)).to_contain_text("The result could not be loaded.")
-                expect(page.locator(section)).to_contain_text("Try again")
-            expect(page.locator("body")).not_to_contain_text("[object Object]")
-            page.unroute("**/v1/home")
-            page.route(
-                "**/v1/home",
-                lambda route: route.fulfill(
-                    status=200,
-                    content_type="application/json",
-                    body='{"fleets":[],"messages":[],"questions":[{"project":"p","fleet":"main",'
-                    '"id":"q1","ask":"Which?","state":"open","options":[],"links":[]}],'
-                    '"watches":[],"modes":[],"log":{"fleets":[]},'
-                    '"working":{"running":false,"tail":""}}',
+                    body='{"at":"2026-12-28T14:31:00Z","goals":[{"project":"p","fleet":"main",'
+                    '"title":"Ship it","state":"needs_you","reason":"question",'
+                    '"target":"projects/p/fleets/main","questions":[{"id":"q1","ask":"Which?",'
+                    '"state":"open","owner":"human","options":[],"links":[]}],'
+                    '"running":[],"alerts":[]}],"finished_more":0,"empty":0,'
+                    '"approvals":[],"changes":{"since":"2026-12-21T14:31:00Z",'
+                    '"items":[],"more":0}}',
                 ),
             )
             page.evaluate("() => window.loadHome()")
@@ -323,7 +288,9 @@ def test_home_answers_on_a_tap_and_leaves_a_card_until_then(
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "auto"
             _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
-            expect(page.get_by_text("answered, waiting for lead")).to_be_visible()
+            expect(
+                page.get_by_text("Answered, waiting for the lead", exact=True)
+            ).to_be_visible()
             mail = _lead_mail(repo)[0].read_text(encoding="utf-8")
             assert mail.split("---", 2)[2].lstrip("\n").startswith("question: reading\n")
             _one_tap(page, "Conversation")
@@ -713,7 +680,7 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             expect(
                 page.locator("#questions").get_by_text("Which reading?", exact=True).first
             ).to_be_visible()
-            page.get_by_role("link", name=f"{key} main Waiting for you").click()
+            page.locator("ul.fleets a.row").first.click()
             expect(page.get_by_role("button", name="Merge this fleet")).to_be_visible()
             page.get_by_role("button", name="Merge this fleet").click()
             expect(page.get_by_role("button", name="Merged.", exact=True)).to_be_visible()
@@ -730,7 +697,9 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             assert _lead_mail(repo) == []
             _one_tap(page, "Home")
             page.get_by_role("button", name="keep", exact=True).click()
-            expect(page.get_by_text("answered, waiting for lead")).to_be_visible()
+            expect(
+                page.get_by_text("Answered, waiting for the lead", exact=True)
+            ).to_be_visible()
             mail = _lead_mail(repo)[0].read_text(encoding="utf-8")
             assert mail.split("---", 2)[2].lstrip("\n").startswith("question: reading\n")
         finally:
@@ -748,8 +717,8 @@ _RECOVERY = (
     "and ask for a new code."
 )
 _HOME_BODY = (
-    '{"fleets":[],"messages":[],"questions":[],"watches":[],"modes":[],'
-    '"log":{"fleets":[]},"working":{"running":false,"tail":""}}'
+    '{"at":"2026-12-28T14:31:00Z","goals":[],"finished_more":0,"empty":0,'
+    '"approvals":[],"changes":{"since":"2026-12-21T14:31:00Z","items":[],"more":0}}'
 )
 
 
@@ -769,7 +738,7 @@ def _release_home_after_recovery(page: Page, status: int) -> None:
         f"""() => {{
           const read = window.fetch.bind(window);
           window.fetch = (url, options) => {{
-            if (!String(url).includes("/v1/home")) return read(url, options);
+            if (!String(url).includes("/v1/overview")) return read(url, options);
             window.fetch = read;
             return new Promise((resolve) => {{
               window.__late = () => resolve(new Response({body}, {{
@@ -1347,7 +1316,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                 route.continue_()  # type: ignore[attr-defined]
 
             page.route("**/v1/events**", _drop_refresh)
-            page.route("**/v1/home", lambda route: route.abort("failed"))
+            page.route("**/v1/overview**", lambda route: route.abort("failed"))
             mail = foil_root(repo) / "fleets" / "main" / "board" / "mail" / "lead"
             mail.mkdir(parents=True, exist_ok=True)
             (mail / "20261202T030000Z-lead-aaaaaaaa.md").write_text(
@@ -1357,24 +1326,24 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             )
             expect(page.locator("#lede")).to_contain_text(_UNREACHABLE)
             expect(page.get_by_role("button", name="Try again")).to_be_visible()
-            expect(page.locator("#questions [data-stale]")).to_contain_text("Stale")
+            expect(page.locator("#questions [data-stale]")).to_contain_text("From ")
             expect(
                 page.locator("#questions").get_by_text("Which reading?", exact=True).first
             ).to_be_visible()
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
             page.reload()
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
             expect(page.locator("#questions [data-stale]")).to_have_count(0)
-            page.route("**/v1/home", lambda route: route.abort("failed"))
+            page.route("**/v1/overview**", lambda route: route.abort("failed"))
             page.route(
-                "**/v1/home",
+                "**/v1/overview**",
                 lambda route: route.fulfill(status=500, body=b""),
             )
             page.reload()
             expect(page.locator("#lede")).to_have_text(_REFUSAL)
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
             expect(page.locator("#questions [data-stale]")).to_have_count(0)
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
             page.unroute("**/v1/events**")
             page.goto(f"{origin}/?token={token}")
             expect(
@@ -1532,7 +1501,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                   const read = window.fetch;
                   window.fetch = function (url, options) {
                     const pending = read.call(this, url, options);
-                    if (!String(url).includes("/v1/home")) return pending;
+                    if (!String(url).includes("/v1/overview")) return pending;
                     return pending.finally(() => {
                       window.__homes += 1;
                     });

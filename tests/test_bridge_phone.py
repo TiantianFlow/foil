@@ -93,6 +93,10 @@ def _page(browser: Browser, origin: str, token: str, path: str) -> tuple[Page, l
     page.goto(f"{origin}{path}{'&' if '?' in path else '?'}token={token}")
     if path.startswith("/?"):
         page.wait_for_function("() => typeof window.loadHome === 'function'")
+        page.wait_for_function(
+            "() => !document.querySelector('#fleets .loading')"
+            " && !document.querySelector('#questions .loading')"
+        )
     else:
         page.wait_for_load_state("networkidle")
     return page, errors
@@ -165,19 +169,24 @@ def test_r1_r2_home_summary_above_the_fold_and_long_text_behind_navigation(
         _three(monkeypatch, repo)
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
-            rows = page.locator("ul.fleets a.row")
-            expect(rows).to_have_count(4)
+            rows = page.locator("#fleets ul.fleets a.row")
+            expect(rows).to_have_count(2)
+            assert LONG not in page.locator("#questions").inner_text()
             for index in range(rows.count()):
                 box = rows.nth(index).bounding_box()
                 assert box["y"] + box["height"] <= 640
-            words = page.locator("ul.fleets .state-mark")
+            words = page.locator("#fleets .state-mark")
             shown = [words.nth(i).inner_text() for i in range(words.count())]
             assert "Waiting for you" in " ".join(shown)
-            assert "Done" in " ".join(shown)
-            assert all(word.split(" ", 1)[1] in {
-                "Waiting for you", "Paused", "Stuck", "Done", "Working",
-                "State unavailable",
-            } for word in shown)
+            page.locator("#finished-fold summary").click()
+            finished = page.locator("#finished .state-mark")
+            assert finished.count() >= 1
+            assert "Finished" in finished.first.inner_text()
+            allowed = {
+                "Waiting for you", "Moving", "Waiting on others",
+                "Stopped", "Finished", "Can't tell",
+            }
+            assert all(word.split(" ", 1)[1] in allowed for word in shown)
             for selector in ("#thread", "#plan", "#watches", "#modes", "#notify"):
                 expect(page.locator(selector)).to_be_hidden()
             page.get_by_role("tab", name="Conversation").click()
@@ -194,9 +203,8 @@ def test_r3_r4_empty_and_nothing_needs_you_states_and_no_side_scroll(
     with _store(monkeypatch), _served(monkeypatch) as (_server, origin, token):
         page = _home(browser, origin, token)
         expect(page.locator("#needs-you")).to_contain_text("Nothing needs you.")
-        words = page.locator("ul.fleets .state-mark")
-        assert words.count() >= 1
-        expect(page.locator("#fleet-count")).to_contain_text("fleet")
+        expect(page.locator("#fleets")).to_contain_text("No goal.")
+        expect(page.locator("#goals-heading")).to_have_text("Goals")
         assert page.evaluate("() => document.scrollingElement.scrollWidth") <= 360
         page.get_by_role("tab", name="Conversation").click()
         assert page.evaluate("() => document.scrollingElement.scrollWidth") <= 360
@@ -251,7 +259,7 @@ def test_r5_r6_fleet_summary_above_the_fold_and_detail_behind(
             page.wait_for_load_state("networkidle")
             page.wait_for_selector("[data-answered=yes]")
             expect(page.locator("[data-answered=yes]").first).to_contain_text(
-                "answered, waiting for lead"
+                "Answered, waiting for the lead"
             )
             expect(page.locator(".fleet-ask")).to_have_count(0)
             assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
@@ -280,15 +288,9 @@ def test_r5_r6_fleet_summary_above_the_fold_and_detail_behind(
             assert page.evaluate("() => document.scrollingElement.scrollWidth") <= 360
 
 
-def _rows(home_model: dict) -> dict[tuple[str, str], dict]:
-    return {(row["project"], row["fleet"]): row for row in home_model["fleets"]}
-
-
 def test_the_summary_says_what_needs_you_and_keeps_the_file_state(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
-    from foil_bridge import home as model
-
     with _store(monkeypatch) as repo:
         key, _other = _three(monkeypatch, repo)
         # A spent merge: the fleet already recorded this proposal as merged.
@@ -309,19 +311,16 @@ def test_the_summary_says_what_needs_you_and_keeps_the_file_state(
             "    evidence: board/status.md\n    owner: human\n"
             "---\n\n## Mandate\n\nIndex the glossary.\n",
         )
-        rows = _rows(model.brief(model.directory()))
+        from foil_bridge.overview import snapshot
+
+        payload = snapshot()
+        rows = {(row["project"], row["fleet"]): row for row in payload["goals"]}
         main = rows[(key, "main")]
         index = rows[(key, "index")]
-        # Finding 2: a spent merge is not waiting.
-        assert main["merge"] is False and main["merge_targets"] == []
-        assert main["state"] != "Waiting for you", main
-        # Finding 1: the reason is the short ask, not "1 question".
-        assert main["headline"] == "Waiting for you"
-        assert main["reason"].startswith("Revise the opening paragraph"), main["reason"]
-        assert main["id"] == "wording"
-        # Finding 1: a paused fleet that waits keeps Paused as its state.
-        assert index["state"] == "Paused", index
-        assert index["headline"] == "Waiting for you"
+        assert payload["approvals"] == []
+        assert main["state"] == "needs_you" and main["reason"] == "question"
+        assert main["questions"][0]["id"] == "wording"
+        assert index["state"] == "needs_you" and index["reason"] == "question"
 
         with _served(monkeypatch) as (_server, origin, token):
             # Finding 1: the fleet state line shows the file state, with the
@@ -332,9 +331,8 @@ def test_the_summary_says_what_needs_you_and_keeps_the_file_state(
                 token,
                 "/evidence?" + urlencode({"target": f"projects/{key}/fleets/index"}),
             )
-            expect(paused.locator("#fleet-state")).to_contain_text("Paused")
             expect(paused.locator("#fleet-state")).to_contain_text("Waiting for you")
-            assert paused.locator("#fleet-state").get_attribute("data-state") == "Paused"
+            assert paused.locator("#fleet-state").get_attribute("data-state") == "needs_you"
             paused.context.close()
             main_page, _errors = _page(
                 browser,
@@ -346,36 +344,28 @@ def test_the_summary_says_what_needs_you_and_keeps_the_file_state(
             expect(main_page.locator("#fleet-state")).to_contain_text("Waiting for you")
             expect(main_page.get_by_role("button", name="Merge this fleet")).to_have_count(0)
             main_page.context.close()
-            # Finding 1: the needs line is the short ask, a link that opens it.
             page = _home(browser, origin, token)
-            needs = page.locator("#needs-you")
-            expect(needs).to_contain_text(re.compile(r"\d+ questions?"))
-            first = [row for row in rows.values() if row["questions"] > 0][0]
-            detail = needs.locator(".needs-ask")
-            expect(detail.locator(".quiet")).to_have_text(first["fleet"] + " \u00b7 ")
-            link = detail.get_by_role("link", name=first["reason"])
+            link = page.locator("#questions a.ask[href*='fleets%2Fmain']")
             expect(link).to_be_visible()
             with page.expect_navigation():
                 link.click()
-            expect(page).to_have_url(re.compile(re.escape("#q-" + first["id"]) + "$"))
-            expect(page.locator("#q-" + first["id"])).to_be_visible()
+            expect(page.locator("#q-wording")).to_be_visible()
 
 
 def test_a_killed_seat_stays_off_the_summary_and_in_evidence(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
-    from foil_bridge import home as model
-
     with _store(monkeypatch) as repo:
         key, _other = _three(monkeypatch, repo)
         registry_path = fleet_dir(repo, "main") / "run" / "registry.json"
         payload = json.loads(registry_path.read_text(encoding="utf-8"))
         payload["seats"]["editor"]["state"] = "killed"
         registry_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
-        rows = _rows(model.brief(model.directory()))
-        main = rows[(key, "main")]
-        assert [seat["name"] for seat in main["seats"]] == ["lead"], main["seats"]
-        assert "killed" not in main["reason"].lower()
+        from foil_bridge.overview import one
+
+        main = one(key, "main")
+        assert main is not None
+        assert "killed" not in (main.get("reason") or "").lower()
         with _served(monkeypatch) as (_server, origin, token):
             page, _errors = _page(
                 browser,
@@ -559,51 +549,49 @@ def test_r13_loading_and_latest_response_wins(
     with _store(monkeypatch), _served(monkeypatch) as (_server, origin, token):
         context = browser.new_context(viewport=VIEW)
         page = context.new_page()
-        held = {"go": False}
+        held = threading.Event()
 
         def _hold(route) -> None:
-            while not held["go"]:
-                page.wait_for_timeout(20)
+            held.wait(timeout=10)
             route.continue_()
 
-        page.route("**/v1/home", _hold)
+        page.route("**/v1/overview**", _hold)
         page.goto(f"{origin}/?token={token}")
         expect(page.locator("#fleets")).to_have_text("Loading.")
-        held["go"] = True
-        expect(page.locator("#fleet-count")).to_contain_text("fleet")
-        page.unroute("**/v1/home")
+        page.wait_for_function("() => typeof window.loadHome === 'function'")
+        held.set()
+        expect(page.locator("#goals-heading")).to_have_text("Goals")
+        page.unroute("**/v1/overview**")
         order = {"n": 0}
 
         def _stale(route) -> None:
             order["n"] += 1
             which = order["n"]
             body = {
-                "fleets": [],
-                "messages": [],
-                "questions": [],
-                "watches": [],
-                "modes": [],
-                "log": {"fleets": []},
-                "working": {"running": False, "tail": ""},
+                "at": "2026-12-28T14:31:00Z",
+                "goals": [],
+                "finished_more": 0,
+                "empty": 0,
+                "approvals": [],
+                "changes": {"since": "2026-12-21T14:31:00Z", "items": [], "more": 0},
             }
             if which > 1:
-                body["fleets"] = [
+                body["goals"] = [
                     {
                         "project": "kept",
-                        "fleets": [
-                            {
-                                "fleet": "newer",
-                                "rank": None,
-                                "kind": "",
-                                "title": "",
-                                "target": "projects/kept/fleets/newer",
-                            }
-                        ],
+                        "fleet": "newer",
+                        "title": "newer",
+                        "state": "moving",
+                        "reason": "lead",
+                        "target": "projects/kept/fleets/newer",
+                        "questions": [],
+                        "running": [],
+                        "alerts": [],
                     }
                 ]
             route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
-        page.route("**/v1/home", _stale)
+        page.route("**/v1/overview**", _stale)
         page.evaluate(
             """async () => {
                   const older = window.loadHome();
@@ -635,8 +623,8 @@ def test_r14_401_is_guidance_and_sends_no_second_write(
                 route.fulfill(status=401, body=b"")
 
             page.route("**/v1/answer", _count)
-            page.route("**/v1/home", lambda route: route.fulfill(status=401, body=b""))
-            with page.expect_response("**/v1/home") as read:
+            page.route("**/v1/overview**", lambda route: route.fulfill(status=401, body=b""))
+            with page.expect_response("**/v1/overview**") as read:
                 page.reload()
             assert read.value.status == 401
             expect(page.locator("#lede")).to_contain_text(
@@ -647,10 +635,10 @@ def test_r14_401_is_guidance_and_sends_no_second_write(
             expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
             expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
             # A 401 over an already painted page keeps the rows, marked stale.
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
-            page.route("**/v1/home", lambda route: route.fulfill(status=401, body=b""))
+            page.route("**/v1/overview**", lambda route: route.fulfill(status=401, body=b""))
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
             expect(page.locator("#fleets [data-stale]")).to_be_visible()
@@ -665,35 +653,39 @@ def test_r14_401_is_guidance_and_sends_no_second_write(
 def test_r15_refusal_and_malformed_read(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
-    with _store(monkeypatch), _served(monkeypatch) as (_server, origin, token):
-        page = _home(browser, origin, token)
-        page.route("**/v1/home", lambda route: route.fulfill(status=500, body=b""))
-        page.evaluate("() => window.loadHome()")
-        expect(page.locator("#lede")).to_have_text("This machine refused the page.")
-        # An HTTP refusal is the refusal sentence; only a malformed read is
-        # "The result could not be loaded." A first read has nothing to keep.
-        expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
-        expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
-        expect(page.locator("#fleets")).to_contain_text("Try again")
-        expect(page.locator("body")).not_to_contain_text("Check Tailscale")
-        # A refusal over an already painted page keeps the rows, above the note.
-        page.unroute("**/v1/home")
-        page.wait_for_timeout(200)
-        expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
-        page.route("**/v1/home", lambda route: route.fulfill(status=500, body=b""))
-        page.evaluate("() => window.loadHome()")
-        expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
-        expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
-        expect(page.locator("#fleets [data-stale]")).to_be_visible()
-        expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
-        page.unroute("**/v1/home")
-        page.route(
-            "**/v1/home",
-            lambda route: route.fulfill(status=200, content_type="application/json", body="null"),
-        )
-        page.evaluate("() => window.loadHome()")
-        expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
-        expect(page.locator("body")).not_to_contain_text("[object Object]")
+    with _store(monkeypatch) as repo:
+        _fleet_monkey(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.route("**/v1/overview**", lambda route: route.fulfill(status=500, body=b""))
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#lede")).to_have_text("This machine refused the page.")
+            # An HTTP refusal is the refusal sentence; only a malformed read is
+            # "The result could not be loaded." A first read has nothing to keep.
+            expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
+            expect(page.locator("#fleets")).to_contain_text("Try again")
+            expect(page.locator("body")).not_to_contain_text("Check Tailscale")
+            # A refusal over an already painted page keeps the rows, above the note.
+            page.unroute("**/v1/overview**")
+            page.wait_for_timeout(200)
+            expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
+            page.route("**/v1/overview**", lambda route: route.fulfill(status=500, body=b""))
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#fleets ul.fleets li").first).to_be_visible()
+            expect(page.locator("#fleets")).to_contain_text("This machine refused the page.")
+            expect(page.locator("#fleets [data-stale]")).to_be_visible()
+            expect(page.locator("#fleets")).not_to_contain_text("The result could not be loaded.")
+            page.unroute("**/v1/overview**")
+            page.route(
+                "**/v1/overview**",
+                lambda route: route.fulfill(
+                    status=200, content_type="application/json", body="null"
+                ),
+            )
+            page.evaluate("() => window.loadHome()")
+            expect(page.locator("#fleets")).to_contain_text("The result could not be loaded.")
+            expect(page.locator("body")).not_to_contain_text("[object Object]")
 
 
 def test_r16_unreachable_keeps_the_summary_and_marks_it_stale(
@@ -703,13 +695,13 @@ def test_r16_unreachable_keeps_the_summary_and_marks_it_stale(
         _fleet_monkey(monkeypatch, repo)
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
-            page.route("**/v1/home", lambda route: route.abort("failed"))
+            page.route("**/v1/overview**", lambda route: route.abort("failed"))
             page.route("**/v1/events**", lambda route: route.abort("failed"))
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#lede")).to_contain_text("This machine can't be reached")
-            expect(page.locator("#fleets [data-stale]")).to_contain_text("Stale")
+            expect(page.locator("#fleets [data-stale]")).to_contain_text("From ")
             expect(page.locator("ul.fleets a.row")).to_have_count(1)
-            page.unroute("**/v1/home")
+            page.unroute("**/v1/overview**")
             page.unroute("**/v1/events**")
             page.evaluate("() => window.loadHome()")
             expect(page.locator("#fleets [data-stale]")).to_have_count(0)
@@ -1047,7 +1039,7 @@ def test_p8b_an_answered_fleet_card_keeps_no_way_to_answer_again(
             page.wait_for_load_state("networkidle")
             summary = page.locator(".fleet-needs")
             expect(summary.locator("[data-answered=yes]")).to_contain_text(
-                "answered, waiting for lead"
+                "Answered, waiting for the lead"
             )
             expect(summary.locator(".fleet-ask")).to_have_count(0)
             # The card itself keeps the answer and drops every control. It is
@@ -1056,7 +1048,7 @@ def test_p8b_an_answered_fleet_card_keeps_no_way_to_answer_again(
             page.wait_for_selector("#q-wording [data-answered=yes]", state="visible")
             card = page.locator("#q-wording")
             expect(card.locator("[data-answered=yes]")).to_contain_text(
-                "answered, waiting for lead"
+                "Answered, waiting for the lead"
             )
             expect(card).to_contain_text("Keep the paragraph as it stands.")
             expect(card.locator("[data-answer]")).to_have_count(0)
