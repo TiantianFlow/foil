@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+from pathlib import Path
 
 import pytest
 from foil_bridge.home import parse_card
@@ -271,3 +272,19 @@ def test_a_card_whose_after_differs_from_value_is_prose() -> None:
         "card: settings\nrole: lead\nfield: permission\nvalue: ask\nbase: abcd\n\nNo.\n"
     )
     assert parsed is None
+
+
+def test_the_requirements_offer_up_and_down_beside_the_drag() -> None:
+    """Ruling 6: a touch screen cannot drag, so the page also moves rows by button."""
+
+    text = (
+        Path(__file__).resolve().parents[1] / "docs" / "requirements.md"
+    ).read_text(encoding="utf-8")
+    paragraph = text[
+        text.index("`GET /settings` is the roster.") : text.index(
+            "The mandate is the `## Mandate` section"
+        )
+    ]
+    assert "Dragging reorders on the" in paragraph
+    assert "`Up` and `Down` buttons" in paragraph
+    assert "`Apply this order`" in paragraph

@@ -4,6 +4,10 @@ Notable changes to Foil, newest first.
 
 ## Unreleased
 
+`foil --version` still prints 0.7.5.
+
+This change turns the optional Bridge page into one that works on a phone: you open it and see at a glance how every fleet is doing, then answer a question, approve a merge, or pause a fleet in one or two taps. The goal was a phone screen where the summary comes first and the long text stays behind it, without losing any action the page has today.
+
 ### Added
 
 - **Seat commits name Foil as a co-author, and you can turn that off.** A launched seat's commit in the project repository gets `Co-authored-by: Foil <177855728+TiantianFlow@users.noreply.github.com>`, so the history shows the fleet's part. A joined lead adds the same line. Attribution is on by default. `foil init` prints how to turn it off: set `"stop": true` in `attribution.json` in the store root. The star ask stays. The package was already over the 2,500-line target; this adds the hook path and the init line.
@@ -12,6 +16,10 @@ Notable changes to Foil, newest first.
 - **The live-run record explains its historical snapshot.** The November 29, 2026 results stay intact, with the known failure and later changes cited above them.
 - **Keep the files only you should change out of a seat's reach.** List paths in `protected.txt` in the project folder, such as release workflows, a license, or a lock file, and a seat's commit or push that touches one is refused, so a change there stays yours to make. A seat also can no longer push or delete a tag, delete a branch or other ref the remote already has, mirror-push, or rewrite history it already pushed, and a push of a commit authored with your personal git email is refused, so only a noreply address reaches a public history.
 - **Measure a fleet before you trust it with more.** `scripts/board_audit.py` now shows the share of subjects that passed on their first result, the failed rounds each subject took before it passed, and the messages you sent to seats per subject that passed. Those are the numbers to compare before letting more merge without you.
+
+### Changed
+
+- **The Bridge opens on a summary you can read on a phone.** Home lists each fleet in the existing project and fleet order with one word and mark for its state (`Working`, `Waiting for you`, `Paused`, `Stuck`, `Done`, `State unavailable`), one short reason, and a count of the questions waiting for you; the first ask links straight to its card. A fleet page opens the same way: the goal over two lines with `Show full goal`, its state, the waiting question, its seats, and each pending merge with `Merge this fleet`, all above the Pause dock, with `Evidence` and `Controls` behind disclosures and the long goal, decisions, journal and controls below. Three bottom tabs separate `Home`, `Conversation`, and `More` (plan, watches, modes, notifications), and the page fits a 360 CSS pixel screen with 16 px text, 44 px tap targets, keyboard focus, and roles and labels for screen readers, with no hover-only control. The state words come from a new `foil_bridge/state.py` over facts the existing inbox pass collects; `/v1/home` gains a `summary` list; `Settings` gains Up and Down buttons beside the drag rows. Files: `addons/bridge/src/foil_bridge/{state,home,evidence,pages,server}.py`, `web/{home.html,home.js,fleet.js,controls.js,settings.js,desk.css}`, `src/foil/inbox.py` (an optional facts collector; CLI output, order and JSON unchanged), `docs/requirements.md` section 12, and `tests/test_bridge_phone.py`.
 
 ## [0.7.5] - 2026-12-12
 

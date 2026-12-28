@@ -30,10 +30,11 @@ from foil.master import (
     turn_running,
     watch_items,
 )
+from foil.merge import merged_mark
 from foil.project import checkout_for_key, store_root
-from foil.store import MAX_BYTES, SAFE_ID
+from foil.store import MAX_BYTES, SAFE_ID, fleet_dir
 from foil.tmux import TmuxError
-from foil_bridge import controls, settings
+from foil_bridge import controls, settings, state
 from foil_bridge.transcript import mask
 
 BODY_CAP = 8 * 1024
@@ -418,11 +419,16 @@ def shown_modes(root: Path) -> list[dict[str, str]]:
 
 
 def shown_fleets() -> list[dict[str, Any]]:
+    return _shown_fleets()[0]
+
+
+def _shown_fleets() -> tuple[list[dict[str, Any]], dict[tuple[str, str], dict[str, Any]]]:
     groups = []
+    facts: dict[tuple[str, str], dict[str, Any]] = {}
     try:
-        found = fleet_groups()
+        found = fleet_groups(facts)
     except TmuxError:
-        return []
+        return [], {}
     for group in found:
         rows = []
         for row in group["fleets"]:
@@ -434,7 +440,174 @@ def shown_fleets() -> list[dict[str, Any]]:
                 }
             )
         groups.append({"project": group["project"], "fleets": rows})
-    return groups
+    return groups, facts
+
+
+def brief(
+    root: Path,
+    groups: list[dict[str, Any]] | None = None,
+    facts: dict[tuple[str, str], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The phone summary: fleet rows with a word, a reason and seats.
+
+    The facts come from the grouping walk already run for the home. Nothing
+    here is stored and no model runs. ``next`` is the recorded next step for
+    a fleet, when ``log.md`` has one.
+    """
+
+    if groups is None or facts is None:
+        groups, facts = _shown_fleets()
+    proposals = _proposals(root)
+    questions: dict[tuple[str, str], int] = {}
+    asks: dict[tuple[str, str], dict[str, str]] = {}
+    for card in question_cards():
+        if card["state"] != "open":
+            continue
+        key = (card["project"], card["fleet"])
+        questions[key] = questions.get(key, 0) + 1
+        asks.setdefault(key, {"id": card["id"], "ask": card["ask"]})
+    asked: dict[tuple[str, str], int] = {}
+    for item in proposals:
+        key = (item["project"], item["fleet"])
+        asked[key] = asked.get(key, 0) + 1
+    steps: dict[tuple[str, str], str] = {}
+    for section in master_log(root)["fleets"]:
+        key = (section["project"], section["fleet"])
+        if section["next"]:
+            steps[key] = section["next"][0]
+    total = 0
+    fleets = []
+    for group in groups:
+        for row in group["fleets"]:
+            key = (group["project"], row["fleet"])
+            package = facts.get(key)
+            open_count = questions.get(key, 0)
+            merge = bool(asked.get(key, 0))
+            total += open_count
+            targets = _current(
+                merge_directory(root, group["project"], row["fleet"]).parent,
+                [item for item in proposals if (item["project"], item["fleet"]) == key],
+            )
+            # A proposal a success already ran is spent, not a new approval.
+            shown = state.row(
+                row["fleet"],
+                group["project"],
+                row["rank"],
+                package,
+                open_questions=open_count,
+                merge=bool(targets),
+                ask=asks.get(key, {}).get("ask", ""),
+            )
+            shown["target"] = row["target"]
+            shown["merge_targets"] = targets
+            shown["kind"] = row["kind"]
+            shown["title"] = row["title"]
+            shown["next"] = steps.get(key, "")
+            shown["questions"] = open_count
+            shown["id"] = asks.get(key, {}).get("id", "")
+            shown["merge"] = bool(targets)
+            shown["merge_count"] = merge
+            fleets.append(shown)
+    return {"fleets": fleets, "questions": total}
+
+
+def fleet_summary(root: Path, project: str, fleet: str) -> dict[str, Any]:
+    """One fleet's phone summary: the same row Home shows, plus its merge."""
+
+    for row in brief(root)["fleets"]:
+        if row["project"] == project and row["fleet"] == fleet:
+            return row
+    return {
+        "fleet": fleet,
+        "project": project,
+        "rank": None,
+        "kind": "",
+        "title": "",
+        "state": "State unavailable",
+        "headline": "State unavailable",
+        "mark": state.MARKS["State unavailable"],
+        "reason": "",
+        "waiting": False,
+        "seats": [],
+        "target": f"projects/{project}/fleets/{fleet}",
+        "next": "",
+        "questions": 0,
+        "merge": False,
+        "merge_targets": [],
+        "merge_count": False,
+    }
+
+
+def _merge_targets(root: Path, project: str, fleet: str) -> list[dict[str, str]]:
+    """Merge proposals for this fleet: mail id and the target it names."""
+
+    shown = []
+    for item in _proposals(root):
+        if item["project"] != project or item["fleet"] != fleet:
+            continue
+        shown.append({"id": item["id"], "into": item["into"], "time": item["time"]})
+    return _current(merge_directory(root, project, fleet).parent, shown)
+
+
+def merge_directory(root: Path, project: str, fleet: str) -> Path:
+    """The fleet's run directory, for its success record. Never followed."""
+
+    try:
+        return fleet_dir(checkout_for_key(project), fleet) / "run"
+    except (FoilError, OSError):
+        return root / "missing"
+
+
+def _proposals(root: Path) -> list[dict[str, str]]:
+    found = []
+    for path in conversation(root):
+        named = mail_name(path.name)
+        if named is None or named[1] != "master":
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        matter, body = split_front_matter(text)
+        if matter is None or matter.get("contract") != "mail/v1":
+            continue
+        parsed, _prose = parse_card(body)
+        if parsed is None or parsed["action"] != "merge":
+            continue
+        found.append(
+            {
+                "id": path.name,
+                "time": named[0],
+                "project": parsed.get("project", ""),
+                "fleet": parsed.get("fleet", ""),
+                "into": parsed.get("into", ""),
+            }
+        )
+    return found
+
+
+def _current(path: Path, proposals: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Drop a proposal a later, equal success for this fleet already ran.
+
+    A success record holds only its latest ``at``, ``branch``, and ``into``
+    (``foil/merge.py``). When it follows a proposal whose target matches it,
+    or one that named no target, that proposal is spent. A different target
+    stays, because the record cannot say which one ran.
+    """
+
+    try:
+        mark = merged_mark(path)
+    except (FoilError, OSError):
+        mark = None
+    if mark is None:
+        return proposals
+    kept = []
+    for item in proposals:
+        same = item["into"] == mark["into"] or not item["into"]
+        if same and item["time"] <= mark["at"]:
+            continue
+        kept.append(item)
+    return kept
 
 
 def snapshot() -> dict[str, Any]:
@@ -493,11 +666,13 @@ def snapshot() -> dict[str, Any]:
                 question["links"] = links_in(evidence)
         questions.append(question)
     tail = pane_tail(root) if running else ""
+    groups, facts = _shown_fleets()
     return {
         "messages": messages,
         "working": {"running": running, "tail": tail},
         "questions": questions,
-        "fleets": shown_fleets(),
+        "fleets": groups,
+        "summary": brief(root, groups, facts),
         "log": master_log(root),
         "watches": shown_watches(root),
         "modes": shown_modes(root),

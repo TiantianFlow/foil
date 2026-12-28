@@ -873,6 +873,7 @@ def test_a_card_link_opens_that_question(
             expect(current).to_have_count(1)
             expect(current).to_contain_text(ASK)
             expect(page.locator("#opened")).to_be_empty()
+            page.get_by_role("tab", name="More").click()
             box = page.locator('#notify input[data-kind="question"]')
             expect(box).not_to_be_checked()
             with page.expect_response(
@@ -882,6 +883,7 @@ def test_a_card_link_opens_that_question(
                 box.check()
             assert saved.value.ok
             page.reload()
+            page.get_by_role("tab", name="More").click()
             expect(page.locator('#notify input[data-kind="question"]')).to_be_checked()
             expect(page.locator('#notify input[data-kind="seat"]')).not_to_be_checked()
             page.goto(f"{origin}/?token={token}&card={quote(card + '-gone', safe='')}")

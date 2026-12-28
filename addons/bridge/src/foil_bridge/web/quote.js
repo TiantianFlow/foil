@@ -1,7 +1,28 @@
 const token = new URLSearchParams(location.search).get("token") || "";
-const { refused, unreachable } = await import(
-  "./recover.js?token=" + encodeURIComponent(token)
-);
+
+// The fetch starts here but is not awaited: a top-level await would hold the
+// listeners below until recover.js arrived, and a tap in that window is lost.
+// A failed fetch is retried on the next use, so a page opened offline heals.
+let recovery = null;
+function recover() {
+  if (!recovery) {
+    recovery = import("./recover.js?token=" + encodeURIComponent(token)).catch((error) => {
+      recovery = null;
+      throw error;
+    });
+  }
+  return recovery;
+}
+
+async function message(target, kind) {
+  let module;
+  try {
+    module = await recover();
+  } catch {
+    return;
+  }
+  module[kind](target);
+}
 
 function headers() {
   return {
@@ -47,7 +68,7 @@ async function send(box, note) {
       }),
     });
   } catch {
-    unreachable(note);
+    await message(note, "unreachable");
     return;
   }
   let body = {};
@@ -57,7 +78,7 @@ async function send(box, note) {
     body = {};
   }
   if (response.status === 401) {
-    refused("#lede");
+    await message("#lede", "refused");
     return;
   }
   if (!response.ok) {
@@ -96,3 +117,6 @@ for (const box of document.querySelectorAll("[data-quote]")) {
     send(box, note);
   });
 }
+
+// Warm the fetch now, after the listeners above are bound.
+recover();

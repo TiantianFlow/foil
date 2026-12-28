@@ -99,7 +99,11 @@ async function run(button) {
 }
 
 if (root) {
-  for (const button of root.querySelectorAll("button")) {
+  const buttons = [
+    ...root.querySelectorAll("button"),
+    ...document.querySelectorAll(".dock button"),
+  ];
+  for (const button of buttons) {
     button.addEventListener("click", () => run(button));
     button.disabled = false;
   }
