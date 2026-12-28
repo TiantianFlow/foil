@@ -9,6 +9,7 @@ import os
 import re
 import stat
 import tempfile
+import threading
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -34,6 +35,74 @@ SEAT_FIELDS = (
     "effort",
 )
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_read_memo: threading.local = threading.local()
+
+
+@contextmanager
+def remembered_reads() -> Iterator[None]:
+    """Remember file text, bytes, and JSON for this thread until the read ends."""
+
+    outer = getattr(_read_memo, "files", None)
+    if outer is not None:
+        yield
+        return
+    _read_memo.files = {}
+    try:
+        yield
+    finally:
+        _read_memo.files = None
+
+
+def _memo() -> dict[tuple, Any] | None:
+    return getattr(_read_memo, "files", None)
+
+
+def remembered_text(path: Path, encoding: str = "utf-8") -> str:
+    memo = _memo()
+    key = ("t", str(path), encoding)
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return stored
+    try:
+        text = path.read_text(encoding=encoding)
+    except (OSError, UnicodeDecodeError) as exc:
+        if memo is not None:
+            memo[key] = exc
+        raise
+    if memo is not None:
+        memo[key] = text
+    return text
+
+
+def cached_text(path: Path, encoding: str = "utf-8") -> str | None:
+    memo = _memo()
+    if memo is None:
+        return None
+    stored = memo.get(("t", str(path), encoding))
+    return stored if isinstance(stored, str) else None
+
+
+def remembered_bytes(path: Path) -> bytes:
+    memo = _memo()
+    key = ("b", str(path))
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return stored
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        if memo is not None:
+            memo[key] = exc
+        raise
+    if memo is not None:
+        memo[key] = raw
+    return raw
+
+
 # Fleet ids also name tmux suffixes and git branches: no '.' (F20).
 FLEET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 RESERVED = ("user", "foil", "master")
@@ -289,6 +358,26 @@ def write_json(path: Path, payload: Mapping[str, Any]) -> None:
 
 
 def read_json(path: Path) -> dict[str, Any]:
+    memo = _memo()
+    key = ("j", str(path))
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return dict(stored)
+    try:
+        payload = _read_json(path)
+    except FoilError as exc:
+        if memo is not None:
+            memo[key] = exc
+        raise
+    if memo is not None:
+        memo[key] = payload
+        return dict(payload)
+    return payload
+
+
+def _read_json(path: Path) -> dict[str, Any]:
     try:
         info = path.lstat()
     except FileNotFoundError:

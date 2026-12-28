@@ -246,7 +246,62 @@ def test_a_later_status_write_does_not_hide_an_answer_before_the_log_catches_up(
     )
     (lead / f"{stamp}-user-bbbbbbbb.md").write_text(
         "---\ncontract: mail/v1\nfrom: user\nto: lead\n"
-        f"time: {answered}\n---\n\nquestion: q1\n\nnew answer\n",
+        f"time: {answered}\n---\n\nquestion: q1\nask: Ship the notes too?\n\nnew answer\n",
+        encoding="utf-8",
+    )
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\n"
+        f"updated: {later}\n"
+        "questions:\n  - Ship the notes too?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    from foil.statuslog import question_recorded
+
+    since = asked_since(fleet, "q1", "Ship the notes too?")
+    recorded = question_recorded(fleet, "q1", "Ship the notes too?")
+    assert quoted_answer(board, "q1", since, "Ship the notes too?", recorded=recorded) == (
+        "new answer"
+    )
+    capsys.readouterr()
+    assert main(["answer", "q1", "second answer"]) == 0
+    files = _lead_mail(repo)
+    assert len(files) == 1
+    assert "second answer" not in files[0].read_text(encoding="utf-8")
+
+
+def test_a_replaced_q1_stays_open_when_the_old_answer_is_after_the_last_log_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _fleet(repo, _seat("lead", window="@1"))
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    fleet = foil_root(repo) / "fleets" / "main"
+    lead = board / "mail" / "lead"
+    lead.mkdir(parents=True, exist_ok=True)
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: working\nupdated: 2026-11-01T12:00:00Z\n"
+        "questions: []\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    from datetime import UTC, datetime, timedelta
+
+    from foil.answer import quoted_answer
+    from foil.statuslog import asked_since, question_recorded, read_lines, record
+
+    record(fleet)
+    logged = read_lines(fleet)[-1]["time"]
+    logged_at = datetime.strptime(logged, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    answered = (logged_at + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    later = (logged_at + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = answered.replace("-", "").replace(":", "")
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\nupdated: 2026-12-01T12:00:00Z\n"
+        "questions:\n  - Keep the old draft?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    (lead / f"{stamp}-user-bbbbbbbb.md").write_text(
+        "---\ncontract: mail/v1\nfrom: user\nto: lead\n"
+        f"time: {answered}\n---\n\nquestion: q1\n\nold answer\n",
         encoding="utf-8",
     )
     (board / "status.md").write_text(
@@ -256,9 +311,58 @@ def test_a_later_status_write_does_not_hide_an_answer_before_the_log_catches_up(
         encoding="utf-8",
     )
     since = asked_since(fleet, "q1", "Ship the notes too?")
-    assert quoted_answer(board, "q1", since) == "new answer"
+    recorded = question_recorded(fleet, "q1", "Ship the notes too?")
+    assert quoted_answer(board, "q1", since, "Ship the notes too?", recorded=recorded) is None
     capsys.readouterr()
-    assert main(["answer", "q1", "second answer"]) == 0
+    assert main(["answer", "q1", "new answer"]) == 0
     files = _lead_mail(repo)
-    assert len(files) == 1
-    assert "second answer" not in files[0].read_text(encoding="utf-8")
+    assert len(files) == 2
+    texts = [path.read_text(encoding="utf-8") for path in files]
+    assert any("new answer" in text for text in texts)
+
+
+def test_a_logged_q1_replaced_before_the_log_catches_up_stays_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _fleet(repo, _seat("lead", window="@1"))
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    fleet = foil_root(repo) / "fleets" / "main"
+    lead = board / "mail" / "lead"
+    lead.mkdir(parents=True, exist_ok=True)
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\nupdated: 2026-12-01T12:00:00Z\n"
+        "questions:\n  - Keep the old draft?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    from datetime import UTC, datetime, timedelta
+
+    from foil.answer import quoted_answer
+    from foil.statuslog import asked_since, question_recorded, read_lines, record
+
+    record(fleet)
+    logged = read_lines(fleet)[-1]["time"]
+    logged_at = datetime.strptime(logged, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    answered = (logged_at + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    later = (logged_at + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = answered.replace("-", "").replace(":", "")
+    (lead / f"{stamp}-user-bbbbbbbb.md").write_text(
+        "---\ncontract: mail/v1\nfrom: user\nto: lead\n"
+        f"time: {answered}\n---\n\nquestion: q1\nask: Keep the old draft?\n\nold answer\n",
+        encoding="utf-8",
+    )
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\n"
+        f"updated: {later}\n"
+        "questions:\n  - Ship the notes too?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    since = asked_since(fleet, "q1", "Ship the notes too?")
+    recorded = question_recorded(fleet, "q1", "Ship the notes too?")
+    assert quoted_answer(board, "q1", since, "Ship the notes too?", recorded=recorded) is None
+    capsys.readouterr()
+    assert main(["answer", "q1", "new answer"]) == 0
+    files = _lead_mail(repo)
+    assert len(files) == 2
+    texts = [path.read_text(encoding="utf-8") for path in files]
+    assert any("new answer" in text for text in texts)

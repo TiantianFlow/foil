@@ -11,6 +11,7 @@ from foil_bridge.evidence import _fleet as fleet_page
 from foil_bridge.pages import evidence_html
 
 from foil.cli import main
+from foil.errors import FoilError
 from foil.inbox import _goal, collect_brief, fleet_groups, format_brief
 from foil.lifecycle import TmuxController
 from foil.project import foil_root
@@ -24,7 +25,29 @@ def _alive(monkeypatch: pytest.MonkeyPatch, names: set[str]) -> None:
     def matches(self: TmuxController, fleet: str, name: str, session: str, window: str) -> bool:
         return name in names
 
+    def window_facts(self: TmuxController) -> dict[str, tuple[str, str, str]]:
+        from foil.inbox import projects
+        from foil.store import fleet_ids, load_registry
+
+        found: dict[str, tuple[str, str, str]] = {}
+        for _key, root in projects():
+            for fleet in fleet_ids(root):
+                try:
+                    registry = load_registry(root, fleet)
+                except (FoilError, OSError, ValueError):
+                    continue
+                fleet_id = str(registry["fleet_id"])
+                for name, record in registry.get("seats", {}).items():
+                    if name not in names:
+                        continue
+                    window = str(record.get("window_id") or "")
+                    if window.startswith("@"):
+                        found[window] = (fleet_id, name, "0")
+        return found
+
     monkeypatch.setattr(TmuxController, "matches_window", matches)
+    monkeypatch.setattr(TmuxController, "window_facts", window_facts)
+    monkeypatch.setattr("foil.overview.TmuxController.window_facts", window_facts)
 
 
 def _registry(path: Path, seats: dict[str, dict[str, str]]) -> None:

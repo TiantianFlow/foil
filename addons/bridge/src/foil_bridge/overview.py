@@ -155,7 +155,12 @@ def _enrich(record: dict[str, Any], checkout: Path | None = None) -> dict[str, A
         answer = ""
         if row.get("state") == "answered" and board is not None and directory is not None:
             since = asked_since(directory, str(row.get("id") or ""), str(row.get("ask") or ""))
-            quoted = quoted_answer(board, str(row.get("id") or ""), since)
+            quoted = quoted_answer(
+                board,
+                str(row.get("id") or ""),
+                since,
+                str(row.get("ask") or ""),
+            )
             if quoted:
                 answer = quoted
         row["answer"] = answer

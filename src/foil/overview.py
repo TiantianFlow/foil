@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import re
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from foil.answer import quoted_answer
+from foil.answer import quoted_answer, quoted_stamp
 from foil.board import _ROOM_CHILD, _ROOM_ID, _TIME, ROOM_CONTRACTS, items_for, mail_from
 from foil.delivery import fleet_paused
 from foil.errors import FoilError
@@ -24,19 +27,30 @@ from foil.inbox import (
     projects,
 )
 from foil.journal import read_log as read_journal
-from foil.lifecycle import seat_rows
 from foil.mail_ops import undelivered
 from foil.merge import merged_mark, recorded_refusal
+from foil.presets import load_template, read_description
+from foil.project import foil_root, home_read
+from foil.runner import load_record
 from foil.statuslog import (
     asked_since,
     clean_check_at,
     clean_result,
     clean_text,
     first_seen,
+    question_recorded,
     read_lines,
     salvage,
 )
-from foil.store import SAFE_ID, fleet_dir, fleet_ids, load_registry
+from foil.store import (
+    SAFE_ID,
+    fleet_dir,
+    fleet_ids,
+    load_registry,
+    remembered_reads,
+    remembered_text,
+)
+from foil.tmux import TmuxController, TmuxError
 
 QUIET = 30 * 60
 FOLLOWUP = 7 * 24 * 60 * 60
@@ -80,6 +94,137 @@ REASON_EN = {
     "linked": "A board path is a symlink",
     "error": "This fleet could not be read",
 }
+_read: threading.local = threading.local()
+
+
+@contextmanager
+def _reading() -> Iterator[None]:
+    """One overview call: git common dirs, file text, templates, and tmux windows."""
+
+    outer = getattr(_read, "on", False)
+    with home_read(), remembered_reads():
+        if outer:
+            yield
+            return
+        _read.on = True
+        _read.templates = {}
+        _read.windows = None
+        _read.logs = {}
+        _read.parsed = {}
+        _read.tmux_failed = False
+        try:
+            yield
+        finally:
+            _read.on = False
+            _read.templates = {}
+            _read.windows = None
+            _read.logs = {}
+            _read.parsed = {}
+            _read.tmux_failed = False
+
+
+def _log_lines(directory: Path) -> list[dict[str, Any]]:
+    logs = getattr(_read, "logs", None)
+    if logs is None:
+        return read_lines(directory)
+    key = str(directory)
+    if key not in logs:
+        logs[key] = read_lines(directory)
+    return logs[key]
+
+
+def _parsed(path: Path, text: str) -> Any:
+    cache = getattr(_read, "parsed", None)
+    if cache is None:
+        return parse_front(text)
+    key = str(path)
+    if key not in cache:
+        cache[key] = parse_front(text)
+    return cache[key]
+
+
+def _windows() -> dict[str, tuple[str, str, str]] | None:
+    if getattr(_read, "windows", None) is not None:
+        return _read.windows
+    try:
+        facts = TmuxController().window_facts()
+    except TmuxError:
+        facts = None
+    if getattr(_read, "on", False):
+        _read.windows = facts if facts is not None else {}
+        if facts is None:
+            _read.tmux_failed = True
+        return _read.windows
+    return facts
+
+
+def _description(root: Path, name: str) -> str:
+    cache = getattr(_read, "templates", None)
+    key = (str(root), name)
+    if cache is not None and key in cache:
+        return cache[key]
+    try:
+        text = read_description(load_template(root, name))
+    except (FoilError, OSError, UnicodeDecodeError):
+        text = ""
+    if cache is not None:
+        cache[key] = text
+    return text
+
+
+def reading() -> Iterator[None]:
+    """One inbox or overview read: git common dirs, file text, and tmux windows."""
+
+    return _reading()
+
+
+def seats_for_read(root: Path, registry: dict, directory: Path) -> list[dict]:
+    """Seat name, template, and state. One tmux list. No template load."""
+
+    return _overview_seats(root, registry, directory, descriptions=False)
+
+
+def _overview_seats(
+    root: Path, registry: dict, directory: Path, *, descriptions: bool = True
+) -> list[dict]:
+    """Seat rows for overview. Templates once per project; tmux once per server."""
+
+    windows = _windows()
+    failed = bool(getattr(_read, "tmux_failed", False))
+    rows = []
+    board = directory / "board"
+    fleet_id = str(registry["fleet_id"])
+    for seat_name, record in sorted(registry["seats"].items()):
+        description = _description(root, record["template"]) if descriptions else ""
+        if record.get("state") in ("killed", "joined"):
+            state = record["state"]
+        elif failed or windows is None:
+            state = "dead"
+        else:
+            window = record.get("window_id") or ""
+            fact = windows.get(window) if window.startswith("@") else None
+            alive = (
+                fact is not None
+                and fact[2] != "1"
+                and fact[0] == fleet_id
+                and fact[1] == seat_name
+            )
+            state = "alive" if alive else "dead"
+        turns = load_record(board, seat_name)
+        shown_state = state
+        if state == "alive":
+            shown_state = "paused" if turns["paused"] else "idle"
+            if not turns["paused"] and turns["turn_started"] is not None:
+                shown_state = "working"
+        rows.append(
+            {
+                "name": seat_name,
+                "template": record["template"],
+                "state": shown_state,
+                "description": description,
+            }
+        )
+    return rows
 
 
 def _now(at: datetime | None) -> datetime:
@@ -116,9 +261,11 @@ def _file_stamp(path: Path) -> str:
 
 def _read_file(path: Path) -> str | None:
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > STATUS_CAP:
+        if path.is_symlink() or not path.is_file():
             return None
-        return path.read_text(encoding="utf-8")
+        if path.stat().st_size > STATUS_CAP:
+            return None
+        return remembered_text(path)
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -213,7 +360,7 @@ def _tasks(board: Path) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
         text = _read_file(path)
         if text is None:
             continue
-        front = parse_front(text)
+        front = _parsed(path, text)
         fields = front.fields if front.raw is None and isinstance(front.fields, dict) else {}
         stem = path.stem
         owner = fields.get("owner") if isinstance(fields.get("owner"), str) else ""
@@ -247,7 +394,7 @@ def _results(board: Path, aliases: dict[str, str]) -> dict[str, dict[str, str]]:
         text = _read_file(path)
         if text is None:
             continue
-        front = parse_front(text)
+        front = _parsed(path, text)
         fields = front.fields if front.raw is None and isinstance(front.fields, dict) else {}
         rel = path.relative_to(root).as_posix()
         key = rel[:-3] if rel.endswith(".md") else rel
@@ -291,7 +438,7 @@ def _messages(board: Path) -> list[dict[str, Any]]:
             text = _read_file(path)
             if text is None:
                 continue
-            front = parse_front(text)
+            front = _parsed(path, text)
             if front.raw is not None or not isinstance(front.fields, dict):
                 continue
             if front.fields.get("contract") != "mail/v1":
@@ -324,7 +471,7 @@ def _messages(board: Path) -> list[dict[str, Any]]:
             text = _read_file(path)
             if text is None:
                 continue
-            front = parse_front(text)
+            front = _parsed(path, text)
             if front.raw is not None or not isinstance(front.fields, dict):
                 continue
             fields = front.fields
@@ -578,21 +725,36 @@ def _empty_goal(
     return not alive
 
 
-def goal(root: Path, fleet: str, project: str, *, at: datetime | None = None) -> dict[str, Any]:
+def goal(
+    root: Path,
+    fleet: str,
+    project: str,
+    *,
+    at: datetime | None = None,
+    directory: Path | None = None,
+) -> dict[str, Any]:
     """One overview record. Never raises for a broken board."""
 
     try:
-        return _goal_record(root, fleet, project, at=at)
+        with _reading():
+            return _goal_record(root, fleet, project, at=at, directory=directory)
     except (FoilError, OSError):
         record = _blank(project, fleet)
         record["reason"] = "error"
         return record
 
 
-def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -> dict[str, Any]:
+def _goal_record(
+    root: Path,
+    fleet: str,
+    project: str,
+    *,
+    at: datetime | None,
+    directory: Path | None = None,
+) -> dict[str, Any]:
     moment = _now(at)
     stamp = _stamp_of(moment)
-    directory = fleet_dir(root, fleet)
+    directory = fleet_dir(root, fleet) if directory is None else directory
     board = directory / "board"
     record = _blank(project, fleet)
     if board.is_symlink() or (directory / "run").is_symlink():
@@ -606,7 +768,7 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
     messages = _messages(board)
     try:
         registry = load_registry(root, fleet)
-        rows = seat_rows(root, registry, fleet=fleet)
+        rows = _overview_seats(root, registry, directory)
     except (FoilError, OSError):
         registry, rows = {"seats": {}}, []
     seats = {row["name"]: row for row in rows}
@@ -708,8 +870,10 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
     for question in status["questions"][:20]:
         qid = question["id"]
         ask = question["title"]
-        since = asked_since(directory, qid, ask)
-        answer = quoted_answer(board, qid, since)
+        lines = _log_lines(directory)
+        since = asked_since(directory, qid, ask, lines)
+        recorded = question_recorded(directory, qid, ask, lines)
+        answer = quoted_answer(board, qid, since, ask, recorded=recorded)
         owner = question.get("from") or "human"
         state = "answered" if answer is not None else "open"
         asked = since or status["updated"]
@@ -719,7 +883,7 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
             answered = stamp
             age = None
             # find mail stamp
-            answered_stamp = _answer_stamp(board, qid, since)
+            answered_stamp = _answer_stamp(board, qid, since, ask, recorded)
             if answered_stamp:
                 answered = answered_stamp
                 age = _age(answered_stamp, moment)
@@ -782,7 +946,10 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
     now_text = ""
     now_time = ""
     if status["now"]:
-        appeared = first_seen(directory, "now", status["now"]) or status["updated"]
+        appeared = (
+            first_seen(directory, "now", status["now"], _log_lines(directory))
+            or status["updated"]
+        )
         stale = False
         for key in tasks:
             for when, _approx in returned[key]:
@@ -811,7 +978,7 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
     if status["check_at"]:
         check_moment = _parse_stamp(status["check_at"])
         check_future = bool(check_moment and check_moment > moment)
-    finished_at = first_seen(directory, "state", "done") or status["updated"]
+    finished_at = first_seen(directory, "state", "done", _log_lines(directory)) or status["updated"]
     finished_age = _age(finished_at, moment) if finished_at else 0.0
     if finished_age is None:
         finished_age = 0.0
@@ -847,7 +1014,7 @@ def _goal_record(root: Path, fleet: str, project: str, *, at: datetime | None) -
         started = running_all[0]["since"] if running_all else last_activity
         record["since"] = started or status["mtime"]
     elif state == "waiting":
-        appeared = first_seen(directory, "wait_on", status["wait_on"])
+        appeared = first_seen(directory, "wait_on", status["wait_on"], _log_lines(directory))
         record["since"] = appeared or last_activity or status["mtime"]
     elif state == "stalled":
         if reason == "check_overdue":
@@ -951,7 +1118,8 @@ def timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
     """Every timed event for one fleet. Writes nothing. No live seat state."""
 
     try:
-        return _timeline(root, fleet)
+        with _reading():
+            return _timeline(root, fleet)
     except (FoilError, OSError):
         return []
 
@@ -968,7 +1136,7 @@ def _timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
     dispatched, returned, closed_by_file = _rounds(messages, tasks, aliases, results)
     found: list[dict[str, Any]] = []
 
-    lines = read_lines(directory)
+    lines = _log_lines(directory)
     if lines:
         for line in lines:
             when = _stamp(line.get("time")) or _stamp(line.get("updated"))
@@ -1019,7 +1187,7 @@ def _timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
             found.append(
                 _event(when, "asked", title=ask, text=ask, target="status.md")
             )
-            answered = _answer_stamp(board, qid, when)
+            answered = _answer_stamp(board, qid, when, ask, True)
             if answered:
                 found.append(
                     _event(
@@ -1038,11 +1206,12 @@ def _timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
         if not qid or key in asked_seen:
             continue
         asked_seen.add(key)
-        when = asked_since(directory, qid, ask) or status["updated"]
+        when = asked_since(directory, qid, ask, lines) or status["updated"]
         if not when:
             continue
         found.append(_event(when, "asked", title=ask, text=ask, target="status.md"))
-        answered = _answer_stamp(board, qid, when)
+        recorded = question_recorded(directory, qid, ask, lines)
+        answered = _answer_stamp(board, qid, when, ask, recorded)
         if answered:
             found.append(
                 _event(
@@ -1157,42 +1326,27 @@ def _timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
     return found
 
 
-def _answer_stamp(board: Path, question_id: str, since: str | None) -> str:
-    from foil.board import mail_name
-
-    directory = board / "mail" / "lead"
-    try:
-        if directory.is_symlink() or not directory.is_dir():
-            return ""
-        names = sorted(path.name for path in directory.glob("*.md"))
-    except OSError:
-        return ""
-    prefix = f"question: {question_id}"
-    for name in names:
-        named = mail_name(name)
-        if named is None or named[1] != "user":
-            continue
-        if since and named[0] < since:
-            continue
-        text = _read_file(directory / name)
-        if text is None:
-            continue
-        front = parse_front(text)
-        body = front.body
-        filled = [line for line in body.splitlines() if line.strip()]
-        if filled and filled[0] == prefix:
-            return named[0]
-    return ""
+def _answer_stamp(
+    board: Path,
+    question_id: str,
+    since: str | None,
+    ask: str,
+    recorded: bool,
+) -> str:
+    return quoted_stamp(board, question_id, since, ask, recorded=recorded)
 
 
 def collect(*, at: datetime | None = None) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
-    for key, root in projects():
-        for fleet in fleet_ids(root):
-            record = goal(root, fleet, key, at=at)
-            if record.pop("_empty", False):
-                continue
-            found.append(record)
+    with _reading():
+        for key, root in projects():
+            folder = foil_root(root)
+            for fleet in fleet_ids(root):
+                directory = folder / "fleets" / fleet
+                record = goal(root, fleet, key, at=at, directory=directory)
+                if record.pop("_empty", False):
+                    continue
+                found.append(record)
     found.sort(key=_sort_key)
     return found
 
@@ -1248,81 +1402,83 @@ def changes(records: list[dict[str, Any]], since: str) -> list[dict[str, Any]]:
     """News since ``since``, newest first. Used by the Bridge in the next PR."""
 
     items: list[dict[str, Any]] = []
-    roots = dict(projects())
-    for record in records:
-        project = record.get("project") or ""
-        fleet = record.get("fleet") or ""
-        title = record.get("title") or fleet
-        if record.get("state") == "finished":
-            when = record.get("since") or ""
-            if when >= since:
-                items.append(_news(when, project, fleet, title, "finished", title))
-        for question in record.get("questions") or []:
-            asked = question.get("asked") or ""
-            if asked >= since:
-                items.append(
-                    _news(asked, project, fleet, title, "asked", question.get("ask") or "")
-                )
-        if record.get("reason") == "blocked":
-            last = record.get("last") or {}
-            when = last.get("time") or record.get("since") or ""
-            if when >= since:
-                items.append(_news(when, project, fleet, title, "blocked", title))
-        root = roots.get(project)
-        if root is None:
-            continue
-        try:
-            directory = fleet_dir(root, fleet)
-            board = directory / "board"
-            if board.is_symlink() or (directory / "run").is_symlink():
+    with _reading():
+        roots = dict(projects())
+        folder_of = {key: foil_root(root) for key, root in roots.items()}
+        for record in records:
+            project = record.get("project") or ""
+            fleet = record.get("fleet") or ""
+            title = record.get("title") or fleet
+            if record.get("state") == "finished":
+                when = record.get("since") or ""
+                if when >= since:
+                    items.append(_news(when, project, fleet, title, "finished", title))
+            for question in record.get("questions") or []:
+                asked = question.get("asked") or ""
+                if asked >= since:
+                    items.append(
+                        _news(asked, project, fleet, title, "asked", question.get("ask") or "")
+                    )
+            if record.get("reason") == "blocked":
+                last = record.get("last") or {}
+                when = last.get("time") or record.get("since") or ""
+                if when >= since:
+                    items.append(_news(when, project, fleet, title, "blocked", title))
+            folder = folder_of.get(project)
+            if folder is None:
                 continue
-            tasks, aliases = _tasks(board)
-            results = _results(board, aliases)
-            seen_results: set[str] = set()
-            for rec in results.values():
-                key = rec.get("task") or ""
-                stamp = rec.get("mtime") or ""
-                if not key or key in seen_results or stamp < since:
+            try:
+                directory = folder / "fleets" / fleet
+                board = directory / "board"
+                if board.is_symlink() or (directory / "run").is_symlink():
                     continue
-                seen_results.add(key)
-                task_title = tasks.get(key, {}).get("title") or key
-                outcome = rec.get("outcome") or ""
-                text = f"{outcome} {task_title}".strip()
-                items.append(_news(stamp, project, fleet, title, "returned", text))
-            for event in read_journal(directory):
-                when = _stamp(event.get("time"))
-                if not when or when < since:
-                    continue
-                kind = event.get("event")
-                if kind == "decision":
-                    items.append(
-                        _news(
-                            when,
-                            project,
-                            fleet,
-                            title,
-                            "decided",
-                            str(event.get("text") or ""),
+                tasks, aliases = _tasks(board)
+                results = _results(board, aliases)
+                seen_results: set[str] = set()
+                for rec in results.values():
+                    key = rec.get("task") or ""
+                    stamp = rec.get("mtime") or ""
+                    if not key or key in seen_results or stamp < since:
+                        continue
+                    seen_results.add(key)
+                    task_title = tasks.get(key, {}).get("title") or key
+                    outcome = rec.get("outcome") or ""
+                    text = f"{outcome} {task_title}".strip()
+                    items.append(_news(stamp, project, fleet, title, "returned", text))
+                for event in read_journal(directory):
+                    when = _stamp(event.get("time"))
+                    if not when or when < since:
+                        continue
+                    kind = event.get("event")
+                    if kind == "decision":
+                        items.append(
+                            _news(
+                                when,
+                                project,
+                                fleet,
+                                title,
+                                "decided",
+                                str(event.get("text") or ""),
+                            )
                         )
-                    )
-                elif kind == "pause":
-                    items.append(
-                        _news(
-                            when,
-                            project,
-                            fleet,
-                            title,
-                            "seat",
-                            str(event.get("seat") or ""),
+                    elif kind == "pause":
+                        items.append(
+                            _news(
+                                when,
+                                project,
+                                fleet,
+                                title,
+                                "seat",
+                                str(event.get("seat") or ""),
+                            )
                         )
+                mark = merged_mark(directory)
+                if mark is not None and mark.get("at", "") >= since:
+                    items.append(
+                        _news(mark["at"], project, fleet, title, "merged", mark.get("into") or "")
                     )
-            mark = merged_mark(directory)
-            if mark is not None and mark.get("at", "") >= since:
-                items.append(
-                    _news(mark["at"], project, fleet, title, "merged", mark.get("into") or "")
-                )
-        except (FoilError, OSError):
-            continue
+            except (FoilError, OSError):
+                continue
     items.sort(key=lambda item: item["time"], reverse=True)
     return items[:30]
 

@@ -11,7 +11,7 @@ from foil.board_ops import board_root, inside, read_text, split_front_matter
 from foil.delivery import age_seconds, derived, latest_line, read_log
 from foil.errors import FoilError
 from foil.runner import covered_by_watermark, load_record
-from foil.store import actor
+from foil.store import actor, remembered_text
 
 
 def _fields(text: str, shown: str) -> tuple[dict[str, str | list[str]], str]:
@@ -246,12 +246,12 @@ def undelivered(board: Path | None = None) -> list[dict[str, str]]:
                 continue
             when, who = named
             try:
-                fields, _body = _fields(path.read_text(encoding="utf-8"), str(path))
+                fields, _body = _fields(remembered_text(path), str(path))
             except (OSError, UnicodeDecodeError, FoilError):
                 continue
             if fields.get("contract") != "mail/v1":
                 continue
-            relative = path.resolve().relative_to(root.resolve()).as_posix()
+            relative = f"mail/{recipient}/{path.name}"
             try:
                 state = _state_from_cache(recipient, relative, when, logs, records, root)
             except (FoilError, OSError, ValueError):
