@@ -10,7 +10,7 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from foil_bridge.words import lang_from_accept, mark, reason_line, word
+from foil_bridge.words import lang_from_accept, mark, reason_line, relative, word
 
 _ICONS: dict[int, bytes] = {}
 
@@ -240,7 +240,7 @@ def _fleet_summary(model: dict[str, Any], token: str, lang: str) -> str:
         )
     if wait:
         on = str(wait.get("on") or "")
-        check = str(wait.get("check_at") or "")
+        check = relative(str(wait.get("check_at") or ""), lang)
         shown_wait = on + ((" · " + check) if check else "")
         extra += (
             f'<p class="quiet">{html.escape(word("wait_label", lang))}  '

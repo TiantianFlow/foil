@@ -448,7 +448,9 @@ function goalRow(goal) {
   reason.className = "fleet-reason";
   const when = relative(goal.since || "");
   const lineText = reasonLine(goal);
-  const timed = goal.reason === "question" && when && lineText.includes(when);
+  const timed =
+    ["question", "wait", "no_check_time", "check_overdue"].includes(goal.reason || "") &&
+    Boolean(when);
   reason.textContent = lineText + (when && !timed ? " · " + when : "");
   anchor.append(name, stateNode, project, reason);
   const unread = ["refused", "oversized", "unreadable", "linked"].includes(
@@ -1041,7 +1043,10 @@ async function reply(row, text, card) {
       text,
     });
     const box = card && card.querySelector("textarea");
-    if (box) box.value = "";
+    if (box) {
+      box.value = "";
+      box.blur();
+    }
     await load();
     if (card && card.isConnected) line(card, word("answered"));
   } catch (error) {

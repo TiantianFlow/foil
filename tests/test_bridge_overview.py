@@ -279,6 +279,9 @@ def test_a_refused_status_names_the_line_and_hides_salvaged_now(
             assert goal["status_file"] == "refused"
             assert goal["now"]["text"] == ""
             assert "fix #12" not in str(goal.get("now"))
+            page.locator("ul.fleets a.row").first.click()
+            expect(page.locator("#timeline")).to_be_visible()
+            assert "fix #12" not in page.locator("#timeline").inner_text()
 
 
 def test_a_future_check_time_is_not_shown_as_just_now(
@@ -303,6 +306,7 @@ def test_a_future_check_time_is_not_shown_as_just_now(
             text = row.inner_text()
             assert "just now" not in text
             assert "in " in text
+            assert "ago" not in text
 
 
 def test_a_words_reply_shows_the_answer_and_drops_the_controls(
@@ -313,8 +317,10 @@ def test_a_words_reply_shows_the_answer_and_drops_the_controls(
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
             card = page.locator("#questions article.card").first
-            card.locator("textarea").fill("keep this reply")
-            card.get_by_role("button", name="Send this reply").click()
+            field = card.locator("textarea")
+            field.fill("keep this reply")
+            field.evaluate("node => node.focus()")
+            card.get_by_role("button", name="Send this reply").evaluate("node => node.click()")
             expect(card).to_contain_text("Answered, waiting for the lead")
             expect(card).to_contain_text("keep this reply")
             expect(card.locator("textarea")).to_have_count(0)

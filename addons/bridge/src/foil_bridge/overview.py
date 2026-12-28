@@ -343,6 +343,16 @@ def fleet_timeline(
     try:
         root = checkout if checkout is not None else checkout_for_key(project)
         rows = timeline(root, fleet)
+        record = goal(root, fleet, project)
     except (FoilError, OSError):
         return []
+    if str(record.get("status_file") or "") in _UNREADABLE:
+        cleaned = []
+        for row in rows:
+            item = dict(row)
+            if item.get("kind") == "status":
+                item["text"] = ""
+                item["title"] = ""
+            cleaned.append(item)
+        rows = cleaned
     return _mask(rows)
