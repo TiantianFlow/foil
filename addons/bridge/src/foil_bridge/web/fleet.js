@@ -109,7 +109,13 @@ function beside(button, text) {
   const row = button.parentElement;
   const note = row.querySelector("p");
   if (!note) return;
-  if (note.dataset.target === undefined) note.dataset.target = note.textContent;
+  if (note.dataset.target === undefined) {
+    note.dataset.target = note.textContent;
+    // A wider fallback font can wrap the target onto a second line. The
+    // refusal is often one line, so hold the height the row already had.
+    const held = note.getBoundingClientRect().height;
+    if (held) note.style.minHeight = held + "px";
+  }
   note.dataset.error = "yes";
   note.setAttribute("role", "status");
   note.textContent = text;
@@ -119,6 +125,7 @@ function restore(row) {
   const note = row.querySelector("p[data-error]");
   if (!note) return;
   note.textContent = note.dataset.target || "";
+  note.style.minHeight = "";
   delete note.dataset.error;
   note.removeAttribute("role");
 }
@@ -208,6 +215,15 @@ for (const button of document.querySelectorAll("[data-send]")) {
     const box = document.querySelector("#reply-" + CSS.escape(button.dataset.send || ""));
     answer(button, box ? box.value : "");
   });
+}
+
+document.documentElement.dataset.fleetBound = "1";
+const queued = window.__foilTapQueue;
+if (queued) {
+  window.__foilTapQueue = [];
+  for (const button of queued) {
+    if (button.isConnected) button.click();
+  }
 }
 
 function localClock(stamp) {

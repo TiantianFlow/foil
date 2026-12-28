@@ -928,6 +928,46 @@ def test_p6f_keep_posts_before_recover_js_arrives(
                 context.close()
 
 
+def test_a_merge_tap_before_fleet_js_still_posts(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """A tap while fleet.js is still loading is kept and posted once it binds."""
+
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(viewport=VIEW)
+            page = context.new_page()
+            held: list = []
+            try:
+                page.route("**/fleet.js*", lambda route: held.append(route))
+                target = f"projects/{key}/fleets/main"
+                page.goto(
+                    f"{origin}/evidence?{urlencode({'target': target, 'token': token})}",
+                    wait_until="commit",
+                )
+                page.wait_for_selector("[data-act]", state="visible")
+                posts = {"n": 0}
+
+                def _refuse(route) -> None:
+                    posts["n"] += 1
+                    route.fulfill(
+                        status=400,
+                        content_type="application/json",
+                        body=json.dumps({"error": "foil: checkout is dirty"}),
+                    )
+
+                page.route("**/v1/act", _refuse)
+                page.locator("[data-act]").click()
+                assert posts["n"] == 0
+                assert held
+                held[0].continue_()
+                expect(page.locator(".merge-row")).to_contain_text("foil: checkout is dirty")
+                assert posts["n"] == 1
+            finally:
+                context.close()
+
+
 def test_p6f_a_home_message_posts_before_recover_js_arrives(
     monkeypatch: pytest.MonkeyPatch, browser: Browser
 ) -> None:
@@ -1074,6 +1114,11 @@ def test_p8b_a_merge_refusal_shows_at_the_button_and_keeps_the_row(
                 "/evidence?" + urlencode({"target": f"projects/{key}/fleets/main"}),
             )
             row = page.locator(".merge-row")
+            # CI Chromium has no Palatino, and a wider fallback wraps this
+            # target. The refusal must keep that wrapped height.
+            page.locator(".merge-row p").evaluate(
+                """node => { node.style.fontFamily = '"Noto Serif", "DejaVu Serif", serif'; }"""
+            )
             dock = page.locator(".dock").bounding_box()
             before = row.bounding_box()
             assert before["y"] + before["height"] <= dock["y"]

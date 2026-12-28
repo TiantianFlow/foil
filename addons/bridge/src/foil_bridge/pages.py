@@ -78,6 +78,7 @@ def _shell(
     phone: bool = False,
     klass: str = "",
     lang: str = "en",
+    head: str = "",
 ) -> bytes:
     style = quote(token, safe="")
     main = '<main class="desk-page">' if wide else "<main>"
@@ -91,7 +92,7 @@ def _shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foil</title>
 <link rel="stylesheet" href="desk.css?token={style}">
-</head>
+{head}</head>
 <body{klass}>
 {main}
 <p class="mark">Foil</p>
@@ -117,13 +118,15 @@ def evidence_html(model: dict[str, Any], token: str, accept: str = "") -> bytes:
             + _fleet_detail(model, token, lang)
         )
         note = html.escape(model["note"])
-        script = f'<script src="fleet.js?token={quote(token, safe="")}" type="module"></script>'
+        held = quote(token, safe="")
+        script = f'<script src="fleet.js?token={held}" type="module"></script>'
         return _shell(
             token,
             body + f'<p class="quiet">{note}</p>' + script,
             phone=True,
             klass="fleet",
             lang=lang,
+            head=f'<script src="taps.js?token={held}"></script>\n',
         )
     elif kind == "file":
         inner = _file_html(model, token)
