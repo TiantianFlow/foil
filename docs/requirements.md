@@ -1155,9 +1155,12 @@ wrote it. Light and dark follow the system. The home, top to bottom, is
 `Since you left` (hidden when empty), `Needs you` (question cards, then
 open merge approvals; `Nothing needs you.` when empty), then `Goals`. A
 row is one link to its fleet: title, project in quiet text, state mark
-and word, one line of reason with a relative time, then `now`. A `moving`
+and word, one line of reason with a relative time, then `now`. A check
+time still ahead reads as time remaining, not `just now`. A `moving`
 row also names running seats. Finished rows fold behind `Finished (N)`.
-No row shows raw board text, a rank number, or a `kind`. A question card
+No row shows raw board text, a rank number, or a `kind`. A refused
+`status.md` names the line and does not show a salvaged `now` or `next`.
+A question card
 on the home shows the short form of the ask: the first sentence, cut at a
 word boundary at 64 characters, the same `short_ask` rule as a goal
 title. The overview record keeps the ask whole. When that short form is

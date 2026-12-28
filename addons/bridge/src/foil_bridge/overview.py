@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from foil.answer import quoted_answer
 from foil.errors import FoilError
+from foil.front import parse_front
 from foil.inbox import _stamp as _event_stamp
 from foil.inbox import projects
 from foil.journal import read_log as read_journal
@@ -28,6 +30,7 @@ _STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _FINISHED = 20
 _NEWS = 30
 _WEEK = timedelta(days=7)
+_UNREADABLE = {"refused", "oversized", "unreadable", "linked"}
 
 
 def _now() -> datetime:
@@ -94,21 +97,49 @@ def _walk(at: datetime) -> tuple[list[dict[str, Any]], int]:
     return found, empty
 
 
+def _hide_unread(record: dict[str, Any], board: Path | None) -> None:
+    """A refused file must not put salvaged board text on a list."""
+
+    if str(record.get("status_file") or "") not in _UNREADABLE:
+        return
+    now = record.get("now")
+    if isinstance(now, dict):
+        now["text"] = ""
+        now["source"] = "none"
+    record["next"] = ""
+    if board is None or str(record.get("status_file") or "") != "refused":
+        return
+    try:
+        raw = (board / "status.md").read_text(encoding="utf-8")
+        line = parse_front(raw).line
+    except (OSError, UnicodeDecodeError):
+        return
+    if not line:
+        return
+    alerts = record.get("alerts")
+    if not isinstance(alerts, list):
+        return
+    for alert in alerts:
+        if isinstance(alert, dict) and alert.get("kind") == "status_refused":
+            alert["text"] = f"status.md:{line}"
+
+
 def _enrich(record: dict[str, Any]) -> dict[str, Any]:
     """Add the answer text and evidence links the question cards already show."""
 
     project = str(record.get("project") or "")
     fleet = str(record.get("fleet") or "")
     record["target"] = f"projects/{project}/fleets/{fleet}"
-    questions = record.get("questions")
-    if not isinstance(questions, list):
-        return record
     try:
         board = fleet_dir(checkout_for_key(project), fleet) / "board"
         directory = board.parent
     except (FoilError, OSError):
         board = None
         directory = None
+    _hide_unread(record, board)
+    questions = record.get("questions")
+    if not isinstance(questions, list):
+        return record
     shown = []
     for question in questions:
         if not isinstance(question, dict):

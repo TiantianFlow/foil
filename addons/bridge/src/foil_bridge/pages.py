@@ -218,9 +218,15 @@ def _fleet_summary(model: dict[str, Any], token: str, lang: str) -> str:
             f'{html.escape(word("all_questions", lang, n=str(question_count)))}</summary>'
             f'{"".join(_question_card(row, token, lang) for row in rest)}</details>'
         )
+    unread = str(summary.get("status_file") or "") in {
+        "refused",
+        "oversized",
+        "unreadable",
+        "linked",
+    }
     now = summary.get("now") if isinstance(summary.get("now"), dict) else {}
-    now_text = str((now or {}).get("text") or "")
-    next_text = str(summary.get("next") or "")
+    now_text = "" if unread else str((now or {}).get("text") or "")
+    next_text = "" if unread else str(summary.get("next") or "")
     wait = summary.get("wait") if isinstance(summary.get("wait"), dict) else None
     result = summary.get("result") if isinstance(summary.get("result"), dict) else None
     extra = ""

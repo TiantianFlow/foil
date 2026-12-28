@@ -199,8 +199,8 @@ a.tap {
   padding: 0 0.35rem;
 }
 
-body.phone { padding-bottom: 72px; }
-body.phone main { max-width: 34rem; padding: 0.35rem 0.75rem 2rem; }
+body.phone { padding-bottom: 5.5rem; }
+body.phone main { max-width: 34rem; padding: 0.35rem 0.75rem 3.5rem; }
 body.phone h1 { font-size: 1.6rem; margin: 0.1rem 0 0.35rem; }
 body.phone h2 { font-size: 1.05rem; margin: 0.45rem 0 0.2rem; }
 .summary, .needs { margin: 0.2rem 0; }
@@ -236,10 +236,15 @@ a.row.fleet-link {
 #since-you-left button, #finished-fold summary {
   min-height: 44px;
 }
-.timeline-day { list-style: none; margin: 0.6rem 0 0; }
+.timeline-day { list-style: none; margin: 0.6rem 0 0; display: block; }
 .timeline-day ol { margin: 0.2rem 0 0; padding-left: 1.1rem; }
 #timeline { margin-top: 0.8rem; max-width: 100%; }
-#timeline-list, #timeline li, #timeline time, #timeline a {
+#timeline li {
+  display: block;
+  font: 16px/1.35 ui-sans-serif, system-ui, sans-serif;
+}
+#timeline time { white-space: nowrap; }
+#timeline-list, #timeline li, #timeline a {
   overflow-wrap: anywhere;
   max-width: 100%;
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import Browser, expect, sync_playwright
@@ -234,4 +235,67 @@ def test_goal_page_shows_the_timeline(
             )
             expect(other.locator("html")).to_have_attribute("lang", "zh")
             expect(other.locator("#timeline h2")).to_have_text("经过")
+            stamp = page.locator("#timeline time").first
+            expect(stamp).to_be_visible()
+            box = stamp.bounding_box()
+            assert box is not None and box["height"] < 28
+            assert box["width"] > 120
             chinese.close()
+
+
+def test_a_refused_status_names_the_line_and_hides_salvaged_now(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        board = fleet_dir(repo, "main") / "board" / "status.md"
+        board.write_text(
+            "---\ncontract: status/v1\nstate: working\n"
+            "now: fix #12\n"
+            "updated: 2026-11-22T12:00:00Z\n"
+            "---\n\n## Mandate\n\nDone when: the reading is chosen.\n",
+            encoding="utf-8",
+        )
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            row = page.locator("ul.fleets a.row").first
+            expect(row).to_contain_text("Can't tell")
+            expect(row).to_contain_text("status.md can't be read at line")
+            assert "fix #12" not in row.inner_text()
+            payload = page.evaluate(
+                """async (token) => {
+                  const response = await fetch("/v1/overview", {
+                    headers: { Authorization: "Bearer " + token },
+                  });
+                  return response.json();
+                }""",
+                token,
+            )
+            goal = payload["goals"][0]
+            assert goal["status_file"] == "refused"
+            assert goal["now"]["text"] == ""
+            assert "fix #12" not in str(goal.get("now"))
+
+
+def test_a_future_check_time_is_not_shown_as_just_now(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        board = fleet_dir(repo, "main") / "board" / "status.md"
+        stamp = (datetime.now(UTC) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        board.write_text(
+            "---\ncontract: status/v1\nstate: working\n"
+            "updated: 2026-11-22T12:00:00Z\n"
+            "wait_on: the outside review\n"
+            f"check_at: {stamp}\n"
+            "---\n\n## Mandate\n\nDone when: the review lands.\n",
+            encoding="utf-8",
+        )
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            row = page.locator("ul.fleets a.row").first
+            expect(row).to_contain_text("Waiting on others")
+            text = row.inner_text()
+            assert "just now" not in text
+            assert "in " in text

@@ -449,7 +449,10 @@ function goalRow(goal) {
   const when = relative(goal.since || "");
   reason.textContent = reasonLine(goal) + (when ? " · " + when : "");
   anchor.append(name, stateNode, project, reason);
-  if (goal.now && goal.now.text) {
+  const unread = ["refused", "oversized", "unreadable", "linked"].includes(
+    goal.status_file || ""
+  );
+  if (!unread && goal.now && goal.now.text) {
     const now = document.createElement("span");
     now.className = "fleet-now quiet";
     now.textContent = goal.now.text;

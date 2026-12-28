@@ -64,6 +64,9 @@ export const TABLE = {
     "minutes": "{n} min ago",
     "hours": "{n} h ago",
     "days": "{n} d ago",
+    "in_minutes": "in {n} min",
+    "in_hours": "in {n} h",
+    "in_days": "in {n} d",
     "duration_minutes": "{n} min",
     "duration_hours": "{n} h",
     "duration_days": "{n} d",
@@ -156,6 +159,9 @@ export const TABLE = {
     "minutes": "{n} 分钟前",
     "hours": "{n} 小时前",
     "days": "{n} 天前",
+    "in_minutes": "{n} 分钟后",
+    "in_hours": "{n} 小时后",
+    "in_days": "{n} 天后",
     "duration_minutes": "{n} 分钟",
     "duration_hours": "{n} 小时",
     "duration_days": "{n} 天",
@@ -230,11 +236,17 @@ export function relative(stamp, now) {
   if (!stamp) return "";
   const then = Date.parse(stamp);
   if (Number.isNaN(then)) return stamp;
-  const age = Math.max(0, (now || Date.now()) - then) / 1000;
+  const delta = ((now || Date.now()) - then) / 1000;
+  const age = Math.abs(delta);
+  const ahead = delta < 0;
   if (age < 60) return word("just_now");
-  if (age < 3600) return word("minutes", { n: Math.floor(age / 60) });
-  if (age < 86400) return word("hours", { n: Math.floor(age / 3600) });
-  return word("days", { n: Math.floor(age / 86400) });
+  if (age < 3600) {
+    return word(ahead ? "in_minutes" : "minutes", { n: Math.floor(age / 60) });
+  }
+  if (age < 86400) {
+    return word(ahead ? "in_hours" : "hours", { n: Math.floor(age / 3600) });
+  }
+  return word(ahead ? "in_days" : "days", { n: Math.floor(age / 86400) });
 }
 
 export function duration(seconds) {
