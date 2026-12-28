@@ -66,6 +66,17 @@ def test_the_first_phone_screen_shows_totals_and_the_first_goal(
             expect(first).to_contain_text(FIRST_TITLE)
             _on_screen(page, "#totals")
             _on_screen(page, "#fleets a.row")
+            card = page.locator("#questions .card.ask-line").first
+            expect(card.locator("button.ask")).to_have_text("Decide item 00?")
+            expect(card.locator("a.ask-goal")).to_be_hidden()
+            card.locator("button.ask").click()
+            named = card.locator("a.ask-goal")
+            expect(named).to_be_visible()
+            expect(named).to_have_text(FIRST_TITLE)
+            href = named.get_attribute("href") or ""
+            assert "/evidence?" in href
+            assert "fleets%2Fmain" in href or "fleets/main" in href
+            expect(card.get_by_role("button", name="keep")).to_be_visible()
             page.context.close()
 
 

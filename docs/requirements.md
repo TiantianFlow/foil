@@ -1157,8 +1157,9 @@ wrote it. Light and dark follow the system. The home, top to bottom, is
 a totals line (`Waiting for you`, `Stopped`, `Can't tell`, `Moving`,
 `Waiting on others`, each with its count), `Since you left` (hidden when
 empty; one line until opened; opened, the changes sit under each goal
-title once), `Needs you` (one line per question, the options and the
-reply box only after that line is opened; more than 3 questions shows
+title once), `Needs you` (one line per question, the question only; after that line
+is opened, the goal title above the options and the reply box, linking
+to the goal page when the question is open; more than 3 questions shows
 `N more`; then open merge approvals; `Nothing needs you.` when empty),
 then `Goals`. At 390 by 844 CSS pixels, with 20 goals and 13 unanswered
 questions, the totals line and the first goal are on the first screen
@@ -1183,7 +1184,9 @@ word boundary at 64 characters, the same `short_ask` rule as a goal
 title. A `.`, `!`, or `?` ends that sentence only when a space or the
 end follows it. `。`, `！`, and `？` end a sentence. The overview record
 keeps the ask whole. Opening the line shows the whole ask when the short
-form is not the whole ask, and shows the answer controls. A timeline entry
+form is not the whole ask, names the goal above the answer controls,
+and shows those controls. The name is a link to the goal page when the
+question is still open. A timeline entry
 and a `Since you left` row use that same short form. No list carries the
 long raw text. After an answer
 the line stays and shows `Answered, waiting for the lead` with the

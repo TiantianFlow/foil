@@ -281,6 +281,8 @@ function cardsFrom(goals) {
       rows.push({
         project: goal.project,
         fleet: goal.fleet,
+        title: goal.title || goal.fleet,
+        target: goal.target,
         id: question.id,
         ask: question.ask,
         why: question.why,
@@ -327,6 +329,23 @@ function showQuestions(rows) {
       rest.prepend(fullLine);
     };
     if (row.state === "answered") fillFull();
+    const goalName = row.title || row.fleet || "";
+    if (goalName) {
+      if (row.state === "open" && row.fleet) {
+        const named = document.createElement("a");
+        const target = row.target || "projects/" + row.project + "/fleets/" + row.fleet;
+        named.href =
+          "/evidence?" +
+          new URLSearchParams({ target, token }).toString() +
+          "#q-" +
+          row.id;
+        named.className = "tap ask-goal";
+        named.textContent = goalName;
+        rest.append(named);
+      } else {
+        line(rest, goalName, "ask-goal");
+      }
+    }
     if (row.why) line(rest, row.why, "quiet");
     if (row.recommended) line(rest, word("recommended", { text: row.recommended }), "quiet");
     for (const item of row.links || []) linkFor(rest, item);
