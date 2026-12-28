@@ -124,14 +124,15 @@ def _hide_unread(record: dict[str, Any], board: Path | None) -> None:
             alert["text"] = f"status.md:{line}"
 
 
-def _enrich(record: dict[str, Any]) -> dict[str, Any]:
+def _enrich(record: dict[str, Any], checkout: Path | None = None) -> dict[str, Any]:
     """Add the answer text and evidence links the question cards already show."""
 
     project = str(record.get("project") or "")
     fleet = str(record.get("fleet") or "")
     record["target"] = f"projects/{project}/fleets/{fleet}"
     try:
-        board = fleet_dir(checkout_for_key(project), fleet) / "board"
+        root = checkout if checkout is not None else checkout_for_key(project)
+        board = fleet_dir(root, fleet) / "board"
         directory = board.parent
     except (FoilError, OSError):
         board = None
@@ -306,11 +307,13 @@ def records() -> list[dict[str, Any]]:
     return _mask(found)
 
 
-def one(project: str, fleet: str) -> dict[str, Any] | None:
+def one(
+    project: str, fleet: str, checkout: Path | None = None
+) -> dict[str, Any] | None:
     """One goal record for the fleet page, or None when the fleet is missing."""
 
     try:
-        root = checkout_for_key(project)
+        root = checkout if checkout is not None else checkout_for_key(project)
         record = goal(root, fleet, project)
     except (FoilError, OSError):
         return None
@@ -320,14 +323,16 @@ def one(project: str, fleet: str) -> dict[str, Any] | None:
         public["reason"] = public.get("reason") or "no_status"
     else:
         public = public_record(record)
-    return _mask(_enrich(public))
+    return _mask(_enrich(public, root))
 
 
-def fleet_timeline(project: str, fleet: str) -> list[dict[str, Any]]:
+def fleet_timeline(
+    project: str, fleet: str, checkout: Path | None = None
+) -> list[dict[str, Any]]:
     """Timeline rows for one fleet, masked. Writes nothing."""
 
     try:
-        root = checkout_for_key(project)
+        root = checkout if checkout is not None else checkout_for_key(project)
         rows = timeline(root, fleet)
     except (FoilError, OSError):
         return []

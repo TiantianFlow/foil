@@ -75,7 +75,7 @@ def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
     key = foil_root(checkout).name
     directory = fleet_dir(checkout, fleet)
     goal, state, paused, decisions, questions = _status_view(checkout, key, fleet, directory)
-    shown = overview_page.one(key, fleet) or {
+    shown = overview_page.one(key, fleet, checkout) or {
         "project": key,
         "fleet": fleet,
         "title": fleet,
@@ -88,7 +88,7 @@ def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
         "questions": [],
         "target": f"projects/{key}/fleets/{fleet}",
     }
-    trail = overview_page.fleet_timeline(key, fleet)
+    trail = overview_page.fleet_timeline(key, fleet, checkout)
     try:
         registry = load_registry(checkout, fleet)
         rows = seat_rows(checkout, registry, fleet=fleet)
