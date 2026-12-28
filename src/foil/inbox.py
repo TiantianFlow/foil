@@ -17,11 +17,10 @@ from foil.events import unaccepted
 from foil.front import parse_front
 from foil.journal import read_log
 from foil.journal import render as render_event
-from foil.lifecycle import seat_rows
 from foil.mail_ops import undelivered
 from foil.merge import overlaps, recorded_refusal
-from foil.project import foil_root, home_read, project_record, store_root
-from foil.store import SAFE_ID, SCHEMA_VERSION, fleet_dir, fleet_ids, load_registry
+from foil.project import foil_root, project_record, store_root
+from foil.store import SAFE_ID, SCHEMA_VERSION, fleet_dir, fleet_ids, load_registry, remembered_text
 
 JOURNAL_TAIL = 5
 STATUS_CAP = 1024 * 1024
@@ -188,7 +187,7 @@ def _read_status(board: Path, read: dict[str, Any] | None = None) -> tuple[Any, 
         if path.stat().st_size > STATUS_CAP:
             _note(read, "oversized")
             return None, "", None
-        text = path.read_text(encoding="utf-8")
+        text = remembered_text(path)
     except (OSError, UnicodeDecodeError):
         _note(read, "unreadable")
         return None, "", None
@@ -245,7 +244,7 @@ def _seen(fleet: Path) -> set[str]:
     except OSError:
         return set()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(remembered_text(path))
     except (OSError, UnicodeDecodeError, ValueError):
         return set()
     seen = data.get("seen") if isinstance(data, dict) else None
@@ -373,7 +372,9 @@ def fleet_items(
     fresh = False
     try:
         registry = load_registry(root, fleet)
-        rows = seat_rows(root, registry, fleet=fleet)
+        from foil.overview import seats_for_read
+
+        rows = seats_for_read(root, registry, directory)
         fresh = _fresh_registry(registry)
     except FoilError:
         rows = []
@@ -532,7 +533,10 @@ def _ordered(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def collect(root: Path, fleets: list[str], project: str) -> list[dict[str, Any]]:
-    return _collect_facts(root, fleets, project, None)
+    from foil.overview import reading
+
+    with reading():
+        return _collect_facts(root, fleets, project, None)
 
 
 def _collect_facts(
@@ -597,7 +601,9 @@ def fleet_groups(
 
     # One Home read remembers each checkout's common dir. The next read
     # asks again, including after a checkout stops being a repository.
-    with home_read():
+    from foil.overview import reading
+
+    with reading():
         return _fleet_group_rows(facts)
 
 
@@ -661,9 +667,12 @@ def _fleet_group_rows(
 
 
 def collect_projects() -> list[dict[str, Any]]:
+    from foil.overview import reading
+
     found = []
-    for key, root in projects():
-        found.extend(collect(root, fleet_ids(root), key))
+    with reading():
+        for key, root in projects():
+            found.extend(_collect_facts(root, fleet_ids(root), key, None))
     return _ordered(found)
 
 
@@ -728,13 +737,19 @@ def _journal(directory: Path) -> list[dict[str, Any]]:
 
 
 def collect_brief(root: Path, fleets: list[str], project: str) -> list[dict[str, Any]]:
-    return [_record(root, fleet, project) for fleet in fleets]
+    from foil.overview import reading
+
+    with reading():
+        return [_record(root, fleet, project) for fleet in fleets]
 
 
 def collect_brief_projects() -> list[dict[str, Any]]:
+    from foil.overview import reading
+
     found = []
-    for key, root in projects():
-        found.extend(collect_brief(root, fleet_ids(root), key))
+    with reading():
+        for key, root in projects():
+            found.extend(collect_brief(root, fleet_ids(root), key))
     return found
 
 

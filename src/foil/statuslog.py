@@ -12,7 +12,7 @@ from typing import Any
 from foil.errors import FoilError
 from foil.front import parse_front
 from foil.inbox import STATUS_CAP, _line, _questions, _stamp
-from foil.store import exclusive_lock, scan
+from foil.store import exclusive_lock, remembered_bytes, scan
 
 LIMIT = 64 * 1024
 ASK_CAP = 200
@@ -155,7 +155,7 @@ def _read_lines(path: Path) -> list[dict[str, Any]]:
             return []
         if path.stat().st_size > LIMIT:
             raise FoilError("foil: status log cannot be read")
-        raw_lines = path.read_bytes().splitlines()
+        raw_lines = remembered_bytes(path).splitlines()
     except OSError as exc:
         raise FoilError("foil: refusing symlink") from exc
     found: list[dict[str, Any]] = []
@@ -215,11 +215,10 @@ def record(fleet: Path) -> None:
         _append(fleet, payload)
 
 
-def asked_since(fleet: Path, question_id: str, ask: str) -> str | None:
-    """The earlier of time and updated on the first line with this id and ask."""
-
+def _logged_ask(
+    lines: list[dict[str, Any]], question_id: str, ask: str
+) -> dict[str, Any] | None:
     wanted = clean_text(ask)
-    lines = read_lines(fleet)
     for item in lines:
         questions = item.get("questions")
         if not isinstance(questions, list):
@@ -231,12 +230,35 @@ def asked_since(fleet: Path, question_id: str, ask: str) -> str | None:
                 continue
             if clean_text(str(question.get("ask") or "")) != wanted:
                 continue
-            stamps = [
-                stamp
-                for stamp in (_stamp(item.get("time")), _stamp(item.get("updated")))
-                if stamp
-            ]
-            return min(stamps) if stamps else None
+            return item
+    return None
+
+
+def question_recorded(
+    fleet: Path, question_id: str, ask: str, lines: list[dict[str, Any]] | None = None
+) -> bool:
+    """True when the log already has this id and ask, or when there is no log."""
+
+    lines = read_lines(fleet) if lines is None else lines
+    if not lines:
+        return True
+    return _logged_ask(lines, question_id, ask) is not None
+
+
+def asked_since(
+    fleet: Path, question_id: str, ask: str, lines: list[dict[str, Any]] | None = None
+) -> str | None:
+    """The earlier of time and updated on the first line with this id and ask."""
+
+    lines = read_lines(fleet) if lines is None else lines
+    item = _logged_ask(lines, question_id, ask)
+    if item is not None:
+        stamps = [
+            stamp
+            for stamp in (_stamp(item.get("time")), _stamp(item.get("updated")))
+            if stamp
+        ]
+        return min(stamps) if stamps else None
     if not lines:
         return None
     # The question is on the board and not yet in the log. The asked time
@@ -246,10 +268,12 @@ def asked_since(fleet: Path, question_id: str, ask: str) -> str | None:
     return _stamp(last.get("time")) or _stamp(last.get("updated")) or None
 
 
-def first_seen(fleet: Path, key: str, value: str) -> str:
+def first_seen(
+    fleet: Path, key: str, value: str, lines: list[dict[str, Any]] | None = None
+) -> str:
     """When ``key`` last took ``value`` and kept it, walking back from the newest line."""
 
-    lines = read_lines(fleet)
+    lines = read_lines(fleet) if lines is None else lines
     found = ""
     for item in reversed(lines):
         current = item.get(key)

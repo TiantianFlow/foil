@@ -24,6 +24,8 @@ _PROBE_FORMAT = (
     "#{@foil-fleet-id}|#{@foil-seat-id}|#{pane_dead}"
 )
 _IDENTITY_FORMAT = "#{session_id}|#{window_id}|#{window_name}"
+_LIST_FORMAT = "#{window_id}|#{@foil-fleet-id}|#{@foil-seat-id}|#{pane_dead}"
+_LIST_CAP = 1024 * 1024
 
 # tmux 3.7b replaces a literal tab in -F/-p format output with '_'
 # under LC_ALL=C, and keeps the tab under LC_ALL=C.UTF-8. A rewritten
@@ -308,6 +310,25 @@ class TmuxController:
         # #{pane_dead} is a tmux fact about the process, not a reading of the pane.
         state = ProbeState.DEAD if pane_dead == "1" else ProbeState.ALIVE
         return ProbeResult(state, matches, observed)
+
+    def window_facts(self) -> dict[str, tuple[str, str, str]]:
+        """Every window on this server: id -> (fleet marker, seat marker, pane_dead).
+
+        One list replaces a probe per seat. A missing server is an empty map.
+        """
+
+        result = self._run(["list-windows", "-a", "-F", _LIST_FORMAT])
+        if result.returncode != 0:
+            return {}
+        if len(result.stdout) > _LIST_CAP or len(result.stderr) > _LIST_CAP:
+            raise TmuxError("tmux list-windows output exceeded the limit")
+        found: dict[str, tuple[str, str, str]] = {}
+        for line in result.stdout.splitlines():
+            parts = line.split("|")
+            if len(parts) != 4 or not parts[0].startswith("@"):
+                continue
+            found[parts[0]] = (parts[1], parts[2], parts[3])
+        return found
 
     def matches_window(
         self, fleet_id: str, seat_id: str, session_name: str, window_id: str

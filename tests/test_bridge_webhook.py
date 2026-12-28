@@ -81,6 +81,26 @@ def _url(server: _Capture, path: str = "/hook") -> str:
 def _alive(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(TmuxController, "matches_window", lambda *args: True)
 
+    def window_facts(self: TmuxController) -> dict[str, tuple[str, str, str]]:
+        from foil.inbox import projects
+        from foil.store import fleet_ids, load_registry
+
+        found: dict[str, tuple[str, str, str]] = {}
+        for _project, root in projects():
+            for fleet in fleet_ids(root):
+                try:
+                    registry = load_registry(root, fleet)
+                except (FoilError, OSError, ValueError):
+                    continue
+                fleet_id = str(registry["fleet_id"])
+                for name, record in registry.get("seats", {}).items():
+                    window = str(record.get("window_id") or "")
+                    if window.startswith("@"):
+                        found[window] = (fleet_id, name, "0")
+        return found
+
+    monkeypatch.setattr(TmuxController, "window_facts", window_facts)
+
 
 def _mode(path: Path) -> int:
     return path.stat().st_mode & 0o777

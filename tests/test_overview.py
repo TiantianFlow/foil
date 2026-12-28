@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -61,7 +62,7 @@ def _seat(name: str, template: str, state: str = "alive") -> dict[str, str]:
 
 
 def _rows(monkeypatch: pytest.MonkeyPatch, mapping: dict[str, str]) -> None:
-    def fake(root, registry, *, only=None, owned=False, fleet=None):
+    def fake(root, registry, directory=None, **_kwargs):
         rows = []
         for name, record in sorted(registry.get("seats", {}).items()):
             rows.append(
@@ -73,7 +74,7 @@ def _rows(monkeypatch: pytest.MonkeyPatch, mapping: dict[str, str]) -> None:
             )
         return rows
 
-    monkeypatch.setattr("foil.overview.seat_rows", fake)
+    monkeypatch.setattr("foil.overview._overview_seats", fake)
     monkeypatch.setattr("foil.lifecycle.seat_rows", fake)
 
 
@@ -624,6 +625,91 @@ def test_timeline_asked_answered_status_seat_decided_merged(
     assert asked_event["text"] == "Ship the notes?"
     assert answered_event["time"] == answer_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     assert asked_event["time"] <= answered_event["time"]
+
+
+def _count_subprocesses(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    counts = {"git": 0, "tmux": 0}
+    real = subprocess.run
+
+    def wrapped(*args, **kwargs):
+        argv = args[0] if args else kwargs.get("args")
+        cmd = argv[0] if isinstance(argv, (list, tuple)) else str(argv)
+        name = Path(str(cmd)).name
+        if name == "git":
+            counts["git"] += 1
+        elif name == "tmux":
+            counts["tmux"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", wrapped)
+    monkeypatch.setattr("foil.project.subprocess.run", wrapped)
+    monkeypatch.setattr("foil.tmux.subprocess.run", wrapped)
+    return counts
+
+
+def _dead_seats(repo: Path, count: int) -> None:
+    seats = {"lead": _seat("lead", "lead")}
+    for index in range(count - 1):
+        name = f"builder-{index}"
+        seats[name] = _seat(name, "implementer")
+        seats[name]["window_id"] = f"@{index + 2}"
+    _registry(repo, seats)
+
+
+def test_collect_subprocesses_do_not_grow_with_seats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _status(board)
+    _dead_seats(repo, 50)
+    counts = _count_subprocesses(monkeypatch)
+    collect(at=AT)
+    small_git, small_tmux = counts["git"], counts["tmux"]
+    _dead_seats(repo, 550)
+    counts["git"] = 0
+    counts["tmux"] = 0
+    collect(at=AT)
+    assert counts["git"] == small_git
+    assert counts["tmux"] == small_tmux
+    assert counts["git"] <= 4
+    assert counts["tmux"] <= 1
+    from foil.inbox import collect_brief
+
+    _dead_seats(repo, 50)
+    counts["git"] = 0
+    counts["tmux"] = 0
+    collect_brief(repo, ["main"], "demo")
+    brief_git, brief_tmux = counts["git"], counts["tmux"]
+    _dead_seats(repo, 550)
+    counts["git"] = 0
+    counts["tmux"] = 0
+    collect_brief(repo, ["main"], "demo")
+    assert counts["git"] == brief_git
+    assert counts["tmux"] == brief_tmux
+    assert counts["tmux"] <= 2
+
+
+def test_a_same_size_rewrite_is_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _status(board)
+    task = board / "tasks" / "same.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text("# AAAA\n", encoding="utf-8")
+    from foil.overview import _read_file
+
+    assert _read_file(task) == "# AAAA\n"
+    goal(repo, "main", "demo", at=AT)
+    before = task.stat()
+    task.write_text("# BBBB\n", encoding="utf-8")
+    os.utime(task, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert task.stat().st_mtime_ns == before.st_mtime_ns
+    assert task.stat().st_size == before.st_size
+    assert _read_file(task) == "# BBBB\n"
+    goal(repo, "main", "demo", at=AT)
 
 
 def test_timeline_linked_board_is_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
