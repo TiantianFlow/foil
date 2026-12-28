@@ -225,8 +225,34 @@ def _section(lines: list[str], heading: str) -> list[str] | None:
     return chunk
 
 
+def _plain_goal(line: str) -> str:
+    """Strip Markdown heading marks and bold markers from one goal line."""
+
+    text = line.strip()
+    while text.startswith("#"):
+        text = text[1:].lstrip()
+    return _line(text.replace("**", ""))
+
+
+def _content_line(lines: list[str]) -> str:
+    """First line with content. Heading lines are skipped when later text exists."""
+
+    heading = ""
+    for line in lines:
+        if not line.strip():
+            continue
+        if line.strip().startswith("#"):
+            if not heading:
+                heading = _plain_goal(line)
+            continue
+        plain = _plain_goal(line)
+        if plain:
+            return plain
+    return heading
+
+
 def _goal(body: str) -> str:
-    """The mandate's `Done when:`, else that section's first line, else the body's."""
+    """The mandate's `Done when:`, else that section's first line with content, else the body's."""
 
     lines = body.splitlines()
     mandate = _section(lines, "## Mandate")
@@ -236,14 +262,11 @@ def _goal(body: str) -> str:
             if stripped.lower().startswith("done when:"):
                 rest = stripped.split(":", 1)[1].strip()
                 if rest:
-                    return _line(rest)
-        for line in mandate:
-            if line.strip():
-                return _line(line)
-    for line in lines:
-        if line.strip():
-            return _line(line)
-    return ""
+                    return _plain_goal(rest)
+        found = _content_line(mandate)
+        if found:
+            return found
+    return _content_line(lines)
 
 
 def _seen(fleet: Path) -> set[str]:

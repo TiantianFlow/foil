@@ -19,6 +19,10 @@ from tests.test_answer import _question
 from tests.test_bridge_phone import LONG, VIEW, _home, _served, _store, _three
 
 
+def _open_home_ask(page) -> None:
+    page.locator("#questions button.ask").first.click()
+
+
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
     with sync_playwright() as playwright:
@@ -88,9 +92,11 @@ def test_since_you_left_survives_a_refresh_and_starts_after_ten_minutes(
             board.write_text(text.replace("state: working", "state: blocked"), encoding="utf-8")
             page.reload()
             expect(page.locator("#since-you-left")).to_be_visible()
+            page.locator("#since-count").click()
             listed = page.locator("#since-items").inner_text()
             page.reload()
             expect(page.locator("#since-you-left")).to_be_visible()
+            page.locator("#since-count").click()
             expect(page.locator("#since-items")).to_contain_text(listed.split("\n")[0])
             page.locator("#since-got-it").click()
             expect(page.locator("#since-you-left")).to_be_hidden()
@@ -159,6 +165,7 @@ def test_a_draft_survives_refresh_and_stale_and_401(
         _question(repo)
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
+            _open_home_ask(page)
             field = page.locator("#questions textarea").first
             field.fill("keep this draft")
             field.focus()
@@ -215,10 +222,10 @@ def test_a_long_ask_stays_short_until_the_card_is_opened(
             ]
             assert asks == [ask]
             card = page.locator("#questions article.card").first
-            expect(card.locator("a.ask")).not_to_have_text(ask)
+            expect(card.locator("button.ask")).not_to_have_text(ask)
             assert ask[-40:] not in card.inner_text()
             expect(card.get_by_role("button", name="keep")).to_be_hidden()
-            card.get_by_role("button", name="Show full question").click()
+            card.locator("button.ask").click()
             expect(card).to_contain_text(ask)
             expect(card.get_by_role("button", name="keep")).to_be_visible()
 
@@ -323,6 +330,7 @@ def test_a_words_reply_shows_the_answer_and_drops_the_controls(
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
             card = page.locator("#questions article.card").first
+            card.locator("button.ask").click()
             field = card.locator("textarea")
             field.fill("keep this reply")
             field.evaluate("node => node.focus()")
@@ -540,6 +548,7 @@ def test_since_you_left_writes_the_count_in_words(
             count = page.locator("#since-count").inner_text()
             assert count != "1" and count != "2"
             assert "change" in count.lower() or "项" in count
+            page.locator("#since-count").click()
             listed = page.locator("#since-items").inner_text()
             assert "Glossary shipped · Glossary shipped" not in listed
             chinese = browser.new_context(viewport=VIEW, locale="zh-CN")

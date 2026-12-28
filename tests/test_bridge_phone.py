@@ -346,10 +346,10 @@ def test_the_summary_says_what_needs_you_and_keeps_the_file_state(
             expect(main_page.get_by_role("button", name="Merge this fleet")).to_have_count(0)
             main_page.context.close()
             page = _home(browser, origin, token)
-            link = page.locator("#questions a.ask[href*='fleets%2Fmain']")
-            expect(link).to_be_visible()
+            row = page.locator("#fleets a.row[href*='fleets%2Fmain']")
+            expect(row).to_be_visible()
             with page.expect_navigation():
-                link.click()
+                row.click()
             expect(page.locator("#q-wording")).to_be_visible()
 
 
@@ -616,6 +616,7 @@ def test_r14_401_is_guidance_and_sends_no_second_write(
             page.goto(f"{origin}/?token=unknown")
             assert page.locator("#lede").count() == 0
             page = _home(browser, origin, token)
+            page.locator("#questions button.ask").first.click()
             expect(page.get_by_role("button", name="keep", exact=True)).to_be_visible()
             posts = {"n": 0}
 
@@ -715,6 +716,7 @@ def test_r17_draft_survives_a_refresh(
         _fleet_monkey(monkeypatch, repo)
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
+            page.locator("#questions button.ask").first.click()
             field = page.locator("#questions textarea").first
             field.fill("keep this draft")
             field.focus()

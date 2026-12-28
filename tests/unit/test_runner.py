@@ -1000,6 +1000,8 @@ def test_an_exit_1_that_pauses_at_the_threshold_reminds_the_lead(tmp_path: Path)
 
         _until(reminded)
         _until(lambda: load_record(board, "seat-1")["paused"] is True)
+        # paused is saved before the reminder mail and the turns_reminded flag.
+        _until(lambda: load_record(board, "seat-1")["turns_reminded"] is True)
         notes = [path.read_text(encoding="utf-8") for path in mailbox.glob("*.md")]
         reminders = [text for text in notes if "of this session" in text]
         assert len(reminders) == 1

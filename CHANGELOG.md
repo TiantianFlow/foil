@@ -21,6 +21,7 @@ This change turns the optional Bridge page into one that works on a phone: you o
 
 ### Changed
 
+- **The Bridge home shows the totals and the first goal without scrolling.** On a phone, the home opens with a count of goals waiting for you, stopped, unclear, moving, and waiting on others. `Since you left` stays one line until you open it. Each waiting question is one line until you open it, and more than three questions fold behind `N more`. A question left on a goal that finished 7 days ago stays on the goal page and leaves the home. A dotted version or a file name no longer cuts a question short. An old goal with no title is named by its first real sentence, not a Markdown heading. The home row and the goal page say when mail is unread, when mail was not delivered, and when a merge was refused. A returned task on the timeline names the result and the seat.
 - **The Bridge page works on a phone.** A fleet page keeps the goal over two lines with `Show full goal`, its state, the waiting question, its seats, and each pending merge with `Merge this fleet`, all above the Pause dock, with `Evidence` and `Controls` behind disclosures. Three bottom tabs separate `Home`, `Conversation`, and `More`. The page fits a 360 CSS pixel screen with 16 px text, 44 px tap targets, keyboard focus, and roles and labels for screen readers, with no hover-only control. `Settings` gains Up and Down buttons beside the drag rows.
 
 ### Fixed

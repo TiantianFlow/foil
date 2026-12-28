@@ -513,6 +513,20 @@ def _panes(session: str) -> dict[str, str]:
     return panes
 
 
+def _settled_panes(session: str) -> dict[str, str]:
+    """Capture until two reads in a row match. The remaining pane can still print."""
+
+    previous = _panes(session)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        time.sleep(0.2)
+        current = _panes(session)
+        if current == previous:
+            return current
+        previous = current
+    raise AssertionError("panes did not settle")
+
+
 def test_send_to_a_killed_seat_types_into_no_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -524,10 +538,10 @@ def test_send_to_a_killed_seat_types_into_no_window(
         _wait(repo, lambda: len(_panes(session)) == 2)
         assert main(["seat", "kill", "implementer-1"]) == 0
         assert capsys.readouterr().err == ""
-        before = _panes(session)
+        before = _settled_panes(session)
         assert len(before) == 1
         assert main(["send", "implementer-1", "do not type this"]) == 0
-        after = _panes(session)
+        after = _settled_panes(session)
         assert after == before
         assert all("do not type this" not in text for text in after.values())
         mail = foil_root(repo) / "fleets" / "main" / "board" / "mail" / "implementer-1"

@@ -244,32 +244,38 @@ function linkFor(parent, item) {
   parent.append(anchor);
 }
 
+function sentenceEnd(line) {
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === "。" || char === "！" || char === "？") return index;
+    if (char === "." || char === "!" || char === "?") {
+      const next = index + 1;
+      if (next === line.length || /\s/.test(line[next])) return index;
+    }
+  }
+  return -1;
+}
+
 function shortAsk(text, limit) {
   const cap = limit || 64;
   let line = String(text || "")
     .split(/\s+/)
     .join(" ")
     .trim();
-  const match = line.match(/[^.!?]*[.!?]/);
-  if (match && match[0].trim()) line = match[0].trim();
+  const end = sentenceEnd(line);
+  if (end >= 0) {
+    const piece = line.slice(0, end + 1).trim();
+    if (piece) line = piece;
+  }
   if (line.length <= cap) return line;
   const head = line.slice(0, cap - 1).replace(/\s+\S*$/, "");
   return (head || line.slice(0, cap - 1)) + "…";
 }
 
-function questionLink(row, label) {
-  const anchor = document.createElement("a");
-  const target = "projects/" + row.project + "/fleets/" + row.fleet;
-  anchor.href =
-    "/evidence?" + new URLSearchParams({ target, token }).toString() + "#q-" + row.id;
-  anchor.className = "tap ask";
-  anchor.textContent = label || row.ask || row.id;
-  return anchor;
-}
-
 function cardsFrom(goals) {
   const rows = [];
   for (const goal of goals || []) {
+    if (goal.state === "finished") continue;
     for (const question of goal.questions || []) {
       if (question.owner === "master") continue;
       rows.push({
@@ -289,24 +295,30 @@ function cardsFrom(goals) {
   return rows;
 }
 
+let questionsMore = false;
+
 function showQuestions(rows) {
   const box = document.querySelector("#questions");
   box.replaceChildren();
   if (!rows.length) {
+    questionsMore = false;
     return;
   }
-  for (const row of rows) {
+  const limit = questionsMore ? rows.length : 3;
+  for (const row of rows.slice(0, limit)) {
     const card = document.createElement("article");
-    card.className = "card";
+    card.className = "card ask-line";
     card.dataset.card = "q/" + row.project + "/" + row.fleet + "/" + row.id;
-    line(card, row.fleet ? row.project + " / " + row.fleet : row.project, "who");
     const full = row.ask || row.id;
     const short = shortAsk(full);
     const clipped = short !== full;
-    if (row.state === "open" && row.fleet) card.append(questionLink(row, short));
-    else line(card, short);
+    const opener = document.createElement("button");
+    opener.type = "button";
+    opener.className = "ask tap";
+    opener.textContent = short;
     const rest = document.createElement("div");
     rest.className = "ask-rest";
+    rest.hidden = row.state !== "answered";
     const fillFull = () => {
       if (!clipped || rest.querySelector(".ask-full")) return;
       const fullLine = document.createElement("p");
@@ -314,7 +326,7 @@ function showQuestions(rows) {
       fullLine.textContent = full;
       rest.prepend(fullLine);
     };
-    if (!clipped || row.state === "answered") fillFull();
+    if (row.state === "answered") fillFull();
     if (row.why) line(rest, row.why, "quiet");
     if (row.recommended) line(rest, word("recommended", { text: row.recommended }), "quiet");
     for (const item of row.links || []) linkFor(rest, item);
@@ -341,23 +353,24 @@ function showQuestions(rows) {
       button.addEventListener("click", () => reply(row, words.value, card));
       rest.append(label, words, button);
     }
-    if (clipped && row.state !== "answered") {
-      rest.hidden = true;
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "ask-open";
-      toggle.textContent = word("show_full_question");
-      toggle.addEventListener("click", () => {
-        const open = rest.hidden;
-        if (open) fillFull();
-        rest.hidden = !open;
-        toggle.textContent = word(open ? "hide_full_question" : "show_full_question");
-      });
-      card.append(toggle, rest);
-    } else {
-      card.append(rest);
-    }
+    opener.addEventListener("click", () => {
+      const open = rest.hidden;
+      if (open) fillFull();
+      rest.hidden = !open;
+    });
+    card.append(opener, rest);
     box.append(card);
+  }
+  if (rows.length > 3 && !questionsMore) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "ask-more";
+    more.textContent = word("more_questions", { n: rows.length - 3 });
+    more.addEventListener("click", () => {
+      questionsMore = true;
+      showQuestions(rows);
+    });
+    box.append(more);
   }
 }
 
@@ -476,8 +489,40 @@ function goalRow(goal) {
     seats.textContent = goal.running.map((item) => item.seat + " · " + item.title).join(", ");
     anchor.append(seats);
   }
+  for (const alert of goal.alerts || []) {
+    const text = alertLine(alert);
+    if (!text) continue;
+    const note = document.createElement("span");
+    note.className = "fleet-alert quiet";
+    note.textContent = text;
+    anchor.append(note);
+  }
   cell.append(anchor);
   return cell;
+}
+
+function alertLine(alert) {
+  if (!alert || typeof alert !== "object") return "";
+  const kind = alert.kind || "";
+  const n = String(alert.text || "");
+  if (kind === "mail") return word("alert_mail", { n });
+  if (kind === "undelivered") return word("alert_undelivered", { n });
+  if (kind === "merge") return word("alert_merge");
+  return "";
+}
+
+function showTotals(goals) {
+  const node = document.querySelector("#totals");
+  if (!node) return;
+  const counts = { needs_you: 0, stalled: 0, unclear: 0, moving: 0, waiting: 0 };
+  for (const goal of goals || []) {
+    if (counts[goal.state] !== undefined) counts[goal.state] += 1;
+  }
+  const order = ["needs_you", "stalled", "unclear", "moving", "waiting"];
+  node.hidden = false;
+  node.textContent = order
+    .map((state) => word("total_" + state) + " " + counts[state])
+    .join(" · ");
 }
 
 function fillList(box, rows) {
@@ -511,40 +556,79 @@ function showGoals(goals, finishedMore) {
   if (done.length) fillList(finished, done);
 }
 
+let sinceOpen = false;
+
 function showSince(changes) {
   const section = document.querySelector("#since-you-left");
   const count = document.querySelector("#since-count");
   const box = document.querySelector("#since-items");
   const more = document.querySelector("#since-all");
+  const got = document.querySelector("#since-got-it");
   const items = (changes && changes.items) || [];
   box.replaceChildren();
   if (!items.length) {
     section.hidden = true;
+    sinceOpen = false;
     return;
   }
   section.hidden = false;
+  const heading = document.querySelector("#since-heading");
   const total = items.length + ((changes && changes.more) || 0);
-  count.textContent =
+  const counted =
     total === 1 ? word("since_count_one") : word("since_count", { n: total });
-  const paint = (limit) => {
+  count.setAttribute("role", "button");
+  count.tabIndex = 0;
+  const paint = () => {
     box.replaceChildren();
-    for (const item of items.slice(0, limit)) {
-      const row = document.createElement("p");
-      row.className = "since-item";
-      const title = item.title || item.fleet || "";
-      const detail = item.kind === "asked" ? shortAsk(item.text || "") : item.text || "";
-      const bits = [word("change_" + item.kind), title];
-      if (detail && detail !== title) bits.push(detail);
-      row.textContent = bits.filter(Boolean).join(" · ");
-      box.append(row);
+    const groups = [];
+    const index = new Map();
+    for (const item of items) {
+      const key = (item.project || "") + "/" + (item.fleet || item.title || "");
+      if (!index.has(key)) {
+        index.set(key, groups.length);
+        groups.push({ title: item.title || item.fleet || "", items: [] });
+      }
+      index.get(key);
+      groups[index.get(key)].items.push(item);
+    }
+    for (const group of groups) {
+      const head = document.createElement("p");
+      head.className = "since-goal";
+      head.textContent = group.title;
+      box.append(head);
+      for (const item of group.items) {
+        const row = document.createElement("p");
+        row.className = "since-item";
+        const detail = item.kind === "asked" ? shortAsk(item.text || "") : item.text || "";
+        const bits = [word("change_" + item.kind)];
+        if (detail && detail !== group.title) bits.push(detail);
+        row.textContent = bits.filter(Boolean).join(" · ");
+        box.append(row);
+      }
     }
   };
-  paint(5);
-  more.hidden = items.length <= 5;
-  more.onclick = () => {
-    paint(items.length);
+  const sync = () => {
+    box.hidden = !sinceOpen;
     more.hidden = true;
+    got.hidden = !sinceOpen;
+    if (heading) heading.hidden = !sinceOpen;
+    count.textContent = sinceOpen
+      ? counted
+      : word("since_you_left") + " · " + counted;
+    if (sinceOpen) paint();
   };
+  const toggle = () => {
+    sinceOpen = !sinceOpen;
+    sync();
+  };
+  count.onclick = toggle;
+  count.onkeydown = (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggle();
+    }
+  };
+  sync();
 }
 
 function showMessages(rows) {
@@ -943,6 +1027,7 @@ async function load(again) {
     delete lede.dataset.recover;
   }
   const questions = cardsFrom(body.goals);
+  showTotals(body.goals);
   showSince(body.changes);
   showNeeds(questions, body.approvals);
   if (!keep && !drafting()) showQuestions(questions);
@@ -1140,6 +1225,7 @@ document.querySelector("#say").addEventListener("submit", async (event) => {
 document.querySelector("#since-got-it").addEventListener("click", () => {
   if (lastAt) storeSet("foil.seen", lastAt);
   document.querySelector("#since-you-left").hidden = true;
+  sinceOpen = false;
 });
 
 function sameKey(left, right) {

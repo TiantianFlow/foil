@@ -240,6 +240,7 @@ def test_home_says_loading_and_try_again_without_calling_it_offline(
                 ),
             )
             page.evaluate("() => window.loadHome()")
+            page.locator("#questions button.ask").first.click()
             field = page.locator("#questions textarea")
             expect(field).to_be_visible()
             field.fill("keep this draft")
@@ -287,6 +288,7 @@ def test_home_answers_on_a_tap_and_leaves_a_card_until_then(
             expect(page.get_by_role("button", name="Apply this setting")).to_be_visible()
             assert api.roster_show(repo, "main", "user", "lead")["permission"] == "auto"
             _one_tap(page, "Home")
+            page.locator("#questions button.ask").first.click()
             page.get_by_role("button", name="keep", exact=True).click()
             expect(
                 page.get_by_text("Answered, waiting for the lead", exact=True)
@@ -680,12 +682,15 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             expect(
                 page.locator("#questions").get_by_text("Which reading?", exact=True).first
             ).to_be_visible()
+            expect(page.locator("ul.fleets a.row").first).to_be_visible()
             page.locator("ul.fleets a.row").first.click()
+            expect(page.locator("#fleet-state")).to_be_visible()
             expect(page.get_by_role("button", name="Merge this fleet")).to_be_visible()
             page.get_by_role("button", name="Merge this fleet").click()
             expect(page.get_by_role("button", name="Merged.", exact=True)).to_be_visible()
             assert (repo / "from-goal.txt").read_text(encoding="utf-8") == "from the goal\n"
             page.get_by_role("link", name="‹ Home").click()
+            expect(page.locator("#fleets a.row").first).to_be_visible()
             expect(
                 page.locator("#questions").get_by_text("Which reading?", exact=True).first
             ).to_be_visible()
@@ -696,6 +701,7 @@ def test_the_phone_posts_answers_and_merges_by_tapping(
             expect(page.get_by_text("fix the calc", exact=True)).to_be_visible()
             assert _lead_mail(repo) == []
             _one_tap(page, "Home")
+            page.locator("#questions button.ask").first.click()
             page.get_by_role("button", name="keep", exact=True).click()
             expect(
                 page.get_by_text("Answered, waiting for the lead", exact=True)
@@ -824,6 +830,7 @@ def test_a_loaded_page_that_gets_401_offers_a_new_code_and_does_not_write_again(
                 "**/v1/answer",
                 lambda route: route.fulfill(status=401, body=b""),
             )
+            page.locator("#questions button.ask").first.click()
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.locator("#lede")).to_contain_text(_RECOVERY)
             expect(page.get_by_role("button", name="Try again")).to_be_visible()
@@ -1412,6 +1419,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
             )
             before = len(_lead_mail(repo))
             _one_tap(page, "Home")
+            page.locator("#questions button.ask").first.click()
             page.get_by_role("button", name="keep", exact=True).click()
             expect(page.get_by_text("no", exact=True)).to_be_visible()
             expect(page.locator("#lede")).not_to_contain_text(_UNREACHABLE)
@@ -1492,6 +1500,7 @@ def test_a_failed_fetch_says_unreachable_and_a_500_does_not(
                   delete lede.dataset.recover;
                 }"""
             )
+            page.locator("#questions button.ask").first.click()
             draft = page.locator("#questions textarea").first
             draft.click()
             draft.fill("still writing")

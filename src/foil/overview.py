@@ -319,11 +319,30 @@ def _read_file(path: Path) -> str | None:
         return None
 
 
+def _sentence_end(line: str) -> int | None:
+    """Index of the first sentence end, or None.
+
+    ``.!?`` ends a sentence only when a space or the end follows.
+    ``。！？`` always ends a sentence.
+    """
+
+    for index, char in enumerate(line):
+        if char in "。！？":
+            return index
+        if char in ".!?":
+            nxt = index + 1
+            if nxt == len(line) or line[nxt].isspace():
+                return index
+    return None
+
+
 def short_ask(text: str, limit: int = 80) -> str:
     line = " ".join(str(text).split())
-    match = re.match(r"[^.!?]*[.!?]", line)
-    if match and match.group(0).strip():
-        line = match.group(0).strip()
+    end = _sentence_end(line)
+    if end is not None:
+        piece = line[: end + 1].strip()
+        if piece:
+            line = piece
     if len(line) <= limit:
         return line
     head = line[: limit - 1].rsplit(" ", 1)[0]

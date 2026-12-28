@@ -339,7 +339,7 @@ rows after this table are not in the binary.
 | `foil fleet merge` | `--into BRANCH` | Merges that fleet's goal branch into the checkout's current branch, or into `BRANCH` (section 7.5). A dirty checkout, fleets that touch the same files, or a content conflict is one refusal line, and the checkout is left as it was. The refusal is an inbox item until a merge succeeds. A success writes `run/merged.json` (section 7.5). Any caller outside the fleet may run it (section 6.2). The charter leaves it for the human's tap, which runs it as `user`. |
 | `foil fleet target ACTION [URL] [HEADER]` | none | ACTION is `set`, `show`, `clear`, or `secret` (F46). Outside the fleet only, the same caller class as `foil fleet merge`. A joined lead may run it. A launched lead and a worker may not (`foil: not allowed`). The master does not run it (`foil: the master does not set the target`). `set URL` writes that fleet's `run/lifecycle.json` with the single key `url`. A hand-written file with only `url` still works. `set URL HEADER` also writes `header`. `HEADER` is refused, and the file is unchanged, when it is empty, contains a newline, is credential-shaped, or is not one HTTP header field name. A space or a colon is not one field name. `show` prints the URL and the header name in use, or `foil: no target`. It does not print the secret. When `header` is absent the name in use is `Foil-Signature`. `clear` removes the target. The next send uses the no-target path. `secret` creates `run/lifecycle.secret` when it is absent and prints its path only. A second run prints the same path and does not rotate the secret. The secret is never printed. |
 | `foil inbox` | `--all-fleets`, `--all-projects`, `--json` | Computes what needs the human, on read, from files, in one fixed order (design rule 5). It writes nothing. With no flag, the current fleet. `--all-fleets` is every fleet of this project that has a registry. A symlink at `run`, or a registry that cannot be looked up, is not one of those fleets. `--all-projects` is every fleet of every project in the store and needs no checkout. A project whose recorded checkout is missing, or no longer maps to that folder, is skipped. It wins when `--all-fleets` is also set. A worker is refused (`foil: not allowed`). Sources, highest rank first: `status/v1` questions and unread mail in `board/mail/user/` (absent from that mailbox's seen record); dead and paused seats; undelivered mail (section 7.5); an unaccepted lifecycle record (F46); `state: blocked` when that file has no question; a paused fleet, `state: done`, a merge refusal, and a conflict. One item per subject. A conflict is two fleets whose goal branches both change the same path relative to `HEAD`. The paths are `git diff --name-only --no-renames HEAD...<branch>`. A fleet with no goal branch, and a diff that fails, contributes no paths. The item's kind is `conflict`, its subject and id are `conflict`, its rank is 4, its title is `same files as <fleets>` with the other fleets joined by `, ` and cut at 200 characters, and its evidence is the shared paths joined by `, ` and cut at 400 characters. `since` is empty. Undelivered mail addressed to a dead or paused seat is part of that seat's item and is not listed again. Unread mail that is also undelivered stays one mail item. Within a rank the order is project key, then fleet id, then source order: questions in file order, then oldest mail; dead seats by name, then paused seats by name; undelivered mail oldest first, then unaccepted lifecycle records; a paused fleet before a done goal before a merge refusal before a conflict. Each item has `id`, `project`, `fleet`, `subject`, `kind`, `rank`, `since`, `title`, `options`, `recommended`, `from`, and `evidence`. `rank` is 0 for a question or mail, 1 for a seat, 2 for undelivered mail or an unaccepted lifecycle record, 3 for blocked, and 4 for a paused fleet, a done goal, a merge refusal, or a conflict. A question's `id` is its mapping `id` when that is a safe id and unique in the fleet, otherwise `q<n>` with `n` from 1 in file order, and its subject is `question:` plus that id. Other subjects are `mail:<board-relative path>`, `seat:<name>`, `status`, `fleet`, `goal`, `merge`, and `conflict`. A lifecycle item's subject and id are `lifecycle:<event_id>`. The other items use the subject as `id`. `since` is `updated` for a question, blocked, or done when that value is `YYYY-MM-DDTHH:MM:SSZ`; the file-name time for mail; the latest journal `pause` time for a paused seat; otherwise empty. `from` is `owner` when it is `human` or `master`, or the mail sender. `evidence` is the question's `evidence`, the mail path, or the folded paths joined by `, `. Human output is one line, `<kind>`, `<since>`, `<id>`, and `<title>`, tab-separated. An empty `since` prints `-`. `--all-fleets` puts `<fleet>` before that, and `--all-projects` puts `<project>` and `<fleet>` before it. `--json` prints the array. No mail body and no turn output (N5). A question mapping supplies `title` from `ask`, plus `options`, `recommended`, `from`, and `evidence`. A plain string is a question with no options. Front matter outside the subset in section 7.4 is one question item whose `id` is `raw`, whose title is `status.md front matter could not be read at line N` with `N` the 1-based line where the reader refused, and whose `evidence` is `status.md`. No raw front matter goes to the list, and no field from a refused file is used as a question. |
-| `foil brief` | `--all-projects`, `--json` | One status per fleet, built from files with no model. It writes nothing. With no flag, the current fleet. `--all-projects` is every fleet of every project and needs no checkout. A project whose recorded checkout is missing, or no longer maps to that folder, is skipped. A worker is refused (`foil: not allowed`). The goal is the text after `Done when:` in the `## Mandate` section, or else that section's first non-empty line, or else the body's first non-empty line. `state` is `working`, `blocked`, or `done`, or empty when `status.md` is missing or its front matter was refused. The block also says whether the fleet is paused, then the latest five journal lines, oldest first, the open questions, and the stuck items: a dead or paused seat, undelivered mail, and blocked with no question. A journal that cannot be read, including a symlink, a file that cannot be opened, or a file larger than its 64 KiB cap, contributes no lines, and the rest of the brief stays. A symlink at `run` is refused the same way. `status.md` larger than 1 MiB contributes no goal. Human output is those lines, with `project <key>` before `fleet <id>` when more than one fleet is listed. After `state:`, human output also prints `title:`, `overview: <state> (<reason words, en>)`, `now:`, and `next:`, and it leaves out an empty one of those four. `--json` prints the same records, and each record gains one key, `overview`, holding the overview record (section 7.5). Every other key stays as it was, `state` included. No mail body and no turn output (N5). |
+| `foil brief` | `--all-projects`, `--json` | One status per fleet, built from files with no model. It writes nothing. With no flag, the current fleet. `--all-projects` is every fleet of every project and needs no checkout. A project whose recorded checkout is missing, or no longer maps to that folder, is skipped. A worker is refused (`foil: not allowed`). The goal is the text after `Done when:` in the `## Mandate` section, or else that section's first line with content, or else the body's first line with content. Heading lines are skipped when later text exists. `#` and `**` are stripped. `state` is `working`, `blocked`, or `done`, or empty when `status.md` is missing or its front matter was refused. The block also says whether the fleet is paused, then the latest five journal lines, oldest first, the open questions, and the stuck items: a dead or paused seat, undelivered mail, and blocked with no question. A journal that cannot be read, including a symlink, a file that cannot be opened, or a file larger than its 64 KiB cap, contributes no lines, and the rest of the brief stays. A symlink at `run` is refused the same way. `status.md` larger than 1 MiB contributes no goal. Human output is those lines, with `project <key>` before `fleet <id>` when more than one fleet is listed. After `state:`, human output also prints `title:`, `overview: <state> (<reason words, en>)`, `now:`, and `next:`, and it leaves out an empty one of those four. `--json` prints the same records, and each record gains one key, `overview`, holding the overview record (section 7.5). Every other key stays as it was, `state` included. No mail body and no turn output (N5). |
 | `foil master start` | `--harness ID/MODEL` | Starts the master on the runner (section 13). Outside the fleet only (`foil: not allowed` inside). With no `--harness`, uses the recorded harness, or the first installed eligible harness when none is recorded. A running master that is not paused is `foil: master is running`. A running paused master is resumed: `foil: master resumed`. Otherwise prints `foil: master started (<id>[/<model>])`. |
 | `foil master stop` | none | Stops the master's window. Outside the fleet only. A master that is not running is `foil: master is not running`. Otherwise prints `foil: master stopped`. |
 | `foil master renew` | `--harness ID/MODEL` | Replaces the master's harness for the next turn. Each turn already starts a fresh session (design rule 10). Outside the fleet only. With no `--harness`, keeps the recorded harness, or the first installed eligible harness when none is recorded. A running master takes the new argv after its current turn. Prints `foil: master harness <id>[/<model>]`. |
@@ -1154,25 +1154,39 @@ a mark alone never carries it. The page words for those states and their
 reasons live in one file, `words.js`: Chinese when the browser language
 starts with `zh`, otherwise English. Goal and task text stays as the lead
 wrote it. Light and dark follow the system. The home, top to bottom, is
-`Since you left` (hidden when empty), `Needs you` (question cards, then
-open merge approvals; `Nothing needs you.` when empty), then `Goals`. A
+a totals line (`Waiting for you`, `Stopped`, `Can't tell`, `Moving`,
+`Waiting on others`, each with its count), `Since you left` (hidden when
+empty; one line until opened; opened, the changes sit under each goal
+title once), `Needs you` (one line per question, the options and the
+reply box only after that line is opened; more than 3 questions shows
+`N more`; then open merge approvals; `Nothing needs you.` when empty),
+then `Goals`. At 390 by 844 CSS pixels, with 20 goals and 13 unanswered
+questions, the totals line and the first goal are on the first screen
+with no scroll. A question on a goal that has been finished for 7 days
+or more stays on the goal page and is left off the home. A
 row is one link to its fleet: title, project in quiet text, state mark
 and word, then the reason with a relative time, then `now`. The title,
 the project, the reason, `now`, and the running-seat line each take at
 most two lines. A check
 time still ahead reads as time remaining, not `just now`. A `moving`
-row also names running seats. Finished rows fold behind `Finished (N)`.
+row also names running seats. The row also shows a short line for unread
+mail to the human, for mail that was not delivered, and for a refused
+merge. Those lines do not change the six states. Finished rows fold
+behind `Finished (N)`.
 No row shows raw board text, a rank number, or a `kind`. A refused
 `status.md` names the line and does not show a salvaged `now` or `next`.
-A question card
+When `status.md` has no `title`, the name skips Markdown heading lines,
+strips `#` and `**`, and takes the first sentence that has content.
+A question line
 on the home shows the short form of the ask: the first sentence, cut at a
 word boundary at 64 characters, the same `short_ask` rule as a goal
-title. The overview record keeps the ask whole. When that short form is
-not the whole ask, the card offers `Show full question`, and the answer
-controls stay behind that until the person opens it. A timeline entry
+title. A `.`, `!`, or `?` ends that sentence only when a space or the
+end follows it. `。`, `！`, and `？` end a sentence. The overview record
+keeps the ask whole. Opening the line shows the whole ask when the short
+form is not the whole ask, and shows the answer controls. A timeline entry
 and a `Since you left` row use that same short form. No list carries the
 long raw text. After an answer
-the card stays and shows `Answered, waiting for the lead` with the
+the line stays and shows `Answered, waiting for the lead` with the
 answer, until the lead removes the question from `status.md`.
 
 `Since you left` is stored in the browser, two keys of stamps taken from
@@ -1429,7 +1443,9 @@ the same short reason. An empty project says `No fleet.`
 A fleet page opens on a summary headed by the goal title, with the
 project and fleet as quiet text under it. Then the goal (two lines, with
 `Show full goal` when it is longer), the overview state and reason,
-`now`, `next`, `wait`, and `result` when those are set, `Needs you` with
+`now`, `next`, `wait`, and `result` when those are set, a short line for
+unread mail to the human, for mail that was not delivered, and for a
+refused merge, `Needs you` with
 the first open question directly linked to its card below, its seats
 with each name, role, and state, each pending merge as a row with its
 supplied target and `Merge this fleet`, then `All questions` when there
@@ -1437,7 +1453,10 @@ is more than one, `Evidence` and `Controls`. After that summary comes
 the timeline, newest first, grouped by day in the viewer's time zone,
 each entry showing the local clock such as `20:42`. Timeline kinds are
 `status`, `asked`, `answered`, `dispatched`, `returned`, `decided`,
-`seat`, and `merged`. The page shows 100, then `N earlier`. An entry
+`seat`, and `merged`. A `returned` entry names the result (`pass`,
+`fail`, `stuck`, or `cancelled`; Chinese `通过`, `未过`, `卡住`, or
+`取消`) and the seat. The page shows 100, then
+`N earlier`. An entry
 for a task links to its task or result file. From that summary,
 answering a waiting question takes two taps, and approving a merge or
 pausing (and resuming) the fleet takes one tap plus any confirmation
