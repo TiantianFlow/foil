@@ -9,6 +9,8 @@ import os
 import re
 import stat
 import tempfile
+import threading
+import time
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -34,6 +36,269 @@ SEAT_FIELDS = (
     "effort",
 )
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_read_memo: threading.local = threading.local()
+_fact_lock = threading.Lock()
+_facts: dict[tuple, Any] = {}
+_FACT_CAP = 100_000
+_RECENT_NS = 2_000_000_000
+
+
+@contextmanager
+def remembered_reads() -> Iterator[None]:
+    """Remember file text, bytes, and JSON for this thread until the read ends."""
+
+    outer = getattr(_read_memo, "files", None)
+    if outer is not None:
+        yield
+        return
+    _read_memo.files = {}
+    _read_memo.inodes = {}
+    _read_memo.stats = {}
+    _read_memo.delivery = {}
+    try:
+        yield
+    finally:
+        _read_memo.files = None
+        _read_memo.inodes = None
+        _read_memo.stats = None
+        _read_memo.delivery = None
+
+
+def _memo() -> dict[tuple, Any] | None:
+    return getattr(_read_memo, "files", None)
+
+
+def _inodes() -> dict[tuple, Any] | None:
+    return getattr(_read_memo, "inodes", None)
+
+
+def _stats() -> dict[str, Any] | None:
+    return getattr(_read_memo, "stats", None)
+
+
+def delivery_indexes() -> dict[tuple[str, str], dict[str, dict]] | None:
+    """Latest delivery line by mail path, kept for one read."""
+
+    return getattr(_read_memo, "delivery", None)
+
+
+def read_lstat(path: Path) -> os.stat_result:
+    """``path.lstat()``, remembered for this read."""
+
+    memo = _stats()
+    key = str(path)
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return stored
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        if memo is not None:
+            memo[key] = exc
+        raise
+    if memo is not None:
+        memo[key] = info
+    return info
+
+
+def read_is_symlink(path: Path) -> bool:
+    try:
+        return stat.S_ISLNK(read_lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def read_is_file(path: Path) -> bool:
+    try:
+        info = read_lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode)
+
+
+def read_is_dir(path: Path) -> bool:
+    try:
+        info = read_lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(info.st_mode)
+
+
+def reading_files() -> bool:
+    """True while this thread is inside ``remembered_reads``."""
+
+    return _memo() is not None
+
+
+def _now_ns() -> int:
+    return time.time_ns()
+
+
+def _recent(info: os.stat_result) -> bool:
+    changed = max(info.st_mtime_ns, info.st_ctime_ns)
+    return _now_ns() - changed < _RECENT_NS
+
+
+def _fact_key(kind: str, path: Path, encoding: str, info: os.stat_result) -> tuple:
+    return (
+        kind,
+        str(path),
+        encoding,
+        info.st_mtime_ns,
+        info.st_size,
+        info.st_ino,
+        info.st_ctime_ns,
+    )
+
+
+def _fact_get(key: tuple, info: os.stat_result) -> Any:
+    if _recent(info):
+        return None
+    with _fact_lock:
+        return _facts.get(key)
+
+
+def _fact_put(key: tuple, info: os.stat_result, value: Any) -> None:
+    if _recent(info):
+        return
+    with _fact_lock:
+        if len(_facts) >= _FACT_CAP:
+            _facts.clear()
+        _facts[key] = value
+
+
+def _file_info(path: Path) -> os.stat_result | None:
+    try:
+        info = read_lstat(path)
+    except OSError:
+        return None
+    if stat.S_ISLNK(info.st_mode):
+        try:
+            info = path.stat()
+        except OSError:
+            return None
+    return info
+
+
+def _cached_fact(kind: str, path: Path, encoding: str = "") -> tuple[Any, os.stat_result | None]:
+    info = _file_info(path)
+    if info is None:
+        return None, None
+    return _fact_get(_fact_key(kind, path, encoding, info), info), info
+
+
+def _store_fact(
+    kind: str, path: Path, encoding: str, before: os.stat_result | None, value: Any
+) -> None:
+    if before is None:
+        return
+    if _stats() is not None:
+        _fact_put(_fact_key(kind, path, encoding, before), before, value)
+        return
+    try:
+        after = path.stat()
+    except OSError:
+        return
+    if _fact_key(kind, path, encoding, before) != _fact_key(kind, path, encoding, after):
+        return
+    _fact_put(_fact_key(kind, path, encoding, after), after, value)
+
+
+def _remember_raw(path: Path) -> bytes:
+    memo = _memo()
+    inodes = _inodes()
+    key = ("b", str(path))
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return stored
+    info = _file_info(path)
+    inode = None if info is None else ("b", info.st_dev, info.st_ino)
+    if inodes is not None and inode is not None and inode in inodes:
+        stored = inodes[inode]
+        if isinstance(stored, BaseException):
+            if memo is not None:
+                memo[key] = stored
+            raise stored
+        if memo is not None:
+            memo[key] = stored
+        return stored
+    cached, info = _cached_fact("b", path)
+    if isinstance(cached, bytes):
+        if memo is not None:
+            memo[key] = cached
+        if inodes is not None and inode is not None:
+            inodes[inode] = cached
+        return cached
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        if memo is not None:
+            memo[key] = exc
+        if inodes is not None and inode is not None:
+            inodes[inode] = exc
+        raise
+    if memo is not None:
+        memo[key] = raw
+    if inodes is not None and inode is not None:
+        inodes[inode] = raw
+    _store_fact("b", path, "", info, raw)
+    return raw
+
+
+def text_from_bytes(raw: bytes, encoding: str = "utf-8") -> str:
+    """Decode ``raw`` with the newline translation ``Path.read_text`` uses."""
+
+    return raw.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def remembered_text(path: Path, encoding: str = "utf-8") -> str:
+    memo = _memo()
+    key = ("t", str(path), encoding)
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return stored
+    try:
+        text = text_from_bytes(_remember_raw(path), encoding)
+    except (OSError, UnicodeDecodeError) as exc:
+        if memo is not None:
+            memo[key] = exc
+        raise
+    if memo is not None:
+        memo[key] = text
+    return text
+
+
+def cached_text(path: Path, encoding: str = "utf-8") -> str | None:
+    memo = _memo()
+    if memo is not None:
+        stored = memo.get(("t", str(path), encoding))
+        if isinstance(stored, str):
+            return stored
+        raw = memo.get(("b", str(path)))
+        if isinstance(raw, bytes):
+            try:
+                return text_from_bytes(raw, encoding)
+            except UnicodeDecodeError:
+                return None
+    cached, _info = _cached_fact("b", path)
+    if isinstance(cached, bytes):
+        try:
+            return text_from_bytes(cached, encoding)
+        except UnicodeDecodeError:
+            return None
+    return None
+
+
+def remembered_bytes(path: Path) -> bytes:
+    return _remember_raw(path)
+
+
 # Fleet ids also name tmux suffixes and git branches: no '.' (F20).
 FLEET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 RESERVED = ("user", "foil", "master")
@@ -289,14 +554,37 @@ def write_json(path: Path, payload: Mapping[str, Any]) -> None:
 
 
 def read_json(path: Path) -> dict[str, Any]:
+    memo = _memo()
+    key = ("j", str(path))
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return dict(stored)
     try:
-        info = path.lstat()
+        payload = _read_json(path)
+    except FoilError as exc:
+        if memo is not None:
+            memo[key] = exc
+        raise
+    if memo is not None:
+        memo[key] = payload
+        return dict(payload)
+    return payload
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        info = read_lstat(path)
     except FileNotFoundError:
         raise FoilError("foil: missing record") from None
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         raise FoilError("foil: refusing symlink")
     if info.st_size > MAX_BYTES:
         raise FoilError("foil: record is too large")
+    cached = _fact_get(_fact_key("j", path, "", info), info)
+    if isinstance(cached, dict):
+        return dict(cached)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     try:
         descriptor = os.open(path, flags)
@@ -312,6 +600,15 @@ def read_json(path: Path) -> dict[str, Any]:
         raise FoilError("foil: invalid record") from exc
     if not isinstance(payload, dict) or payload.get("schema_version") != SCHEMA_VERSION:
         raise FoilError("foil: unsupported schema")
+    if _stats() is not None:
+        _fact_put(_fact_key("j", path, "", info), info, payload)
+        return payload
+    try:
+        after = path.lstat()
+    except OSError:
+        return payload
+    if _fact_key("j", path, "", info) == _fact_key("j", path, "", after):
+        _fact_put(_fact_key("j", path, "", after), after, payload)
     return payload
 
 

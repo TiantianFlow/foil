@@ -24,6 +24,7 @@ from foil.store import (
     fleet_dir,
     fleet_ids,
     load_registry,
+    remembered_text,
     write_bytes,
 )
 
@@ -63,7 +64,7 @@ def recorded_refusal(fleet: Path) -> tuple[str, str] | None:
     try:
         if path.is_symlink() or not path.is_file():
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(remembered_text(path))
     except (OSError, UnicodeDecodeError, ValueError):
         return None
     if not isinstance(data, dict):
@@ -117,7 +118,7 @@ def merged_mark(fleet: Path) -> dict[str, str] | None:
     try:
         if path.is_symlink() or not path.is_file():
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(remembered_text(path))
     except (OSError, UnicodeDecodeError, ValueError):
         return None
     if not isinstance(data, dict):

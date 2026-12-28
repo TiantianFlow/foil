@@ -1,6 +1,8 @@
 fleet main
 goal: the tests pass
 state: blocked
+title: the tests pass
+overview: needs_you (Asked)
 paused: yes
 journal:
   2026-01-02T03:00:00Z spawn seat=lead

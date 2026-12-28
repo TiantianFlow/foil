@@ -101,3 +101,14 @@ def test_anything_outside_the_subset_is_refused_whole(body: str) -> None:
     assert front.raw == "---\n" + body + "---"
     assert front.body == "kept\n"
     assert "state" not in (front.fields or {})
+    assert isinstance(front.line, int) and front.line >= 2
+
+
+def test_an_unquoted_hash_refuses_and_a_quoted_hash_parses() -> None:
+    refused = parse_front("---\nnow: fix #12\n---\n")
+    assert refused.raw is not None
+    assert refused.line == 2
+    parsed = parse_front('---\nnow: "fix #12"\n---\n')
+    assert parsed.raw is None
+    assert parsed.fields == {"now": "fix #12"}
+    assert parsed.line is None

@@ -287,6 +287,31 @@ def test_all_fleets_follows_each_fleets_joined_lead(
     assert human_paths == [str(human.resolve())]
 
 
+def test_brief_keeps_old_keys_and_adds_overview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    capsys.readouterr()
+    records = api.brief(repo, "main", "user", as_json=True)
+    capsys.readouterr()
+    assert records
+    record = records[0]
+    assert set(record) >= {
+        "project",
+        "fleet",
+        "goal",
+        "state",
+        "paused",
+        "journal",
+        "questions",
+        "stuck",
+        "overview",
+    }
+    assert "state" in record["overview"]
+    assert "reason" in record["overview"]
+    assert record["state"] in {"", "working", "blocked", "done"}
+
+
 def test_as_and_project_parse_on_the_root_and_the_leaf() -> None:
     parser = _build_parser()
     root = parser.parse_args(["--as", "user", "--project", "abc", "seat", "list"])

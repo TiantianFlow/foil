@@ -698,7 +698,8 @@ def _instruction(
         "There is no ack command.",
         "Notes: write files under `board/notes/`. They wake no one.",
         "Contracts (parsed only to print; Foil does not act on them):",
-        "status/v1 (state working|blocked|done, updated, questions, decisions; "
+        "status/v1 (state working|blocked|done, updated, questions, decisions, "
+        "title, now, next, wait_on, check_at, result; "
         "a question is a string or a mapping with id, ask, options, recommended, why, "
         "evidence, and owner human or master; the body starts with ## Mandate),",
         "task/v1 (id, owner, state open|doing|done, acceptance, optional source and subject),",

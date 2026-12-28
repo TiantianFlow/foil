@@ -21,6 +21,11 @@ from foil.store import (
     in_seat,
     load_registry,
     private_dir,
+    read_is_dir,
+    read_is_file,
+    read_is_symlink,
+    remembered_bytes,
+    remembered_text,
     scan,
 )
 
@@ -58,30 +63,24 @@ def mail_from(board: Path, mailbox: str, name: str) -> tuple[str, str] | None:
     foil_dir = board.parent / "run" / "foil"
     try:
         linked = (
-            foil_dir.is_symlink()
-            or record.is_symlink()
-            or record.parent.is_symlink()
-            or path.is_symlink()
-            or not record.is_file()
-            or not path.is_file()
+            read_is_symlink(foil_dir)
+            or read_is_symlink(record)
+            or read_is_symlink(record.parent)
+            or read_is_symlink(path)
+            or not read_is_file(record)
+            or not read_is_file(path)
         )
     except OSError:
         return None
     if linked:
         return None
     try:
-        size_text, expected = record.read_text(encoding="ascii").split()
+        size_text, expected = remembered_text(record, encoding="ascii").split()
         size = int(size_text)
-        info = path.stat()
-        if info.st_size != size:
+        raw = remembered_bytes(path)
+        if len(raw) != size:
             return None
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            while True:
-                chunk = handle.read(65536)
-                if not chunk:
-                    break
-                digest.update(chunk)
+        digest = hashlib.sha256(raw)
     except (OSError, UnicodeDecodeError, ValueError):
         return None
     if expected != digest.hexdigest():
@@ -116,16 +115,20 @@ def items_for(board: Path, name: str, skip: set[str]) -> list[dict[str, str]]:
     taken from text a hand-written file could choose.
     """
 
-    if board.is_symlink() or not board.is_dir():
+    if read_is_symlink(board) or not read_is_dir(board):
         return []
     candidates: list[tuple[Path, bool]] = []
     mailbox = board / "mail" / name
-    if not (board / "mail").is_symlink() and not mailbox.is_symlink() and mailbox.is_dir():
+    if (
+        not read_is_symlink(board / "mail")
+        and not read_is_symlink(mailbox)
+        and read_is_dir(mailbox)
+    ):
         candidates += [(path, True) for path in mailbox.glob("*.md")]
     room = board / "room"
-    if not room.is_symlink() and room.is_dir():
+    if not read_is_symlink(room) and read_is_dir(room):
         for directory in room.iterdir():
-            if directory.is_symlink() or not directory.is_dir():
+            if read_is_symlink(directory) or not read_is_dir(directory):
                 continue
             if not _ROOM_ID.match(directory.name):
                 continue
@@ -141,7 +144,7 @@ def items_for(board: Path, name: str, skip: set[str]) -> list[dict[str, str]]:
             covered = item.removeprefix("delivered-through:")
     for path, mail in candidates:
         relative = path.relative_to(board).as_posix()
-        if relative in skip or path.is_symlink() or not path.is_file():
+        if relative in skip or read_is_symlink(path) or not read_is_file(path):
             continue
         # Mail at or before the watermark was delivered. A room file has no send stamp.
         if covered and mail and (stamp := send_stamp(relative)) and stamp <= covered:

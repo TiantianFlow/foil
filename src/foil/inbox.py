@@ -17,11 +17,20 @@ from foil.events import unaccepted
 from foil.front import parse_front
 from foil.journal import read_log
 from foil.journal import render as render_event
-from foil.lifecycle import seat_rows
 from foil.mail_ops import undelivered
 from foil.merge import overlaps, recorded_refusal
-from foil.project import foil_root, home_read, project_record, store_root
-from foil.store import SAFE_ID, SCHEMA_VERSION, fleet_dir, fleet_ids, load_registry
+from foil.project import foil_root, project_record, store_root
+from foil.store import (
+    SAFE_ID,
+    SCHEMA_VERSION,
+    fleet_dir,
+    fleet_ids,
+    load_registry,
+    read_is_file,
+    read_is_symlink,
+    read_lstat,
+    remembered_text,
+)
 
 JOURNAL_TAIL = 5
 STATUS_CAP = 1024 * 1024
@@ -145,14 +154,19 @@ def _questions(fields: dict[str, Any] | None, raw: str | None) -> list[dict[str,
     return found
 
 
+def _refused_title(line: int | None) -> str:
+    if isinstance(line, int) and line > 0:
+        return f"status.md front matter could not be read at line {line}"
+    return "status.md front matter could not be read"
+
+
 def shown_questions(text: str) -> list[str]:
-    """Question titles for a page. A refused file is one raw line."""
+    """Question titles for a page. A refused file is one line that names the refusal."""
 
     front = parse_front(text)
     found = _questions(front.fields, front.raw)
     if found is None:
-        shown = _line(front.raw or "")
-        return [shown] if shown else []
+        return [_refused_title(front.line)]
     titles = []
     for item in found:
         title = item["title"] or item["id"]
@@ -174,21 +188,23 @@ def _read_status(board: Path, read: dict[str, Any] | None = None) -> tuple[Any, 
 
     path = board / "status.md"
     try:
-        if path.is_symlink():
+        if read_is_symlink(path):
             _note(read, "linked")
             return None, "", None
-        if not path.is_file():
+        if not read_is_file(path):
             _note(read, "absent")
             return None, "", None
-        if path.stat().st_size > STATUS_CAP:
+        if read_lstat(path).st_size > STATUS_CAP:
             _note(read, "oversized")
             return None, "", None
-        text = path.read_text(encoding="utf-8")
+        text = remembered_text(path)
     except (OSError, UnicodeDecodeError):
         _note(read, "unreadable")
         return None, "", None
     front = parse_front(text)
     _note(read, "refused" if front.raw is not None else "ok")
+    if read is not None:
+        read["line"] = front.line
     return front.fields, front.body, front.raw
 
 
@@ -238,7 +254,7 @@ def _seen(fleet: Path) -> set[str]:
     except OSError:
         return set()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(remembered_text(path))
     except (OSError, UnicodeDecodeError, ValueError):
         return set()
     seen = data.get("seen") if isinstance(data, dict) else None
@@ -313,7 +329,10 @@ def fleet_items(
                 "question",
                 id="raw",
                 subject="question:raw",
-                title=_line(raw or ""),
+                title=_refused_title(
+                    read.get("line") if isinstance(read.get("line"), int) else None
+                ),
+                evidence="status.md",
                 since=updated,
                 project=project,
                 fleet=fleet,
@@ -363,7 +382,9 @@ def fleet_items(
     fresh = False
     try:
         registry = load_registry(root, fleet)
-        rows = seat_rows(root, registry, fleet=fleet)
+        from foil.overview import seats_for_read
+
+        rows = seats_for_read(root, registry, directory)
         fresh = _fresh_registry(registry)
     except FoilError:
         rows = []
@@ -522,7 +543,10 @@ def _ordered(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def collect(root: Path, fleets: list[str], project: str) -> list[dict[str, Any]]:
-    return _collect_facts(root, fleets, project, None)
+    from foil.overview import reading
+
+    with reading():
+        return _collect_facts(root, fleets, project, None)
 
 
 def _collect_facts(
@@ -587,7 +611,9 @@ def fleet_groups(
 
     # One Home read remembers each checkout's common dir. The next read
     # asks again, including after a checkout stops being a repository.
-    with home_read():
+    from foil.overview import reading
+
+    with reading():
         return _fleet_group_rows(facts)
 
 
@@ -651,9 +677,12 @@ def _fleet_group_rows(
 
 
 def collect_projects() -> list[dict[str, Any]]:
+    from foil.overview import reading
+
     found = []
-    for key, root in projects():
-        found.extend(collect(root, fleet_ids(root), key))
+    with reading():
+        for key, root in projects():
+            found.extend(_collect_facts(root, fleet_ids(root), key, None))
     return _ordered(found)
 
 
@@ -693,6 +722,10 @@ def _record(root: Path, fleet: str, project: str) -> dict[str, Any]:
         paused = fleet_paused(directory)
     except FoilError:
         paused = False
+    from foil.overview import goal as overview_goal
+    from foil.overview import public_record
+
+    overview = public_record(overview_goal(root, fleet, project))
     return {
         "project": project,
         "fleet": fleet,
@@ -702,6 +735,7 @@ def _record(root: Path, fleet: str, project: str) -> dict[str, Any]:
         "journal": _journal(directory),
         "questions": [item for item in items if item["kind"] == "question"],
         "stuck": [item for item in items if item["kind"] in _STUCK],
+        "overview": overview,
     }
 
 
@@ -713,13 +747,19 @@ def _journal(directory: Path) -> list[dict[str, Any]]:
 
 
 def collect_brief(root: Path, fleets: list[str], project: str) -> list[dict[str, Any]]:
-    return [_record(root, fleet, project) for fleet in fleets]
+    from foil.overview import reading
+
+    with reading():
+        return [_record(root, fleet, project) for fleet in fleets]
 
 
 def collect_brief_projects() -> list[dict[str, Any]]:
+    from foil.overview import reading
+
     found = []
-    for key, root in projects():
-        found.extend(collect_brief(root, fleet_ids(root), key))
+    with reading():
+        for key, root in projects():
+            found.extend(collect_brief(root, fleet_ids(root), key))
     return found
 
 
@@ -732,6 +772,22 @@ def format_brief(records: list[dict[str, Any]], *, projects_named: bool) -> str:
         lines.append(f"fleet {record['fleet']}")
         lines.append(f"goal: {record['goal'] or '-'}")
         lines.append(f"state: {record['state'] or '-'}")
+        overview = record.get("overview") if isinstance(record.get("overview"), dict) else {}
+        title = overview.get("title") or ""
+        if title:
+            lines.append(f"title: {title}")
+        if overview.get("state"):
+            from foil.overview import reason_words
+
+            reason = overview.get("reason") or ""
+            lines.append(f"overview: {overview['state']} ({reason_words(reason)})")
+        now = overview.get("now") if isinstance(overview.get("now"), dict) else {}
+        now_text = now.get("text") or ""
+        if now_text:
+            lines.append(f"now: {now_text}")
+        next_text = overview.get("next") or ""
+        if next_text:
+            lines.append(f"next: {next_text}")
         lines.append(f"paused: {'yes' if record['paused'] else 'no'}")
         lines.append("journal:")
         if record["journal"]:

@@ -948,6 +948,7 @@ class Runner:
 
             code = self.turn(kind, prompt, on_child=launched)
             self._lifecycle("turn", started=started)
+            self._status_log()
             self.record["turn_started"] = None
             self.record["last_exit"] = code
             if code == 0:
@@ -1030,6 +1031,16 @@ class Runner:
 
         try:
             runner_flush(self.board.parent, kind, **fields)
+        except (FoilError, OSError, ValueError, TypeError):
+            return
+
+    def _status_log(self) -> None:
+        """Record status.md after a turn. A log failure does not stop the runner."""
+
+        try:
+            from foil.statuslog import record
+
+            record(self.board.parent)
         except (FoilError, OSError, ValueError, TypeError):
             return
 

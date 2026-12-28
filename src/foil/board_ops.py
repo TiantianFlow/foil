@@ -7,7 +7,14 @@ from pathlib import Path
 
 from foil.errors import FoilError
 from foil.project import discover_project, is_initialized, refuse_legacy_layout
-from foil.store import actor, fleet_dir
+from foil.store import (
+    actor,
+    cached_text,
+    fleet_dir,
+    reading_files,
+    remembered_bytes,
+    text_from_bytes,
+)
 
 
 def board_root() -> Path:
@@ -75,12 +82,26 @@ FRONT_SCAN = 8 * 1024
 def front_fields(path: Path) -> dict[str, str | list[str]] | None:
     """Front matter from the first FRONT_SCAN bytes of ``path``, or None when it does not close."""
 
-    try:
-        with path.open("rb") as handle:
-            head = handle.read(FRONT_SCAN)
-        text = head.decode("utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
+    if reading_files():
+        try:
+            head = remembered_bytes(path)[:FRONT_SCAN]
+            text = text_from_bytes(head)
+        except (OSError, UnicodeDecodeError):
+            return None
+    else:
+        cached = cached_text(path)
+        if cached is not None:
+            try:
+                text = text_from_bytes(cached.encode("utf-8")[:FRONT_SCAN])
+            except UnicodeDecodeError:
+                return None
+        else:
+            try:
+                with path.open("rb") as handle:
+                    head = handle.read(FRONT_SCAN)
+                text = head.decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                return None
     fields, _ = split_front_matter(text)
     return fields
 

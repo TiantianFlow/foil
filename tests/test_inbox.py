@@ -11,6 +11,7 @@ from foil_bridge.evidence import _fleet as fleet_page
 from foil_bridge.pages import evidence_html
 
 from foil.cli import main
+from foil.errors import FoilError
 from foil.inbox import _goal, collect_brief, fleet_groups, format_brief
 from foil.lifecycle import TmuxController
 from foil.project import foil_root
@@ -24,7 +25,29 @@ def _alive(monkeypatch: pytest.MonkeyPatch, names: set[str]) -> None:
     def matches(self: TmuxController, fleet: str, name: str, session: str, window: str) -> bool:
         return name in names
 
+    def window_facts(self: TmuxController) -> dict[str, tuple[str, str, str]]:
+        from foil.inbox import projects
+        from foil.store import fleet_ids, load_registry
+
+        found: dict[str, tuple[str, str, str]] = {}
+        for _key, root in projects():
+            for fleet in fleet_ids(root):
+                try:
+                    registry = load_registry(root, fleet)
+                except (FoilError, OSError, ValueError):
+                    continue
+                fleet_id = str(registry["fleet_id"])
+                for name, record in registry.get("seats", {}).items():
+                    if name not in names:
+                        continue
+                    window = str(record.get("window_id") or "")
+                    if window.startswith("@"):
+                        found[window] = (fleet_id, name, "0")
+        return found
+
     monkeypatch.setattr(TmuxController, "matches_window", matches)
+    monkeypatch.setattr(TmuxController, "window_facts", window_facts)
+    monkeypatch.setattr("foil.overview.TmuxController.window_facts", window_facts)
 
 
 def _registry(path: Path, seats: dict[str, dict[str, str]]) -> None:
@@ -265,8 +288,14 @@ def test_a_refused_status_is_one_raw_question(
     assert payload[0]["id"] == "raw"
     assert payload[0]["options"] == []
     assert payload[0]["since"] == ""
-    assert "state: blocked" in payload[0]["title"]
-    assert "nested:" in payload[0]["title"]
+    assert payload[0]["title"] == "status.md front matter could not be read at line 6"
+    assert payload[0]["evidence"] == "status.md"
+    assert "state: blocked" not in payload[0]["title"]
+    assert "nested:" not in payload[0]["title"]
+    assert main(["inbox"]) == 0
+    human = capsys.readouterr().out
+    assert "status.md front matter could not be read at line 6" in human
+    assert "nested:" not in human
 
 
 def test_a_duplicate_id_falls_back_and_stays_unique(
@@ -388,6 +417,20 @@ def test_a_journal_symlink_leaves_the_rest_of_the_brief(
     record = collect_brief(repo, ["main"], "demo")[0]
     assert record["journal"] == []
     assert record["goal"]
+    assert set(record) >= {
+        "project",
+        "fleet",
+        "goal",
+        "state",
+        "paused",
+        "journal",
+        "questions",
+        "stuck",
+        "overview",
+    }
+    assert record["state"] == "blocked"
+    assert record["overview"]["state"]
+    assert record["overview"]["reason"]
 
 
 def test_a_page_shows_a_mapping_ask(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

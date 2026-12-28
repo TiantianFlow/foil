@@ -336,6 +336,7 @@ def test_chat_and_a_running_fleet_send_nothing(monkeypatch: pytest.MonkeyPatch) 
 
 def test_a_dead_seat_is_a_label(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(TmuxController, "matches_window", lambda *args: False)
+    monkeypatch.setattr(TmuxController, "window_facts", lambda self: {})
     with _short_repo(monkeypatch) as repo, _endpoint() as server:
         _question(repo)
         port = server.server_address[1]
@@ -351,6 +352,23 @@ def test_a_dead_seat_is_a_label(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_a_paused_seat_is_a_label(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(TmuxController, "matches_window", lambda *args: True)
+
+    def window_facts(self: TmuxController) -> dict[str, tuple[str, str, str]]:
+        from foil.inbox import projects
+        from foil.store import fleet_ids, load_registry
+
+        found: dict[str, tuple[str, str, str]] = {}
+        for _project, root in projects():
+            for fleet in fleet_ids(root):
+                registry = load_registry(root, fleet)
+                fleet_id = str(registry["fleet_id"])
+                for name, record in registry.get("seats", {}).items():
+                    window = str(record.get("window_id") or "")
+                    if window.startswith("@"):
+                        found[window] = (fleet_id, name, "0")
+        return found
+
+    monkeypatch.setattr(TmuxController, "window_facts", window_facts)
     with _short_repo(monkeypatch) as repo, _endpoint() as server:
         _question(repo)
         turns = foil_root(repo) / "fleets" / "main" / "run" / "turns"

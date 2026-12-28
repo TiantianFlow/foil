@@ -510,6 +510,7 @@ def test_unknown_tool_and_reads_and_answer(monkeypatch: pytest.MonkeyPatch) -> N
             assert status == 200
             brief = json.loads(_result(body)["content"][0]["text"])
             assert any(item["fleet"] == "main" and item["project"] == key for item in brief)
+            assert all("overview" in item and "state" in item for item in brief)
             status, body = _post(
                 port,
                 _message("tools/call", 10, name="inbox", arguments={}),

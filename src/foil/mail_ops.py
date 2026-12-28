@@ -8,10 +8,17 @@ from pathlib import Path
 
 from foil.board import mail_from
 from foil.board_ops import board_root, inside, read_text, split_front_matter
-from foil.delivery import age_seconds, derived, latest_line
+from foil.delivery import age_seconds, derived, latest_line, read_log
 from foil.errors import FoilError
 from foil.runner import covered_by_watermark, load_record
-from foil.store import actor
+from foil.store import (
+    actor,
+    delivery_indexes,
+    read_is_dir,
+    read_is_file,
+    read_is_symlink,
+    remembered_text,
+)
 
 
 def _fields(text: str, shown: str) -> tuple[dict[str, str | list[str]], str]:
@@ -186,33 +193,81 @@ def sent_rows() -> list[dict[str, str]]:
     return rows
 
 
+def _index_log(events: list[dict]) -> dict[str, dict]:
+    latest: dict[str, dict] = {}
+    for item in events:
+        path = item.get("path")
+        if isinstance(path, str) and item.get("state") in {
+            "inflight",
+            "delivered",
+            "retry",
+            "skipped",
+            "printed",
+        }:
+            latest[path] = item
+    return latest
+
+
+def _state_from_cache(
+    recipient: str,
+    relative: str,
+    when: str,
+    logs: dict[str, dict[str, dict]],
+    records: dict[str, dict],
+    board: Path,
+) -> str:
+    if recipient not in logs:
+        shared = delivery_indexes()
+        slot = (str(board.parent), recipient)
+        if shared is not None and slot in shared:
+            logs[recipient] = shared[slot]
+        else:
+            logs[recipient] = _index_log(read_log(board.parent, recipient))
+            if shared is not None:
+                shared[slot] = logs[recipient]
+        records[recipient] = load_record(board, recipient)
+    item = logs[recipient].get(relative)
+    latest = str(item["state"]) if item is not None else None
+    record = records[recipient]
+    running = (
+        record["turn_started"] is not None
+        and relative in record["inflight"]
+        and _group_alive(record["pgid"])
+    )
+    stamp = when
+    if item is not None and isinstance(item.get("time"), str):
+        stamp = item["time"]
+    return derived(latest, age=age_seconds(stamp), running=running)
+
+
 def undelivered(board: Path | None = None) -> list[dict[str, str]]:
     """Stuck mail in this fleet, oldest first. ``foil inbox`` reads this."""
 
     root = board if board is not None else board_root()
     mail_dir = root / "mail"
     found: list[dict[str, str]] = []
-    if mail_dir.is_symlink() or not mail_dir.is_dir():
+    if read_is_symlink(mail_dir) or not read_is_dir(mail_dir):
         return found
-    mail_root = mail_dir.resolve()
-    for directory in mail_root.iterdir():
-        if directory.is_symlink() or not directory.is_dir():
+    logs: dict[str, dict[str, dict]] = {}
+    records: dict[str, dict] = {}
+    for directory in mail_dir.iterdir():
+        if read_is_symlink(directory) or not read_is_dir(directory):
             continue
         recipient = directory.name
         for path in directory.glob("*.md"):
             named = mail_from(root, recipient, path.name)
-            if named is None or path.is_symlink() or not path.is_file():
+            if named is None or read_is_symlink(path) or not read_is_file(path):
                 continue
             when, who = named
             try:
-                fields, _body = _fields(path.read_text(encoding="utf-8"), str(path))
+                fields, _body = _fields(remembered_text(path), str(path))
             except (OSError, UnicodeDecodeError, FoilError):
                 continue
             if fields.get("contract") != "mail/v1":
                 continue
-            relative = path.resolve().relative_to(root.resolve()).as_posix()
+            relative = f"mail/{recipient}/{path.name}"
             try:
-                state = _sent_state(root, recipient, relative, when)
+                state = _state_from_cache(recipient, relative, when, logs, records, root)
             except (FoilError, OSError, ValueError):
                 continue
             if state != "stuck":
