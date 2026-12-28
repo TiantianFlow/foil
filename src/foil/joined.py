@@ -265,6 +265,10 @@ def join_lead(root: Path, *, harness: str | None, session: str | None, take: boo
             items = _new_items(root, "lead", set(record["seen"]))
             record["seen"] += [item["relative"] for item in items]
             _save(root, "lead", record)
+            # Leave compares the handoff mtime with this stamp. A file's
+            # mtime can lag time.time(), so the stamp is the record's mtime.
+            record["joined"] = _record_path(root, "lead").lstat().st_mtime
+            _save(root, "lead", record)
     except BaseException:
 
         def restore(fresh: dict) -> None:

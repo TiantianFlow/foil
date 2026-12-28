@@ -23,6 +23,10 @@ This change turns the optional Bridge page into one that works on a phone: you o
 
 - **The Bridge page works on a phone.** A fleet page keeps the goal over two lines with `Show full goal`, its state, the waiting question, its seats, and each pending merge with `Merge this fleet`, all above the Pause dock, with `Evidence` and `Controls` behind disclosures. Three bottom tabs separate `Home`, `Conversation`, and `More`. The page fits a 360 CSS pixel screen with 16 px text, 44 px tap targets, keyboard focus, and roles and labels for screen readers, with no hover-only control. `Settings` gains Up and Down buttons beside the drag rows.
 
+### Fixed
+
+- **`foil seat leave` accepts a handoff written right after the join.** Leave compares the handoff's file time with the join. That file time can sit a few milliseconds behind the clock, so a handoff written immediately after join could be refused with `foil: write board/handoffs/lead.md first`. Join now records the same file time leave reads.
+
 ## [0.7.5] - 2026-12-12
 
 `foil --version` prints 0.7.5.
