@@ -1,4 +1,18 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+let word = (code, vars) => {
+  const fallback = {
+    choose_range: "Choose a line range.",
+    add_sentence: "Add a sentence.",
+    could_not_send: "Could not send.",
+    sent_to: "Sent to " + ((vars && vars.to) || ""),
+  };
+  return fallback[code] || code;
+};
+const wordsReady = import("./words.js?token=" + encodeURIComponent(token))
+  .then((module) => {
+    word = (code, vars) => module.word(code, vars);
+  })
+  .catch(() => {});
 
 // The fetch starts here but is not awaited: a top-level await would hold the
 // listeners below until recover.js arrived, and a tap in that window is lost.
@@ -42,15 +56,16 @@ function mark(items, start, end) {
 }
 
 async function send(box, note) {
+  await wordsReady;
   const start = Number(box.querySelector("[data-start]").value);
   const end = Number(box.querySelector("[data-end]").value);
   const text = box.querySelector("textarea").value;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
-    note.textContent = "Choose a line range.";
+    note.textContent = word("choose_range");
     return;
   }
   if (!text.trim()) {
-    note.textContent = "Add a sentence.";
+    note.textContent = word("add_sentence");
     return;
   }
   let response;
@@ -82,10 +97,10 @@ async function send(box, note) {
     return;
   }
   if (!response.ok) {
-    note.textContent = body.error || "Could not send.";
+    note.textContent = body.error || word("could_not_send");
     return;
   }
-  note.textContent = "Sent to " + body.to;
+  note.textContent = word("sent_to", { to: body.to });
   box.querySelector("textarea").value = "";
 }
 

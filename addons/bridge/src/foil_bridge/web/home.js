@@ -127,16 +127,24 @@ function hoursAgo(stamp, hours) {
   return new Date(then - hours * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+function dayAgo(at) {
+  const stamp = at || new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  return hoursAgo(stamp, 24);
+}
+
 function prepareSeen(at) {
   const last = storeGet("foil.last");
   if (!last) {
-    if (!storeGet("foil.seen") && at) storeSet("foil.seen", hoursAgo(at, 24));
-    return storeGet("foil.seen");
+    const stored = storeGet("foil.seen");
+    if (stored) return stored;
+    const since = dayAgo(at);
+    storeSet("foil.seen", since);
+    return since;
   }
   if (at && Date.parse(at) - Date.parse(last) >= 10 * 60 * 1000) {
     storeSet("foil.seen", last);
   }
-  return storeGet("foil.seen") || (at ? hoursAgo(at, 24) : "");
+  return storeGet("foil.seen") || dayAgo(at);
 }
 
 function paintChrome() {
@@ -515,15 +523,19 @@ function showSince(changes) {
     return;
   }
   section.hidden = false;
-  count.textContent = String(items.length + ((changes && changes.more) || 0));
+  const total = items.length + ((changes && changes.more) || 0);
+  count.textContent =
+    total === 1 ? word("since_count_one") : word("since_count", { n: total });
   const paint = (limit) => {
     box.replaceChildren();
     for (const item of items.slice(0, limit)) {
       const row = document.createElement("p");
       row.className = "since-item";
+      const title = item.title || item.fleet || "";
       const detail = item.kind === "asked" ? shortAsk(item.text || "") : item.text || "";
-      row.textContent =
-        word("change_" + item.kind) + " · " + (item.title || item.fleet) + " · " + detail;
+      const bits = [word("change_" + item.kind), title];
+      if (detail && detail !== title) bits.push(detail);
+      row.textContent = bits.filter(Boolean).join(" · ");
       box.append(row);
     }
   };
@@ -918,8 +930,10 @@ async function load(again) {
     return;
   }
   lastAt = body.at;
+  const first = !storeGet("foil.last");
+  if (first && body.at) storeSet("foil.seen", dayAgo(body.at));
   const wanted = prepareSeen(body.at);
-  const sinceMismatch = Boolean(wanted && wanted !== body.changes.since && !again);
+  const sinceMismatch = Boolean(wanted && wanted !== body.changes.since && !again && !first);
   const lede = document.querySelector("#lede");
   const recoverable = lede.dataset.recover === "home";
   const refusedPage = lede.textContent === word("refused_page") || lede.textContent === "This machine refused the page.";

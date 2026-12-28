@@ -12,10 +12,11 @@ from foil_bridge.words import reason_line
 from playwright.sync_api import Browser, expect, sync_playwright
 
 from foil.inbox import projects
+from foil.overview import short_ask
 from foil.store import fleet_dir
 from tests.playwright_launch import chromium_launch_options
 from tests.test_answer import _question
-from tests.test_bridge_phone import VIEW, _home, _served, _store, _three
+from tests.test_bridge_phone import LONG, VIEW, _home, _served, _store, _three
 
 
 @pytest.fixture(scope="module")
@@ -241,9 +242,14 @@ def test_goal_page_shows_the_timeline(
             expect(other.locator("#timeline h2")).to_have_text("经过")
             stamp = page.locator("#timeline time").first
             expect(stamp).to_be_visible()
-            box = stamp.bounding_box()
-            assert box is not None and box["height"] < 28
-            assert box["width"] > 120
+            page.wait_for_function(
+                """() => {
+                  const node = document.querySelector("#timeline time");
+                  return node && /^\\d{2}:\\d{2}$/.test(node.textContent || "");
+                }"""
+            )
+            shown = stamp.inner_text()
+            assert "T" not in shown and "Z" not in shown
             chinese.close()
 
 
@@ -411,3 +417,212 @@ def test_overview_snapshot_asks_git_once_per_project(
         # projects() asks once per checkout. One overview read keeps that
         # answer, so enrich and news do not ask again for each fleet.
         assert calls["git"] <= max(2, len(projects()) + 1)
+
+
+LONG_ASK = (
+    "Please decide whether the opening paragraph should stay, and then say why "
+    "the reader needs that sentence, with the harm named in the first line. "
+    "Keep the existing names. Do not add a second question in the same card, "
+    "and do not paste the rest of the note into the ask. The person answering "
+    "should see this whole text only after they open the card on the home. "
+    "Until then the list stays short enough to scan on a phone screen. "
+    "This invented ask is longer than seven hundred characters so the home "
+    "cannot fill the list with the raw question. Count the letters if needed: "
+    "the record keeps every character, and the card shows the first sentence. "
+    "The extra clause is only here so the invented ask is at least 707 characters."
+)
+
+
+def test_timeline_shows_local_clock_not_a_utc_stamp(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(
+                viewport=VIEW, locale="en-US", timezone_id="America/Toronto"
+            )
+            page = context.new_page()
+            page.goto(
+                f"{origin}/evidence?target=projects/{key}/fleets/main&token={token}"
+            )
+            stamp = page.locator("#timeline time").first
+            expect(stamp).to_be_visible()
+            page.wait_for_function(
+                """() => {
+                  const node = document.querySelector("#timeline time");
+                  return node && /^\\d{2}:\\d{2}$/.test(node.textContent || "");
+                }"""
+            )
+            shown = stamp.inner_text()
+            iso = stamp.get_attribute("datetime") or ""
+            assert "T" not in shown and "Z" not in shown
+            assert shown == page.evaluate(
+                """(stamp) => {
+                  const date = new Date(stamp);
+                  const hh = String(date.getHours()).padStart(2, "0");
+                  const mm = String(date.getMinutes()).padStart(2, "0");
+                  return hh + ":" + mm;
+                }""",
+                iso,
+            )
+            context.close()
+
+
+def test_timeline_shortens_a_long_ask(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    assert len(LONG_ASK) >= 707
+    with _store(monkeypatch) as repo:
+        _question(repo)
+        board = fleet_dir(repo, "main") / "board" / "status.md"
+        text = board.read_text(encoding="utf-8")
+        board.write_text(text.replace("Which reading?", LONG_ASK), encoding="utf-8")
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.locator("ul.fleets a.row").first.click()
+            timeline = page.locator("#timeline")
+            expect(timeline).to_be_visible()
+            listed = timeline.inner_text()
+            assert LONG_ASK not in listed
+            assert LONG_ASK[-40:] not in listed
+            expect(page.locator(".fleet-question .ask-head")).to_contain_text(LONG_ASK[:40])
+
+
+def test_goal_page_heading_is_the_goal_title(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.locator("ul.fleets a.row").first.click()
+            title = short_ask(LONG, 80)
+            expect(page.locator("h1")).to_have_text(title)
+            expect(page.locator(".crumbs")).to_contain_text(key)
+            expect(page.locator(".goal-place")).to_have_text("main")
+
+
+def test_since_you_left_writes_the_count_in_words(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        board = fleet_dir(repo, "index") / "board" / "status.md"
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            page.evaluate(
+                """() => {
+                  const iso = (ms) => new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, "Z");
+                  const then = iso(Date.now() - 11 * 60 * 1000);
+                  localStorage.setItem("foil.last", then);
+                  localStorage.setItem("foil.seen", then);
+                }"""
+            )
+            now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            board.write_text(
+                "---\ncontract: status/v1\nstate: done\n"
+                f"updated: {now}\n"
+                "title: Glossary shipped\n"
+                "result: The glossary is on the shelf.\n"
+                "---\n\n## Mandate\n\nIndex the glossary.\n",
+                encoding="utf-8",
+            )
+            page.reload()
+            expect(page.locator("#since-you-left")).to_be_visible()
+            count = page.locator("#since-count").inner_text()
+            assert count != "1" and count != "2"
+            assert "change" in count.lower() or "项" in count
+            listed = page.locator("#since-items").inner_text()
+            assert "Glossary shipped · Glossary shipped" not in listed
+            chinese = browser.new_context(viewport=VIEW, locale="zh-CN")
+            other = chinese.new_page()
+            other.goto(f"{origin}/?token={token}")
+            other.wait_for_function("() => typeof window.loadHome === 'function'")
+            other.evaluate(
+                """() => {
+                  const iso = (ms) => new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, "Z");
+                  const then = iso(Date.now() - 11 * 60 * 1000);
+                  localStorage.setItem("foil.last", then);
+                  localStorage.setItem("foil.seen", then);
+                }"""
+            )
+            other.reload()
+            expect(other.locator("#since-you-left")).to_be_visible()
+            zh_count = other.locator("#since-count").inner_text()
+            assert zh_count not in {"1", "2"}
+            assert "项" in zh_count or "变化" in zh_count
+            chinese.close()
+
+
+def test_home_and_goal_text_is_at_least_16px(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            page = _home(browser, origin, token)
+            sizes = page.evaluate(
+                """() => [".quiet", ".tabs .tab"].map((sel) => {
+                  const node = document.querySelector(sel);
+                  return [sel, node ? parseFloat(getComputedStyle(node).fontSize) : 0];
+                })"""
+            )
+            assert all(size >= 16 for _sel, size in sizes), sizes
+            page.goto(
+                f"{origin}/evidence?target=projects/{key}/fleets/main&token={token}"
+            )
+            goal = page.evaluate(
+                """() => [".quiet", ".crumbs", "li", ".mono"].map((sel) => {
+                  const node = document.querySelector(sel);
+                  return [sel, node ? parseFloat(getComputedStyle(node).fontSize) : 16];
+                })"""
+            )
+            assert all(size >= 16 for _sel, size in goal), goal
+            clipped = page.evaluate(
+                """() => {
+                  const heading = document.querySelector("h1");
+                  return heading ? heading.scrollHeight > heading.clientHeight + 1 : false;
+                }"""
+            )
+            assert clipped is False
+
+
+def test_goal_page_evidence_and_controls_follow_chinese(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            chinese = browser.new_context(viewport=VIEW, locale="zh-CN")
+            page = chinese.new_page()
+            page.goto(
+                f"{origin}/evidence?target=projects/{key}/fleets/main&token={token}"
+            )
+            expect(page.locator("#evidence summary")).to_have_text("依据")
+            expect(page.locator("#controls summary")).to_have_text("控制")
+            chinese.close()
+
+
+def test_the_first_home_load_asks_overview_once_with_a_day(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    with _store(monkeypatch) as repo:
+        _three(monkeypatch, repo)
+        with _served(monkeypatch) as (_server, origin, token):
+            seen: list[str] = []
+
+            def count(route):
+                seen.append(route.request.url)
+                route.continue_()
+
+            context = browser.new_context(viewport=VIEW)
+            page = context.new_page()
+            page.route("**/v1/overview**", count)
+            page.goto(f"{origin}/?token={token}")
+            page.wait_for_function("() => typeof window.loadHome === 'function'")
+            expect(page.locator("#fleets a.row").first).to_be_visible()
+            page.wait_for_timeout(800)
+            assert len(seen) == 1, seen
+            assert "since=" in seen[0]
+            context.close()

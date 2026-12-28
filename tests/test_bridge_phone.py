@@ -220,7 +220,8 @@ def test_r5_r6_fleet_summary_above_the_fold_and_detail_behind(
         with _served(monkeypatch) as (_server, origin, token):
             page = _home(browser, origin, token)
             page.locator("ul.fleets a.row").first.click()
-            expect(page.locator("h1")).to_have_text("main")
+            expect(page.locator("h1")).not_to_have_text("main")
+            expect(page.locator(".goal-place")).to_have_text("main")
             expect(page.locator("#fleet-goal")).to_contain_text(LONG[:20])
             expect(page.locator("#fleet-state")).to_be_visible()
             assert page.evaluate("() => document.scrollingElement.scrollTop") == 0

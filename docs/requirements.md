@@ -1167,7 +1167,9 @@ on the home shows the short form of the ask: the first sentence, cut at a
 word boundary at 64 characters, the same `short_ask` rule as a goal
 title. The overview record keeps the ask whole. When that short form is
 not the whole ask, the card offers `Show full question`, and the answer
-controls stay behind that until the person opens it. After an answer
+controls stay behind that until the person opens it. A timeline entry
+and a `Since you left` row use that same short form. No list carries the
+long raw text. After an answer
 the card stays and shows `Answered, waiting for the lead` with the
 answer, until the lead removes the question from `status.md`.
 
@@ -1178,8 +1180,10 @@ sent to the server. On load, and when the page becomes visible, if
 `at - foil.last` is 10 minutes or more, `foil.seen` is set to `foil.last`
 and the page loads. `Got it` sets `foil.seen` to the current `at`. A
 refresh does not clear the list, and a glance away does not start a new
-one. With nothing stored, the page uses 24 hours ago. When storage
-throws, it behaves as if nothing is stored.
+one. With nothing stored, the page uses 24 hours ago and asks
+`GET /v1/overview` once. When storage throws, it behaves as if nothing
+is stored. The count line is written in words, such as `2 changes` or
+`2 项变化`. A change whose text equals its title shows the title once.
 
 On the home tab, after a change event the page waits 1 second and loads
 once. Two loads never run together. If events came during a load, one
@@ -1225,7 +1229,7 @@ endpoint and keys. When the browser refuses, the page says
 `This browser did not subscribe. The switch is saved.`
 
 The page fits a 360 CSS pixel viewport with no horizontal scrolling, needs
-no hover and no zoom (body and input text at least 16 CSS pixels), and gives
+no hover and no zoom (body, quiet, tab, crumb, and input text at least 16 CSS pixels), and gives
 interactive controls tap targets of at least 44 CSS pixels. The home also
 fits 320, 390, and 430 CSS pixels with no sideways scroll. Navigation,
 tabs, and disclosures carry their roles and state, a status is text and not
@@ -1418,22 +1422,25 @@ shown with the same state word and mark Home shows (`Waiting for you`,
 `Moving`, `Waiting on others`, `Stopped`, `Finished`, or `Can't tell`) and
 the same short reason. An empty project says `No fleet.`
 
-A fleet page opens on a summary: the goal (two lines, with `Show full goal`
-when it is longer), the overview state and reason, `now`, `next`, `wait`,
-and `result` when those are set, `Needs you` with the first open question
-directly linked to its card below, its seats with each name, role, and
-state, each pending merge as a row with its supplied target and `Merge
-this fleet`, then `All questions` when there is more than one, `Evidence`
-and `Controls`. After that summary comes the timeline, newest first,
-grouped by day in the viewer's time zone. Timeline kinds are `status`,
-`asked`, `answered`, `dispatched`, `returned`, `decided`, `seat`, and
-`merged`. The page shows 100, then `N earlier`. An entry for a task links
-to its task or result file. From that summary, answering a waiting
-question takes two taps, and approving a merge or pausing (and resuming)
-the fleet takes one tap plus any confirmation the mandate requires. The
-merge row posts the existing `POST /v1/act`, not a new control. The
-server-rendered goal page takes its words from `Accept-Language` the same
-way the home takes them from the browser language. The long detail
+A fleet page opens on a summary headed by the goal title, with the
+project and fleet as quiet text under it. Then the goal (two lines, with
+`Show full goal` when it is longer), the overview state and reason,
+`now`, `next`, `wait`, and `result` when those are set, `Needs you` with
+the first open question directly linked to its card below, its seats
+with each name, role, and state, each pending merge as a row with its
+supplied target and `Merge this fleet`, then `All questions` when there
+is more than one, `Evidence` and `Controls`. After that summary comes
+the timeline, newest first, grouped by day in the viewer's time zone,
+each entry showing the local clock such as `20:42`. Timeline kinds are
+`status`, `asked`, `answered`, `dispatched`, `returned`, `decided`,
+`seat`, and `merged`. The page shows 100, then `N earlier`. An entry
+for a task links to its task or result file. From that summary,
+answering a waiting question takes two taps, and approving a merge or
+pausing (and resuming) the fleet takes one tap plus any confirmation
+the mandate requires. The merge row posts the existing `POST /v1/act`,
+not a new control. The server-rendered goal page, including `Evidence`
+and `Controls`, takes its words from `Accept-Language` the same way the
+home takes them from the browser language. The long detail
 follows: the `decisions` list from `status.md` when that front matter
 parses, or `None.` when it has none. Each decision is one numbered line. A range on that list
 is the path `status.md#decisions`. It shows the latest 40 journal lines, or `None.` when the

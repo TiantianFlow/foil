@@ -210,9 +210,25 @@ for (const button of document.querySelectorAll("[data-send]")) {
   });
 }
 
+function localClock(stamp) {
+  const date = new Date(stamp);
+  if (Number.isNaN(date.getTime())) return stamp;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return hh + ":" + mm;
+}
+
+function paintTimelineTimes() {
+  for (const node of document.querySelectorAll("#timeline time[datetime]")) {
+    const stamp = node.getAttribute("datetime") || "";
+    if (stamp) node.textContent = localClock(stamp);
+  }
+}
+
 function timelineDays() {
   const list = document.querySelector("#timeline-list");
   if (!list) return;
+  paintTimelineTimes();
   const items = [...list.querySelectorAll("li[data-time]")];
   if (!items.length) return;
   const groups = [];

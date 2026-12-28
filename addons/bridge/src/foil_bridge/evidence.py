@@ -114,7 +114,7 @@ def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
         )
     return {
         "kind": "fleet",
-        "title": fleet,
+        "title": str(shown.get("title") or fleet),
         "crumbs": _crumbs(project, fleet),
         "note": NOTE,
         "goal": goal,
