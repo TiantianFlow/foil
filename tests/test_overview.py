@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -690,6 +691,12 @@ def test_collect_subprocesses_do_not_grow_with_seats(
     assert counts["tmux"] <= 2
 
 
+def _age_clock(monkeypatch: pytest.MonkeyPatch, seconds: int = 3) -> None:
+    later = time.time_ns() + seconds * 1_000_000_000
+    monkeypatch.setattr("foil.store._now_ns", lambda: later)
+    monkeypatch.setattr("foil.overview.time.time_ns", lambda: later)
+
+
 def test_a_same_size_rewrite_is_read_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -703,13 +710,83 @@ def test_a_same_size_rewrite_is_read_again(
 
     assert _read_file(task) == "# AAAA\n"
     goal(repo, "main", "demo", at=AT)
+    _age_clock(monkeypatch)
+    assert _read_file(task) == "# AAAA\n"
     before = task.stat()
     task.write_text("# BBBB\n", encoding="utf-8")
     os.utime(task, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert task.stat().st_mtime_ns == before.st_mtime_ns
     assert task.stat().st_size == before.st_size
+    _age_clock(monkeypatch)
     assert _read_file(task) == "# BBBB\n"
     goal(repo, "main", "demo", at=AT)
+
+
+def test_a_file_changed_in_the_last_two_seconds_is_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _status(board)
+    task = board / "tasks" / "fresh.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text("# fresh\n", encoding="utf-8")
+    from foil.overview import _read_file
+
+    opened = {"n": 0}
+    real = Path.open
+
+    def counted(self: Path, *args: object, **kwargs: object):
+        if self == task:
+            opened["n"] += 1
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    assert _read_file(task) == "# fresh\n"
+    first = opened["n"]
+    assert first >= 1
+    assert _read_file(task) == "# fresh\n"
+    assert opened["n"] > first
+    _age_clock(monkeypatch)
+    assert _read_file(task) == "# fresh\n"
+    aged = opened["n"]
+    assert _read_file(task) == "# fresh\n"
+    assert opened["n"] == aged
+
+
+def test_collect_reads_each_board_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead"), "builder-1": _seat("builder-1", "implementer")})
+    _status(board, questions="\n  - id: ask1\n    ask: Which reading?\n    owner: human\n")
+    _task(board, "t1", "builder-1")
+    when = AT - timedelta(minutes=5)
+    _write(
+        board / "mail" / "lead" / _mail_name(when, "user", "cccccccc"),
+        "---\ncontract: mail/v1\nfrom: user\nto: lead\n"
+        f"time: {when.strftime('%Y-%m-%dT%H:%M:%SZ')}\n---\n\n"
+        "question: ask1\nask: Which reading?\n\nkeep\n",
+    )
+    _write(
+        board / "mail" / "user" / _mail_name(when, "lead", "dddddddd"),
+        "---\ncontract: mail/v1\nfrom: lead\nto: user\n"
+        f"time: {when.strftime('%Y-%m-%dT%H:%M:%SZ')}\n---\n\nhello\n",
+    )
+    opened: dict[str, int] = {}
+    real = Path.open
+
+    def counted(self: Path, *args: object, **kwargs: object):
+        key = str(self)
+        opened[key] = opened.get(key, 0) + 1
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    collect(at=AT)
+    board_opens = {path: n for path, n in opened.items() if str(board) in path}
+    assert board_opens
+    assert all(n == 1 for n in board_opens.values())
 
 
 def test_timeline_linked_board_is_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

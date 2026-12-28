@@ -7,7 +7,7 @@ from pathlib import Path
 
 from foil.errors import FoilError
 from foil.project import discover_project, is_initialized, refuse_legacy_layout
-from foil.store import actor, cached_text, fleet_dir
+from foil.store import actor, cached_text, fleet_dir, reading_files, remembered_text
 
 
 def board_root() -> Path:
@@ -76,6 +76,11 @@ def front_fields(path: Path) -> dict[str, str | list[str]] | None:
     """Front matter from the first FRONT_SCAN bytes of ``path``, or None when it does not close."""
 
     cached = cached_text(path)
+    if cached is None and reading_files():
+        try:
+            cached = remembered_text(path)
+        except (OSError, UnicodeDecodeError):
+            return None
     if cached is not None:
         try:
             text = cached.encode("utf-8")[:FRONT_SCAN].decode("utf-8")

@@ -10,6 +10,7 @@ import re
 import stat
 import tempfile
 import threading
+import time
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -36,6 +37,10 @@ SEAT_FIELDS = (
 )
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _read_memo: threading.local = threading.local()
+_fact_lock = threading.Lock()
+_facts: dict[tuple, Any] = {}
+_FACT_CAP = 100_000
+_RECENT_NS = 2_000_000_000
 
 
 @contextmanager
@@ -57,6 +62,71 @@ def _memo() -> dict[tuple, Any] | None:
     return getattr(_read_memo, "files", None)
 
 
+def reading_files() -> bool:
+    """True while this thread is inside ``remembered_reads``."""
+
+    return _memo() is not None
+
+
+def _now_ns() -> int:
+    return time.time_ns()
+
+
+def _recent(info: os.stat_result) -> bool:
+    changed = max(info.st_mtime_ns, info.st_ctime_ns)
+    return _now_ns() - changed < _RECENT_NS
+
+
+def _fact_key(kind: str, path: Path, encoding: str, info: os.stat_result) -> tuple:
+    return (
+        kind,
+        str(path),
+        encoding,
+        info.st_mtime_ns,
+        info.st_size,
+        info.st_ino,
+        info.st_ctime_ns,
+    )
+
+
+def _fact_get(key: tuple, info: os.stat_result) -> Any:
+    if _recent(info):
+        return None
+    with _fact_lock:
+        return _facts.get(key)
+
+
+def _fact_put(key: tuple, info: os.stat_result, value: Any) -> None:
+    if _recent(info):
+        return
+    with _fact_lock:
+        if len(_facts) >= _FACT_CAP:
+            _facts.clear()
+        _facts[key] = value
+
+
+def _cached_fact(kind: str, path: Path, encoding: str = "") -> tuple[Any, os.stat_result | None]:
+    try:
+        info = path.stat()
+    except OSError:
+        return None, None
+    return _fact_get(_fact_key(kind, path, encoding, info), info), info
+
+
+def _store_fact(
+    kind: str, path: Path, encoding: str, before: os.stat_result | None, value: Any
+) -> None:
+    if before is None:
+        return
+    try:
+        after = path.stat()
+    except OSError:
+        return
+    if _fact_key(kind, path, encoding, before) != _fact_key(kind, path, encoding, after):
+        return
+    _fact_put(_fact_key(kind, path, encoding, after), after, value)
+
+
 def remembered_text(path: Path, encoding: str = "utf-8") -> str:
     memo = _memo()
     key = ("t", str(path), encoding)
@@ -65,6 +135,11 @@ def remembered_text(path: Path, encoding: str = "utf-8") -> str:
         if isinstance(stored, BaseException):
             raise stored
         return stored
+    cached, info = _cached_fact("t", path, encoding)
+    if isinstance(cached, str):
+        if memo is not None:
+            memo[key] = cached
+        return cached
     try:
         text = path.read_text(encoding=encoding)
     except (OSError, UnicodeDecodeError) as exc:
@@ -73,15 +148,18 @@ def remembered_text(path: Path, encoding: str = "utf-8") -> str:
         raise
     if memo is not None:
         memo[key] = text
+    _store_fact("t", path, encoding, info, text)
     return text
 
 
 def cached_text(path: Path, encoding: str = "utf-8") -> str | None:
     memo = _memo()
-    if memo is None:
-        return None
-    stored = memo.get(("t", str(path), encoding))
-    return stored if isinstance(stored, str) else None
+    if memo is not None:
+        stored = memo.get(("t", str(path), encoding))
+        if isinstance(stored, str):
+            return stored
+    cached, _info = _cached_fact("t", path, encoding)
+    return cached if isinstance(cached, str) else None
 
 
 def remembered_bytes(path: Path) -> bytes:
@@ -92,6 +170,11 @@ def remembered_bytes(path: Path) -> bytes:
         if isinstance(stored, BaseException):
             raise stored
         return stored
+    cached, info = _cached_fact("b", path)
+    if isinstance(cached, bytes):
+        if memo is not None:
+            memo[key] = cached
+        return cached
     try:
         raw = path.read_bytes()
     except OSError as exc:
@@ -100,6 +183,7 @@ def remembered_bytes(path: Path) -> bytes:
         raise
     if memo is not None:
         memo[key] = raw
+    _store_fact("b", path, "", info, raw)
     return raw
 
 
@@ -386,6 +470,9 @@ def _read_json(path: Path) -> dict[str, Any]:
         raise FoilError("foil: refusing symlink")
     if info.st_size > MAX_BYTES:
         raise FoilError("foil: record is too large")
+    cached = _fact_get(_fact_key("j", path, "", info), info)
+    if isinstance(cached, dict):
+        return dict(cached)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     try:
         descriptor = os.open(path, flags)
@@ -401,6 +488,12 @@ def _read_json(path: Path) -> dict[str, Any]:
         raise FoilError("foil: invalid record") from exc
     if not isinstance(payload, dict) or payload.get("schema_version") != SCHEMA_VERSION:
         raise FoilError("foil: unsupported schema")
+    try:
+        after = path.lstat()
+    except OSError:
+        return payload
+    if _fact_key("j", path, "", info) == _fact_key("j", path, "", after):
+        _fact_put(_fact_key("j", path, "", after), after, payload)
     return payload
 
 

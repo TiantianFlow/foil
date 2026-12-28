@@ -905,7 +905,16 @@ def test_undelivered_reads_each_recipient_log_once(
         return real(fleet, seat)
 
     monkeypatch.setattr(mail_ops, "read_log", counted)
+    indexed = {"n": 0}
+    real_index = mail_ops._index_log
+
+    def count_index(events: list[dict]):
+        indexed["n"] += 1
+        return real_index(events)
+
+    monkeypatch.setattr(mail_ops, "_index_log", count_index)
     rows = mail_ops.undelivered(board)
     assert len(rows) == 12
     assert calls["n"] == 1
+    assert indexed["n"] == 1
     assert {row["to"] for row in rows} == {"builder-1"}

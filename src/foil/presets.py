@@ -13,7 +13,7 @@ from typing import Any
 
 from foil.errors import FoilError, assert_no_secret, shown
 from foil.project import foil_root, store_root
-from foil.store import SAFE_ID, fleet_dir, scan, write_bytes
+from foil.store import SAFE_ID, fleet_dir, remembered_text, scan, write_bytes
 
 _PLACEHOLDERS = (
     "{model}",
@@ -338,7 +338,7 @@ def _optional_text(path: Path) -> str | None:
         raise FoilError("foil: refusing symlink")
     if not path.is_file():
         return None
-    return path.read_text(encoding="utf-8")
+    return remembered_text(path)
 
 
 def _layer_dirs(toplevel: Path) -> tuple[Path, Path]:
@@ -1026,7 +1026,7 @@ def persona_text(template: dict[str, Any]) -> str:
         role = str(template.get("name") or "")
         higher = _higher_persona(template) if SAFE_ID.fullmatch(role) else None
         if higher is not None:
-            return higher.read_text(encoding="utf-8")
+            return remembered_text(higher)
         return persona
     relative = Path(persona)
     if relative.is_absolute() or ".." in relative.parts:
@@ -1042,9 +1042,9 @@ def persona_text(template: dict[str, Any]) -> str:
             raise FoilError("foil: refusing symlink")
     project, global_file = bases[1], bases[0]
     if project.is_file():
-        return project.read_text(encoding="utf-8")
+        return remembered_text(project)
     if global_file.is_file():
-        return global_file.read_text(encoding="utf-8")
+        return remembered_text(global_file)
     if packaged.is_file():
         return packaged.read_text(encoding="utf-8")
     raise FoilError(f"foil: persona file not found: {persona}")

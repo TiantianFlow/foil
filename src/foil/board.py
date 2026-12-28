@@ -21,6 +21,8 @@ from foil.store import (
     in_seat,
     load_registry,
     private_dir,
+    remembered_bytes,
+    remembered_text,
     scan,
 )
 
@@ -70,18 +72,12 @@ def mail_from(board: Path, mailbox: str, name: str) -> tuple[str, str] | None:
     if linked:
         return None
     try:
-        size_text, expected = record.read_text(encoding="ascii").split()
+        size_text, expected = remembered_text(record, encoding="ascii").split()
         size = int(size_text)
-        info = path.stat()
-        if info.st_size != size:
+        raw = remembered_bytes(path)
+        if len(raw) != size:
             return None
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            while True:
-                chunk = handle.read(65536)
-                if not chunk:
-                    break
-                digest.update(chunk)
+        digest = hashlib.sha256(raw)
     except (OSError, UnicodeDecodeError, ValueError):
         return None
     if expected != digest.hexdigest():

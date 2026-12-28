@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -133,14 +134,43 @@ def _log_lines(directory: Path) -> list[dict[str, Any]]:
     return logs[key]
 
 
+_front_lock = threading.Lock()
+_fronts: dict[tuple, Any] = {}
+_FRONT_CAP = 100_000
+_RECENT_NS = 2_000_000_000
+
+
+def _front_info(path: Path) -> tuple[tuple, bool] | None:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    key = (str(path), info.st_mtime_ns, info.st_size, info.st_ino, info.st_ctime_ns)
+    recent = time.time_ns() - max(info.st_mtime_ns, info.st_ctime_ns) < _RECENT_NS
+    return key, recent
+
+
 def _parsed(path: Path, text: str) -> Any:
     cache = getattr(_read, "parsed", None)
-    if cache is None:
-        return parse_front(text)
     key = str(path)
-    if key not in cache:
-        cache[key] = parse_front(text)
-    return cache[key]
+    if cache is not None and key in cache:
+        return cache[key]
+    found = _front_info(path)
+    front = None
+    if found is not None and not found[1]:
+        with _front_lock:
+            front = _fronts.get(found[0])
+    if front is None:
+        front = parse_front(text)
+        again = _front_info(path)
+        if found is not None and again is not None and not again[1] and again[0] == found[0]:
+            with _front_lock:
+                if len(_fronts) >= _FRONT_CAP:
+                    _fronts.clear()
+                _fronts[found[0]] = front
+    if cache is not None:
+        cache[key] = front
+    return front
 
 
 def _windows() -> dict[str, tuple[str, str, str]] | None:

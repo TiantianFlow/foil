@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from foil.errors import FoilError
-from foil.store import SAFE_ID, exclusive_lock, write_bytes
+from foil.store import SAFE_ID, exclusive_lock, remembered_bytes, remembered_text, write_bytes
 
 LIMIT = 64 * 1024
 STUCK_AFTER = 60
@@ -91,7 +91,7 @@ def _read_lines(path: Path) -> list[dict[str, Any]]:
             return []
         if path.stat().st_size > LIMIT:
             raise FoilError("foil: record is too large")
-        raw_lines = path.read_bytes().splitlines()
+        raw_lines = remembered_bytes(path).splitlines()
     except OSError as exc:
         raise FoilError("foil: refusing symlink") from exc
     found: list[dict[str, Any]] = []
@@ -256,7 +256,7 @@ def fleet_state(fleet: Path) -> dict[str, bool]:
     if not path.is_file():
         return {"paused": False, "told": False}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(remembered_text(path))
     except (OSError, UnicodeDecodeError, ValueError):
         return {"paused": False, "told": False}
     if not isinstance(data, dict):

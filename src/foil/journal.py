@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from foil.errors import FoilError
-from foil.store import exclusive_lock, scan
+from foil.store import exclusive_lock, remembered_bytes, scan
 
 LIMIT = 64 * 1024
 TEXT_LIMIT = 400
@@ -77,7 +77,7 @@ def _events(path: Path) -> list[dict[str, Any]]:
             return []
         if path.stat().st_size > LIMIT:
             raise FoilError("foil: journal cannot be read")
-        raw_lines = path.read_bytes().splitlines()
+        raw_lines = remembered_bytes(path).splitlines()
     except OSError as exc:
         raise FoilError("foil: journal cannot be read") from exc
     found: list[dict[str, Any]] = []

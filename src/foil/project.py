@@ -162,7 +162,9 @@ def project_record(root: Path) -> dict[str, str]:
     if path.is_symlink() or not path.is_file():
         return {}
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        from foil.store import remembered_text
+
+        payload = json.loads(remembered_text(path))
     except (OSError, json.JSONDecodeError):
         return {}
     if not isinstance(payload, dict):

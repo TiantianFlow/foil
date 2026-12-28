@@ -186,32 +186,33 @@ def sent_rows() -> list[dict[str, str]]:
     return rows
 
 
-def _latest_from_log(events: list[dict], path: str) -> dict | None:
-    found = None
+def _index_log(events: list[dict]) -> dict[str, dict]:
+    latest: dict[str, dict] = {}
     for item in events:
-        if item.get("path") == path and item.get("state") in {
+        path = item.get("path")
+        if isinstance(path, str) and item.get("state") in {
             "inflight",
             "delivered",
             "retry",
             "skipped",
             "printed",
         }:
-            found = item
-    return found
+            latest[path] = item
+    return latest
 
 
 def _state_from_cache(
     recipient: str,
     relative: str,
     when: str,
-    logs: dict[str, list[dict]],
+    logs: dict[str, dict[str, dict]],
     records: dict[str, dict],
     board: Path,
 ) -> str:
     if recipient not in logs:
-        logs[recipient] = read_log(board.parent, recipient)
+        logs[recipient] = _index_log(read_log(board.parent, recipient))
         records[recipient] = load_record(board, recipient)
-    item = _latest_from_log(logs[recipient], relative)
+    item = logs[recipient].get(relative)
     latest = str(item["state"]) if item is not None else None
     record = records[recipient]
     running = (
@@ -234,7 +235,7 @@ def undelivered(board: Path | None = None) -> list[dict[str, str]]:
     if mail_dir.is_symlink() or not mail_dir.is_dir():
         return found
     mail_root = mail_dir.resolve()
-    logs: dict[str, list[dict]] = {}
+    logs: dict[str, dict[str, dict]] = {}
     records: dict[str, dict] = {}
     for directory in mail_root.iterdir():
         if directory.is_symlink() or not directory.is_dir():
