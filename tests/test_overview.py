@@ -688,6 +688,7 @@ def test_collect_subprocesses_do_not_grow_with_seats(
     collect_brief(repo, ["main"], "demo")
     assert counts["git"] == brief_git
     assert counts["tmux"] == brief_tmux
+    assert counts["git"] <= 4
     assert counts["tmux"] <= 2
 
 

@@ -219,7 +219,14 @@ a.row.fleet-link {
   text-decoration: none;
   color: var(--ink);
 }
-.fleet-name { font: 17px/1.3 Palatino, "Palatino Linotype", "Iowan Old Style", serif; }
+.fleet-name {
+  font: 17px/1.3 Palatino, "Palatino Linotype", "Iowan Old Style", serif;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 .state-mark {
   font: 16px/1.2 ui-sans-serif, system-ui, sans-serif;
   color: var(--copper);
@@ -229,10 +236,22 @@ a.row.fleet-link {
   grid-column: 1 / -1;
   font: 16px/1.3 ui-sans-serif, system-ui, sans-serif;
   color: var(--quiet);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 .fleet-project, .fleet-now, .fleet-running {
   grid-column: 1 / -1;
   font: 16px/1.3 ui-sans-serif, system-ui, sans-serif;
+}
+.fleet-now {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 #since-you-left button, #finished-fold summary {
   min-height: 44px;

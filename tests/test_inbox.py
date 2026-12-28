@@ -449,7 +449,7 @@ def test_a_page_shows_a_mapping_ask(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 def test_one_home_read_asks_git_once_per_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One grouping asks each checkout once. The next grouping asks again."""
+    """One grouping asks each checkout once. The next grouping reuses that answer."""
 
     import subprocess
 
@@ -472,11 +472,17 @@ def test_one_home_read_asks_git_once_per_checkout(
         return real(argv, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", _run)
+    from foil.project import _common_kept
+
+    _common_kept.clear()
     fleet_groups()
     once = calls["common"]
     assert once == 2
     fleet_groups()
-    assert calls["common"] == once * 2
+    assert calls["common"] == once
+    (repo / ".git").touch()
+    fleet_groups()
+    assert calls["common"] == once + 1
 
 
 def test_a_checkout_that_becomes_a_repository_is_seen(
@@ -538,7 +544,7 @@ def test_replacing_a_repository_stops_the_old_project(
 def test_one_home_read_keeps_the_common_dir_it_first_resolved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Inside one read the memo is the snapshot. The next read asks again."""
+    """Inside one read the memo is the snapshot. The next read reuses it until .git changes."""
 
     import subprocess
 
@@ -562,6 +568,9 @@ def test_one_home_read_keeps_the_common_dir_it_first_resolved(
         assert _common_dir(repo) == first
         assert seen["common"] == again
     after = seen["common"]
+    assert _common_dir(repo) == first
+    assert seen["common"] == after
+    (repo / ".git").touch()
     assert _common_dir(repo) == first
     assert seen["common"] == after + 1
 

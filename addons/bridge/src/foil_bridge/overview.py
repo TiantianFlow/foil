@@ -22,7 +22,7 @@ from foil.overview import _news as _item
 from foil.overview import _reading, _results, _sort_key, _tasks, goal, public_record, timeline
 from foil.project import checkout_for_key, foil_root
 from foil.statuslog import asked_since
-from foil.store import fleet_dir, fleet_ids
+from foil.store import fleet_dir, fleet_ids, read_is_symlink
 from foil_bridge.home import _current, _proposals, links_in, merge_directory
 from foil_bridge.transcript import mask
 
@@ -77,7 +77,9 @@ def _mask(value: Any) -> Any:
     return value
 
 
-def _walk(at: datetime) -> tuple[list[dict[str, Any]], int]:
+def _walk(
+    at: datetime, found_projects: list[tuple[str, Path]] | None = None
+) -> tuple[list[dict[str, Any]], int]:
     """Goal records in collect's order, plus the empty-fleet count.
 
     ``collect`` pops ``_empty``, so this walk keeps that count without a
@@ -86,7 +88,7 @@ def _walk(at: datetime) -> tuple[list[dict[str, Any]], int]:
 
     found: list[dict[str, Any]] = []
     empty = 0
-    for key, root in projects():
+    for key, root in found_projects if found_projects is not None else projects():
         folder = foil_root(root)
         for fleet in fleet_ids(root):
             directory = folder / "fleets" / fleet
@@ -197,14 +199,18 @@ def _approvals(root) -> list[dict[str, str]]:
     return found
 
 
-def _news(records: list[dict[str, Any]], since: str) -> tuple[list[dict[str, Any]], int]:
+def _news(
+    records: list[dict[str, Any]],
+    since: str,
+    found_projects: list[tuple[str, Path]] | None = None,
+) -> tuple[list[dict[str, Any]], int]:
     """News since ``since``, newest first. Core's ``changes`` stops at 30.
 
     The walk matches ``foil.overview.changes`` and keeps the rest as ``more``.
     """
 
     items: list[dict[str, Any]] = []
-    roots = dict(projects())
+    roots = dict(found_projects if found_projects is not None else projects())
     for record in records:
         project = record.get("project") or ""
         fleet = record.get("fleet") or ""
@@ -230,7 +236,7 @@ def _news(records: list[dict[str, Any]], since: str) -> tuple[list[dict[str, Any
         try:
             directory = foil_root(root) / "fleets" / fleet
             board = directory / "board"
-            if board.is_symlink() or (directory / "run").is_symlink():
+            if read_is_symlink(board) or read_is_symlink(directory / "run"):
                 continue
             tasks, aliases = _tasks(board)
             results = _results(board, aliases)
@@ -292,11 +298,12 @@ def snapshot(since: str = "") -> dict[str, Any]:
     stamp = _stamp(at)
     since_at = clamp_since(since, at)
     with _reading():
-        records, empty = _walk(at)
+        found_projects = projects()
+        records, empty = _walk(at, found_projects)
         finished = [row for row in records if row.get("state") == "finished"]
         live = [row for row in records if row.get("state") != "finished"]
         shown = live + finished[:_FINISHED]
-        news, more = _news(records, since_at)
+        news, more = _news(records, since_at, found_projects)
         payload = {
             "at": stamp,
             "goals": shown,

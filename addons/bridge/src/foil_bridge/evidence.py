@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from foil.journal import render as render_event
 from foil.lifecycle import seat_rows
 from foil.project import checkout_for_key, foil_root
 from foil.quote import decision_lines
-from foil.store import fleet_dir, load_registry
+from foil.store import fleet_dir, load_registry, read_token
 from foil_bridge import home
 from foil_bridge import overview as overview_page
 from foil_bridge.controls import needs_confirm, next_roles
@@ -371,26 +372,50 @@ def _crumbs(*parts: str) -> list[dict[str, str]]:
     return crumbs
 
 
+_listings: threading.local = threading.local()
+
+
 def board_listing(board: Path) -> list[str]:
     """Board files, skipping a symlink, a dot name, or a name that is not UTF-8."""
 
+    token = read_token()
+    cache: dict[str, list[str]] | None = None
+    if token is not None:
+        held = getattr(_listings, "held", None)
+        if held is None or held[0] is not token:
+            held = (token, {})
+            _listings.held = held
+        cache = held[1]
+        key = str(board)
+        if key in cache:
+            return cache[key]
     try:
         if board.is_symlink() or not board.is_dir():
-            return []
+            found: list[str] = []
+        else:
+            found = []
+            for top, dirs, names in os.walk(
+                board, followlinks=False, onerror=lambda _err: None
+            ):
+                base = Path(top)
+                dirs[:] = [
+                    name
+                    for name in dirs
+                    if _name_ok(name) and not (base / name).is_symlink()
+                ]
+                for name in names:
+                    path = base / name
+                    if not _name_ok(name) or path.is_symlink() or not path.is_file():
+                        continue
+                    relative = path.relative_to(board).as_posix()
+                    if all(_name_ok(part) for part in relative.split("/")):
+                        found.append(relative)
+            found = sorted(found, key=lambda item: (item != "status.md", item))
     except OSError:
-        return []
-    found = []
-    for top, dirs, names in os.walk(board, followlinks=False, onerror=lambda _err: None):
-        base = Path(top)
-        dirs[:] = [name for name in dirs if _name_ok(name) and not (base / name).is_symlink()]
-        for name in names:
-            path = base / name
-            if not _name_ok(name) or path.is_symlink() or not path.is_file():
-                continue
-            relative = path.relative_to(board).as_posix()
-            if all(_name_ok(part) for part in relative.split("/")):
-                found.append(relative)
-    return sorted(found, key=lambda item: (item != "status.md", item))
+        found = []
+    if cache is not None:
+        cache[str(board)] = found
+    return found
 
 
 def _name_ok(name: str) -> bool:

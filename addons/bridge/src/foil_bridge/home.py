@@ -32,7 +32,7 @@ from foil.master import (
 )
 from foil.merge import merged_mark
 from foil.project import checkout_for_key, store_root
-from foil.store import MAX_BYTES, SAFE_ID, fleet_dir
+from foil.store import MAX_BYTES, SAFE_ID, fleet_dir, read_is_symlink
 from foil.tmux import TmuxError
 from foil_bridge import controls, settings
 from foil_bridge.transcript import mask
@@ -172,7 +172,7 @@ def _unlinked(relative: str) -> bool:
     for part in relative.split("/"):
         current = current / part
         try:
-            if current.is_symlink():
+            if read_is_symlink(current):
                 return False
         except OSError:
             return False

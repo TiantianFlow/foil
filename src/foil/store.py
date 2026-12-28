@@ -132,6 +132,12 @@ def reading_files() -> bool:
     return _memo() is not None
 
 
+def read_token() -> object | None:
+    """The current read's memo, or None outside a read. Identity changes each read."""
+
+    return _memo()
+
+
 def _now_ns() -> int:
     return time.time_ns()
 
@@ -386,7 +392,7 @@ def fleet_ids(toplevel: Path) -> list[str]:
 
     directory = foil_root(toplevel) / "fleets"
     try:
-        if directory.is_symlink() or not directory.is_dir():
+        if read_is_symlink(directory) or not read_is_dir(directory):
             return []
         names = list(directory.iterdir())
     except OSError:
@@ -396,7 +402,7 @@ def fleet_ids(toplevel: Path) -> list[str]:
         if not FLEET_ID.fullmatch(path.name):
             continue
         try:
-            if path.is_symlink() or not _registry_present(path):
+            if read_is_symlink(path) or not _registry_present(path):
                 continue
         except OSError:
             continue
@@ -407,7 +413,11 @@ def fleet_ids(toplevel: Path) -> list[str]:
 def _registry_present(fleet: Path) -> bool:
     run = fleet / "run"
     registry = run / "registry.json"
-    return not run.is_symlink() and not registry.is_symlink() and registry.is_file()
+    return (
+        not read_is_symlink(run)
+        and not read_is_symlink(registry)
+        and read_is_file(registry)
+    )
 
 
 @contextmanager

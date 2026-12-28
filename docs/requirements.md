@@ -611,7 +611,7 @@ optional `replaces`.
 
 **Overview timeline.** One fleet's events, derived from files: `status`, `asked`, `answered`, `dispatched`, `returned`, `decided`, `seat` (`pause`, `renew`, `kill`), and `merged`. Each event has a time and, when it belongs to a task, that task's key. A return known only from a result file uses that file's modification time and marks `approx`. The timeline takes no live seat state. It writes nothing.
 
-**Overview read cache.** A later overview or brief read in the same process may reuse a file's text or parse while the path, modification time, size, inode, and change time are unchanged. A file changed in the last 2 seconds is read again. The cache is gone when the process ends, and it writes nothing.
+**Overview read cache.** A later overview or brief read in the same process may reuse a file's text or parse while the path, modification time, size, inode, and change time are unchanged. A file changed in the last 2 seconds is read again. A later read may also reuse a checkout's Git common directory while that checkout and its `.git` are unchanged, including a worktree's `gitdir` file and `commondir` when those are present. A missing `.git`, or a failed lookup, is not kept. The cache is gone when the process ends, and it writes nothing.
 
 **Status log** (`fleets/<id>/run/status.log`, append-only, mode 0600). After a seat turn, and after a joined lead's `foil mail wait` or the notice that ends its other commands except `foil brief` and `foil inbox`, Foil reads `status.md` and appends one JSON line when the cleaned `state`, `updated`, six optional fields, and questions differ from the last stored line, ignoring `time`. A missing `status.md` writes nothing. The line holds `time`, `updated`, `file`, `state`, `title`, `now`, `next`, `wait_on`, `check_at`, `result`, and at most 20 questions as `id` and `ask` cut at 200 characters. Credential-shaped text is stored as `""` (N5). No body text. The write holds `run/status.lock`. At 64 KiB the file becomes `status.log.1` and a new `status.log` starts. A line is never split. A symlink is refused. A failed write does not stop a runner. `foil brief`, `foil inbox`, and the Bridge do not write this file. A question's asked time is the earlier of `time` and `updated` on the first line that has the same id and ask. With no log, a read passes no asked time. When the log is behind, the asked time is not later than the last recorded line.
 
@@ -1157,7 +1157,8 @@ wrote it. Light and dark follow the system. The home, top to bottom, is
 `Since you left` (hidden when empty), `Needs you` (question cards, then
 open merge approvals; `Nothing needs you.` when empty), then `Goals`. A
 row is one link to its fleet: title, project in quiet text, state mark
-and word, one line of reason with a relative time, then `now`. A check
+and word, then the reason with a relative time, then `now`. The title,
+the reason, and `now` each take at most two lines. A check
 time still ahead reads as time remaining, not `just now`. A `moving`
 row also names running seats. Finished rows fold behind `Finished (N)`.
 No row shows raw board text, a rank number, or a `kind`. A refused
@@ -1257,7 +1258,9 @@ and is not the offline page. A background refresh leaves a question
 field that has text, or that is focused, in place and does not blur it.
 One home read remembers each checkout's git common directory for that
 read and does not remember a path that was not a repository. The same
-read keeps the directory it first resolved. The next read asks again.
+read keeps the directory it first resolved. A later read reuses that
+directory while the checkout and its `.git` are unchanged, and asks
+again when either has changed.
 On one 32-project, 38-fleet shape a fresh process took about 42 seconds
 before this read and 11.2 to 12.8 seconds after. That is one sample.
 One grouping in it took 9.888 seconds, including 227 exact probes

@@ -873,7 +873,18 @@ def open_server(port: int | None = None) -> BridgeServer:
         server.server_close()
         server.push_thread.join(timeout=2)
         raise FoilError("foil: bridge watcher did not start")
+    threading.Thread(
+        target=_warm_overview, name="foil-bridge-overview", daemon=True
+    ).start()
     return server
+
+
+def _warm_overview() -> None:
+    """Fill the in-process read cache. Writes nothing. Start does not wait."""
+
+    with contextlib.suppress(Exception):
+        overview.snapshot()
+
 
 
 def _push_loop(stopped: threading.Event) -> None:

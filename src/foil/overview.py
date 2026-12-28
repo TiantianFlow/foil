@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import stat
 import threading
 import time
 from collections.abc import Iterator
@@ -49,7 +50,6 @@ from foil.store import (
     fleet_ids,
     load_registry,
     read_is_dir,
-    read_is_file,
     read_is_symlink,
     read_lstat,
     remembered_reads,
@@ -116,6 +116,7 @@ def _reading() -> Iterator[None]:
         _read.windows = None
         _read.logs = {}
         _read.parsed = {}
+        _read.boards = {}
         _read.tmux_failed = False
         try:
             yield
@@ -125,6 +126,7 @@ def _reading() -> Iterator[None]:
             _read.windows = None
             _read.logs = {}
             _read.parsed = {}
+            _read.boards = {}
             _read.tmux_failed = False
 
 
@@ -299,9 +301,10 @@ def _file_stamp(path: Path) -> str:
 
 def _read_file(path: Path) -> str | None:
     try:
-        if read_is_symlink(path) or not read_is_file(path):
+        info = read_lstat(path)
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
             return None
-        if read_lstat(path).st_size > STATUS_CAP:
+        if info.st_size > STATUS_CAP:
             return None
         return remembered_text(path)
     except (OSError, UnicodeDecodeError):
@@ -391,7 +394,15 @@ def _walk_md(directory: Path) -> list[Path]:
     return found
 
 
+def _board_cache() -> dict[str, Any] | None:
+    return getattr(_read, "boards", None)
+
+
 def _tasks(board: Path) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    cache = _board_cache()
+    key = str(board)
+    if cache is not None and ("tasks", key) in cache:
+        return cache[("tasks", key)]
     tasks: dict[str, dict[str, str]] = {}
     aliases: dict[str, str] = {}
     for path in _list_md(board / "tasks"):
@@ -413,7 +424,10 @@ def _tasks(board: Path) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
         aliases[stem] = stem
         if alias:
             aliases[alias] = stem
-    return tasks, aliases
+    found = (tasks, aliases)
+    if cache is not None:
+        cache[("tasks", key)] = found
+    return found
 
 
 def _resolve_task(name: str, aliases: dict[str, str]) -> str | None:
@@ -424,8 +438,14 @@ def _resolve_task(name: str, aliases: dict[str, str]) -> str | None:
 
 
 def _results(board: Path, aliases: dict[str, str]) -> dict[str, dict[str, str]]:
+    cache = _board_cache()
+    board_key = str(board)
+    if cache is not None and ("results", board_key) in cache:
+        return cache[("results", board_key)]
     found: dict[str, dict[str, str]] = {}
     root = board / "results"
+    root_text = str(root)
+    prefix = root_text + "/"
     for path in _walk_md(root):
         if read_is_symlink(path):
             continue
@@ -434,7 +454,12 @@ def _results(board: Path, aliases: dict[str, str]) -> dict[str, dict[str, str]]:
             continue
         front = _parsed(path, text)
         fields = front.fields if front.raw is None and isinstance(front.fields, dict) else {}
-        rel = path.relative_to(root).as_posix()
+        path_text = str(path)
+        rel = (
+            path_text[len(prefix) :]
+            if path_text.startswith(prefix)
+            else path.relative_to(root).as_posix()
+        )
         key = rel[:-3] if rel.endswith(".md") else rel
         task_name = fields.get("task") if isinstance(fields.get("task"), str) else ""
         author = fields.get("author") if isinstance(fields.get("author"), str) else ""
@@ -452,10 +477,16 @@ def _results(board: Path, aliases: dict[str, str]) -> dict[str, dict[str, str]]:
         record["path"] = f"results/{rel}"
         found[key] = record
         found[path.stem] = record
+    if cache is not None:
+        cache[("results", board_key)] = found
     return found
 
 
 def _messages(board: Path) -> list[dict[str, Any]]:
+    cache = _board_cache()
+    board_key = str(board)
+    if cache is not None and ("messages", board_key) in cache:
+        return cache[("messages", board_key)]
     messages: list[dict[str, Any]] = []
     mail_root = board / "mail"
     try:
@@ -553,6 +584,8 @@ def _messages(board: Path) -> list[dict[str, Any]]:
                 }
             )
     messages.sort(key=lambda item: (item["time"], item["kind"], item["sender"]))
+    if cache is not None:
+        cache[("messages", board_key)] = messages
     return messages
 
 

@@ -26,6 +26,7 @@ from foil.store import (
     fleet_dir,
     fleet_ids,
     load_registry,
+    read_is_dir,
     read_is_file,
     read_is_symlink,
     read_lstat,
@@ -569,16 +570,16 @@ def projects() -> list[tuple[str, Path]]:
     """Store projects whose checkout still resolves to that folder, in key order."""
 
     directory = store_root() / "projects"
-    if directory.is_symlink() or not directory.is_dir():
+    if read_is_symlink(directory) or not read_is_dir(directory):
         return []
     found = []
     for folder in sorted(directory.iterdir(), key=lambda path: path.name):
         record = folder / "project.json"
         if (
-            folder.is_symlink()
-            or not folder.is_dir()
-            or record.is_symlink()
-            or not record.is_file()
+            read_is_symlink(folder)
+            or not read_is_dir(folder)
+            or read_is_symlink(record)
+            or not read_is_file(record)
         ):
             continue
         checkout = project_record(folder).get("path") or ""

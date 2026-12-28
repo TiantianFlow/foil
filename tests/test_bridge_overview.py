@@ -413,10 +413,17 @@ def test_overview_snapshot_asks_git_once_per_project(
             return original(*args, **kwargs)
 
         monkeypatch.setattr(subprocess, "run", counted)
+        from foil.project import _common_kept
+
+        _common_kept.clear()
         snapshot()
+        first = calls["git"]
         # projects() asks once per checkout. One overview read keeps that
         # answer, so enrich and news do not ask again for each fleet.
-        assert calls["git"] <= max(2, len(projects()) + 1)
+        assert first <= max(2, len(projects()) + 1)
+        snapshot()
+        # A later request asks no git while each checkout and its .git stay put.
+        assert calls["git"] == first
 
 
 LONG_ASK = (
@@ -602,6 +609,71 @@ def test_goal_page_evidence_and_controls_follow_chinese(
             expect(page.locator("#evidence summary")).to_have_text("依据")
             expect(page.locator("#controls summary")).to_have_text("控制")
             chinese.close()
+
+
+TITLE_79 = "Revise the opening paragraph so the reader learns the problem and the harm"
+NOW_LONG = (
+    "The lead is rewriting the opening so the harm is named in the first line, "
+    "then checking that the rest of the note still uses the same names."
+)
+
+
+def test_a_long_goal_row_stays_within_two_lines_at_390(
+    monkeypatch: pytest.MonkeyPatch, browser: Browser
+) -> None:
+    """Titles of 69 to 79 characters were the tall rows. Clamp holds them."""
+
+    assert 69 <= len(TITLE_79) <= 79
+    with _store(monkeypatch) as repo:
+        key, _other = _three(monkeypatch, repo)
+        board = fleet_dir(repo, "main") / "board"
+        (board / "status.md").write_text(
+            "---\ncontract: status/v1\nstate: working\n"
+            f"title: {TITLE_79}\n"
+            f"now: {NOW_LONG}\n"
+            "updated: 2026-11-22T12:00:00Z\n"
+            "questions:\n  - id: wording\n"
+            "    ask: Keep the opening?\n"
+            "    options: [keep, cut]\n    recommended: keep\n"
+            "    why: The paragraph already names the harm.\n"
+            "    evidence: board/status.md\n    owner: human\n"
+            "---\n\n## Mandate\n\nKeep the opening.\n",
+            encoding="utf-8",
+        )
+        with _served(monkeypatch) as (_server, origin, token):
+            context = browser.new_context(viewport={"width": 390, "height": 740})
+            page = context.new_page()
+            page.goto(f"{origin}/?token={token}")
+            page.wait_for_function("() => typeof window.loadHome === 'function'")
+            row = page.locator("#fleets a.row, #needs-you a.row").filter(
+                has_text=TITLE_79[:24]
+            ).first
+            expect(row).to_be_visible()
+            measured = row.evaluate(
+                """node => {
+                  const lines = (sel) => {
+                    const el = node.querySelector(sel);
+                    if (!el) return 0;
+                    const style = getComputedStyle(el);
+                    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize);
+                    return el.getBoundingClientRect().height / line;
+                  };
+                  return {
+                    height: node.getBoundingClientRect().height,
+                    title: lines(".fleet-name"),
+                    reason: lines(".fleet-reason"),
+                    now: lines(".fleet-now"),
+                    clamp: getComputedStyle(node.querySelector(".fleet-name")).webkitLineClamp
+                      || getComputedStyle(node.querySelector(".fleet-name")).lineClamp,
+                  };
+                }"""
+            )
+            assert measured["title"] <= 2.15, measured
+            assert measured["reason"] <= 2.15, measured
+            if measured["now"]:
+                assert measured["now"] <= 2.15, measured
+            assert measured["height"] <= 160, measured
+            context.close()
 
 
 def test_the_first_home_load_asks_overview_once_with_a_day(
