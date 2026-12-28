@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -46,16 +47,21 @@ _UPGRADE = (
 )
 _RESOLVED_HOME: dict[str, Path] = {}
 # Successes for the checkout paths asked during one Home read. A failure is
-# not stored. Outside that read every call asks git again.
+# not stored. Outside that read a later call may reuse the answer while the
+# checkout and its ``.git`` are unchanged.
 _common_memo: threading.local = threading.local()
+_common_lock = threading.Lock()
+_common_kept: dict[str, tuple[tuple, Path]] = {}
+_COMMON_CAP = 10_000
 
 
 @contextmanager
 def home_read() -> Iterator[None]:
     """Remember successful common dirs for this thread until the read ends.
 
-    Nested use keeps the outer memo. A path that is not a repository, or
-    whose repository later moves, is asked again on the next read.
+    Nested use keeps the outer memo. A path that is not a repository is
+    not kept. A later read reuses a kept answer while the checkout and
+    its ``.git`` are unchanged.
     """
 
     outer = getattr(_common_memo, "dirs", None)
@@ -87,17 +93,101 @@ def common_dir(start: Path | None = None) -> Path:
     return _common_dir(cwd)
 
 
+def _gitdir_target(git: Path, info: os.stat_result) -> Path:
+    """The directory Git uses for this checkout's ``.git``."""
+
+    mode = info.st_mode
+    if stat.S_ISDIR(mode):
+        return git
+    if stat.S_ISLNK(mode):
+        return git.resolve()
+    raw = git.read_bytes()[:8192].decode("utf-8", "replace")
+    for line in raw.splitlines():
+        if line.lower().startswith("gitdir:"):
+            target = Path(line.split(":", 1)[1].strip())
+            if not target.is_absolute():
+                target = git.parent / target
+            return target
+    raise OSError("foil: not a git repository")
+
+
+def _file_mark(path: Path) -> tuple:
+    info = path.lstat()
+    body = path.read_bytes()[:4096] if stat.S_ISREG(info.st_mode) else b""
+    return (str(path), body, info.st_mtime_ns, info.st_ino, info.st_ctime_ns, info.st_size)
+
+
+def _git_mark(cwd: Path) -> tuple | None:
+    """Identity of a checkout and its ``.git``, or None when either is missing."""
+
+    git = cwd / ".git"
+    try:
+        top = cwd.lstat()
+        info = git.lstat()
+        pointed = _gitdir_target(git, info)
+        pointed_info = pointed.lstat()
+    except OSError:
+        return None
+    extra: tuple = (
+        str(pointed),
+        pointed_info.st_mtime_ns,
+        pointed_info.st_ino,
+        pointed_info.st_ctime_ns,
+    )
+    try:
+        if stat.S_ISLNK(info.st_mode):
+            extra += (os.readlink(git),)
+        elif stat.S_ISREG(info.st_mode):
+            extra += (git.read_bytes()[:8192],)
+        for name in ("commondir", "gitdir"):
+            marker = pointed / name
+            try:
+                extra += (_file_mark(marker),)
+            except OSError:
+                extra += ((name, None),)
+    except OSError:
+        return None
+    return (
+        str(cwd),
+        top.st_mtime_ns,
+        top.st_ino,
+        top.st_ctime_ns,
+        top.st_dev,
+        info.st_mtime_ns,
+        info.st_ino,
+        info.st_ctime_ns,
+        info.st_size,
+        info.st_mode,
+        extra,
+    )
+
+
 def _common_dir(cwd: Path) -> Path:
     key = Path(cwd)
     memo = getattr(_common_memo, "dirs", None)
     if memo is not None and key in memo:
         return memo[key]
+    found = _git_mark(key)
+    kept_key = str(key)
+    if found is not None:
+        with _common_lock:
+            stored = _common_kept.get(kept_key)
+        if stored is not None and stored[0] == found:
+            if memo is not None:
+                memo[key] = stored[1]
+            return stored[1]
     raw = _git_line(key, "--git-common-dir")
     path = Path(raw)
     if not path.is_absolute():
         path = (key / path).resolve()
     if memo is not None:
         memo[key] = path
+    again = _git_mark(key)
+    if found is not None and again == found:
+        with _common_lock:
+            if len(_common_kept) >= _COMMON_CAP:
+                _common_kept.clear()
+            _common_kept[kept_key] = (again, path)
     return path
 
 

@@ -10,7 +10,8 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from foil_bridge import state
+from foil.overview import short_ask
+from foil_bridge.words import lang_from_accept, mark, reason_line, relative, word
 
 _ICONS: dict[int, bytes] = {}
 
@@ -63,25 +64,35 @@ def _crumbs(model: dict[str, Any], token: str) -> str:
     return f'<p class="crumbs">{" / ".join(parts)}</p>'
 
 
-def _meter(totals: dict[str, int]) -> str:
-    return f'<p class="mono">in {totals["input"]} out {totals["output"]}</p>'
+def _meter(totals: dict[str, int], lang: str = "en") -> str:
+    incoming = word("tokens_in", lang, n=str(totals["input"]))
+    outgoing = word("tokens_out", lang, n=str(totals["output"]))
+    return f'<p class="mono">{html.escape(incoming)} {html.escape(outgoing)}</p>'
 
 
 def _shell(
-    token: str, body: str, *, wide: bool = False, phone: bool = False, klass: str = ""
+    token: str,
+    body: str,
+    *,
+    wide: bool = False,
+    phone: bool = False,
+    klass: str = "",
+    lang: str = "en",
+    head: str = "",
 ) -> bytes:
     style = quote(token, safe="")
     main = '<main class="desk-page">' if wide else "<main>"
     names = " ".join(part for part in ("phone" if phone else "", klass) if part)
     klass = f' class="{names}"' if names else ""
+    html_lang = "zh" if lang == "zh" else "en"
     return f"""<!doctype html>
-<html lang="en">
+<html lang="{html_lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foil</title>
 <link rel="stylesheet" href="desk.css?token={style}">
-</head>
+{head}</head>
 <body{klass}>
 {main}
 <p class="mark">Foil</p>
@@ -93,21 +104,29 @@ def _shell(
 """.encode(errors="replace")
 
 
-def evidence_html(model: dict[str, Any], token: str) -> bytes:
+def evidence_html(model: dict[str, Any], token: str, accept: str = "") -> bytes:
     """One evidence page. Text in ``model`` is already masked."""
 
+    lang = lang_from_accept(accept)
     kind = model["kind"]
     if kind == "fleets":
-        inner = _fleets_html(model, token)
+        inner = _fleets_html(model, token, lang)
     elif kind == "fleet":
-        body = _fleet_summary(model, token) + _fleet_detail(model, token)
+        body = (
+            _fleet_summary(model, token, lang)
+            + _timeline_html(model, token, lang)
+            + _fleet_detail(model, token, lang)
+        )
         note = html.escape(model["note"])
-        script = f'<script src="fleet.js?token={quote(token, safe="")}" type="module"></script>'
+        held = quote(token, safe="")
+        script = f'<script src="fleet.js?token={held}" type="module"></script>'
         return _shell(
             token,
             body + f'<p class="quiet">{note}</p>' + script,
             phone=True,
             klass="fleet",
+            lang=lang,
+            head=f'<script src="taps.js?token={held}"></script>\n',
         )
     elif kind == "file":
         inner = _file_html(model, token)
@@ -115,31 +134,38 @@ def evidence_html(model: dict[str, Any], token: str) -> bytes:
         inner = _seat_html(model, token)
     note = html.escape(model["note"])
     body = _crumbs(model, token) + inner + f'<p class="quiet">{note}</p>'
-    return _shell(token, body, wide=kind == "seat")
+    return _shell(token, body, wide=kind == "seat", lang=lang)
 
 
-def _fleets_html(model: dict[str, Any], token: str) -> str:
+def _fleets_html(model: dict[str, Any], token: str, lang: str) -> str:
     rows = model["fleets"]
     if not rows:
-        listing = '<p>No fleet.</p>'
+        listing = "<p>No fleet.</p>"
     else:
         items = []
         for row in rows:
+            state = str(row.get("state") or "unclear")
+            title = str(row.get("title") or row.get("fleet") or "")
             link = f'<a class="row fleet-link" href="{_attr(_href(token, row["target"]))}">'
-            link += f"<span>{html.escape(row['fleet'])}</span></a>"
-            detail = f"{row.get('mark', '')} {row.get('headline', row.get('state', ''))}".strip()
-            if row.get("reason"):
-                detail = f"{detail} · {row['reason']}" if detail else row["reason"]
+            link += f"<span>{html.escape(title)}</span></a>"
+            detail = f"{mark(state)} {word(state, lang)}".strip()
+            reason = reason_line(row, lang)
+            if reason:
+                detail = f"{detail} · {reason}" if detail else reason
             items.append(f"<li>{link}<span>{html.escape(detail)}</span></li>")
         listing = "<ul>" + "".join(items) + "</ul>"
     return f"<h1>{html.escape(model['title'])}</h1>{listing}"
 
 
-def _fleet_html(model: dict[str, Any], token: str) -> str:
-    return _fleet_summary(model, token) + _fleet_detail(model, token)
+def _fleet_html(model: dict[str, Any], token: str, lang: str = "en") -> str:
+    return (
+        _fleet_summary(model, token, lang)
+        + _timeline_html(model, token, lang)
+        + _fleet_detail(model, token, lang)
+    )
 
 
-def _fleet_summary(model: dict[str, Any], token: str) -> str:
+def _fleet_summary(model: dict[str, Any], token: str, lang: str) -> str:
     """Goal, state, the first ask, the seats, the merge, then the doors."""
 
     summary = model["summary"]
@@ -148,8 +174,8 @@ def _fleet_summary(model: dict[str, Any], token: str) -> str:
     rows = model.get("ask_rows") or []
     open_rows = [row for row in rows if row.get("state") != "answered"]
     first = open_rows[0] if open_rows else None
-    seats = summary["seats"]
-    merge = summary.get("merge_targets") or []
+    seats = model.get("seats") or []
+    merge = model.get("merge_targets") or []
     if first:
         ask_link = (
             f'<a class="fleet-ask tap" href="#q-{html.escape(first["id"], quote=True)}">'
@@ -162,105 +188,192 @@ def _fleet_summary(model: dict[str, Any], token: str) -> str:
         # the seats and the merge row stay above the dock at 360x640.
         answer = _answer_line(rows[0])
         shown = f'<p class="fleet-answer quiet">{answer}</p>' if answer else ""
-        ask_link = f'<p data-answered="yes">answered, waiting for lead</p>{shown}'
+        ask_link = (
+            f'<p data-answered="yes">{html.escape(word("answered", lang))}</p>{shown}'
+        )
     else:
-        ask_link = '<p class="quiet">Nothing is waiting on you.</p>'
+        ask_link = f'<p class="quiet">{html.escape(word("nothing_waiting", lang))}</p>'
     shown_seats = [seat for seat in seats if seat["state"] != "killed"]
     if shown_seats:
         seat_items = "".join(
             f'<li><a class="row" href="{_attr(_seat_href(token, project, fleet, seat["name"]))}">'
             f'<span>{html.escape(seat["name"])}</span>'
             f'<span class="seat-meta">{html.escape(seat["template"])} · '
-            f'{html.escape(_seat_word(seat["state"]))}</span></a></li>'
+            f'{html.escape(_seat_word(seat["state"], lang))}</span></a></li>'
             for seat in shown_seats
         )
         seat_list = f'<ul class="seats">{seat_items}</ul>'
     else:
-        seat_list = '<p class="quiet">No seat.</p>'
+        seat_list = f'<p class="quiet">{html.escape(word("no_seat", lang))}</p>'
     merge_rows = "".join(
         f'<div class="merge-row"><p class="quiet">'
-        f'{"Merge into " + html.escape(item["into"]) if item["into"] else "Merge this fleet"}'
+        f"{html.escape(_merge_label(item, lang))}"
         "</p>"
         f'<button type="button" data-act="{html.escape(item["id"], quote=True)}">'
-        "Merge this fleet</button></div>"
+        f'{html.escape(word("merge_approve", lang))}</button></div>'
         for item in merge
     )
     more = ""
     rest = [row for row in rows if row is not first]
+    question_count = len(rows)
     if first:
-        more += _question_card(first, token)
+        more += _question_card(first, token, lang)
     if rest:
         more += (
-            f'<details class="questions-door"><summary>All questions '
-            f'({summary["questions"]})</summary>'
-            f'{"".join(_question_card(row, token) for row in rest)}</details>'
+            f'<details class="questions-door"><summary>'
+            f'{html.escape(word("all_questions", lang, n=str(question_count)))}</summary>'
+            f'{"".join(_question_card(row, token, lang) for row in rest)}</details>'
         )
-    next_line = (
-        f'<p class="quiet">Next  {html.escape(summary["next"])}</p>'
-        if summary["next"]
-        else ""
-    )
-    goal = html.escape(model["goal"] or "None.")
+    unread = str(summary.get("status_file") or "") in {
+        "refused",
+        "oversized",
+        "unreadable",
+        "linked",
+    }
+    now = summary.get("now") if isinstance(summary.get("now"), dict) else {}
+    now_text = "" if unread else str((now or {}).get("text") or "")
+    next_text = "" if unread else str(summary.get("next") or "")
+    wait = summary.get("wait") if isinstance(summary.get("wait"), dict) else None
+    result = summary.get("result") if isinstance(summary.get("result"), dict) else None
+    extra = ""
+    if now_text:
+        extra += (
+            f'<p class="quiet">{html.escape(word("now", lang))}  {html.escape(now_text)}</p>'
+        )
+    if next_text:
+        extra += (
+            f'<p class="quiet">{html.escape(word("next", lang))}  {html.escape(next_text)}</p>'
+        )
+    if wait:
+        on = str(wait.get("on") or "")
+        check = relative(str(wait.get("check_at") or ""), lang)
+        shown_wait = on + ((" · " + check) if check else "")
+        extra += (
+            f'<p class="quiet">{html.escape(word("wait_label", lang))}  '
+            f"{html.escape(shown_wait)}</p>"
+        )
+    if result:
+        outcome = str(result.get("outcome") or "")
+        text = str(result.get("text") or "")
+        if outcome in {"pass", "fail", "dropped"}:
+            label = word("done_" + outcome, lang)
+        else:
+            label = word("done", lang)
+        shown_result = label + ((" · " + text) if text else "")
+        extra += (
+            f'<p class="quiet">{html.escape(word("result", lang))}  '
+            f"{html.escape(shown_result)}</p>"
+        )
+    goal = html.escape(model["goal"] or word("none", lang))
     home = _attr(_home_href(token))
-    waiting_note = (
-        f' <span class="waiting" data-waiting="yes">· '
-        f"{html.escape(state.MARKS['Waiting for you'])} Waiting for you</span>"
-        if summary["state"] != "Waiting for you" and summary["headline"] == "Waiting for you"
-        else ""
-    )
+    state = str(summary.get("state") or "unclear")
+    reason = reason_line(summary, lang)
     if model["paused"]:
-        dock = _button("Resume fleet", "resume-fleet", confirm=bool(model["resume_confirm"]))
+        dock = _button(
+            word("resume_fleet", lang),
+            "resume-fleet",
+            confirm=bool(model["resume_confirm"]),
+        )
     else:
-        dock = _button("Pause", "pause", confirm=bool(model["pause_confirm"]))
+        dock = _button(word("pause", lang), "pause", confirm=bool(model["pause_confirm"]))
     return (
-        f'<p class="crumbs"><a class="tap" href="{home}">‹ Home</a> '
-        f'{_anchor(token, project, _crumb_label(model, 1))}</p>'
-        f"<h1>{html.escape(model['title'])}</h1>"
-        '<div class="fleet-head"><h2>Goal</h2>'
+        f'<p class="crumbs"><a class="tap" href="{home}">'
+        f'{html.escape(word("crumb_home", lang))}</a> '
+        f'{_anchor(token, project, _crumb_label(model, 1))} '
+        f'<span class="goal-place">{html.escape(fleet)}</span></p>'
+        f"<h1>{html.escape(str(model['title']))}</h1>"
+        f'<div class="fleet-head"><h2>{html.escape(word("goal_heading", lang))}</h2>'
         '<button type="button" class="tap" id="show-goal" aria-expanded="false" hidden>'
-        "Show full goal</button></div>"
+        f"{html.escape(word('show_full_goal', lang))}</button></div>"
         f'<p class="fleet-goal" id="fleet-goal">{goal}</p>'
         f'<p class="status" id="fleet-state"'
-        f' data-state="{html.escape(summary["state"], quote=True)}">'
-        f'<span class="state-mark">{html.escape(state.MARKS[summary["state"]])}</span> '
-        f'{html.escape(summary["state"])}{waiting_note}</p>'
-        f'<div class="fleet-needs"><h2>Needs you</h2>{ask_link}</div>'
-        f'<h2>Seats</h2>{seat_list}'
+        f' data-state="{html.escape(state, quote=True)}">'
+        f'<span class="state-mark">{html.escape(mark(state))}</span> '
+        f"{html.escape(word(state, lang))}</p>"
+        f'<p class="quiet fleet-reason">{html.escape(reason)}</p>'
+        f"{extra}"
+        f'<div class="fleet-needs"><h2>{html.escape(word("needs_you_heading", lang))}</h2>'
+        f"{ask_link}</div>"
+        f'<h2>{html.escape(word("seats", lang))}</h2>{seat_list}'
         f"{merge_rows}{more}"
-        f'<p class="fleet-doors"><a class="tap" href="#evidence">Evidence</a>'
-        f'<a class="tap" href="#controls">Controls</a></p>'
-        f"{next_line}"
+        f'<p class="fleet-doors"><a class="tap" href="#evidence">'
+        f'{html.escape(word("evidence", lang))}</a>'
+        f'<a class="tap" href="#controls">{html.escape(word("controls", lang))}</a></p>'
         f'<div class="dock" role="group" aria-label="Fleet control">{dock}</div>'
     )
 
 
-def _fleet_detail(model: dict[str, Any], token: str) -> str:
+def _timeline_html(model: dict[str, Any], token: str, lang: str) -> str:
+    rows = list(model.get("timeline") or [])
+    shown = rows[:100]
+    rest = rows[100:]
+    project, fleet = _quote_ids(model)
+
+    def item(row: dict[str, Any]) -> str:
+        kind = str(row.get("kind") or "")
+        when = str(row.get("time") or "")
+        title = str(row.get("title") or row.get("text") or row.get("seat") or "")
+        title = short_ask(title, 64) if title else title
+        target = str(row.get("target") or "")
+        label = html.escape(word(kind, lang) if kind else kind)
+        body = html.escape(title)
+        boardish = target.endswith(".md") or target.startswith(("tasks/", "results/"))
+        if boardish:
+            path = target if target.startswith("board/") else f"board/{target}"
+            href = _href(token, f"projects/{project}/fleets/{fleet}/{path}")
+            body = f'<a href="{_attr(href)}">{body}</a>'
+        approx = " · approx" if row.get("approx") else ""
+        return (
+            f'<li data-time="{html.escape(when, quote=True)}" '
+            f'data-kind="{html.escape(kind, quote=True)}">'
+            f'<time datetime="{html.escape(when, quote=True)}">{html.escape(when)}</time> '
+            f"{label} {body}{html.escape(approx)}</li>"
+        )
+
+    listing = "".join(item(row) for row in shown) or (
+        f"<li>{html.escape(word('none', lang))}</li>"
+    )
+    earlier = ""
+    if rest:
+        earlier = (
+            f"<details><summary>{html.escape(word('earlier', lang, n=str(len(rest))))}</summary>"
+            f"<ol>{''.join(item(row) for row in rest)}</ol></details>"
+        )
+    return (
+        f'<section id="timeline"><h2>{html.escape(word("timeline", lang))}</h2>'
+        f'<ol id="timeline-list">{listing}</ol>{earlier}</section>'
+    )
+
+
+def _fleet_detail(model: dict[str, Any], token: str, lang: str = "en") -> str:
     state = model["state"] or "—"
     rows = model.get("ask_rows") or []
     opened = [row for row in rows if row.get("state") != "answered"]
     first = (opened or rows or [{"id": ""}])[0]["id"]
     project, fleet = _quote_ids(model)
     decisions = _quote_html(
-        project, fleet, "status.md#decisions", model["decisions"], token
-    ) or "<p>None.</p>"
-    journal = _lines(model["journal"])
-    seats = _seats(model["seats"], token)
-    files = _files(model["files"], token)
+        project, fleet, "status.md#decisions", model["decisions"], token, lang
+    ) or f"<p>{html.escape(word('none', lang))}</p>"
+    journal = _lines(model["journal"], lang)
+    seats = _seats(model["seats"], token, lang)
+    files = _files(model["files"], token, lang)
     return (
-        '<details id="evidence" class="door"><summary>Evidence</summary>'
-        f'<p class="quiet">State  {html.escape(state)}</p>'
-        f"<h2>Decisions</h2>{decisions}"
-        f"<h2>Journal</h2>{journal}"
-        f"<h2>Questions</h2>{_fleet_questions(model, token, skip=first)}"
-        f"<h2>Seats</h2>{seats}"
-        f"<h2>Tokens</h2>{_meter(model['tokens'])}"
-        f"<h2>Board</h2>{files}"
-        f"{_attach_html(model.get('attach') or '')}"
+        "<details id=\"evidence\" class=\"door\">"
+        f"<summary>{html.escape(word('evidence', lang))}</summary>"
+        f'<p class="quiet">{html.escape(word("state_label", lang))}  {html.escape(state)}</p>'
+        f"<h2>{html.escape(word('decisions', lang))}</h2>{decisions}"
+        f"<h2>{html.escape(word('journal', lang))}</h2>{journal}"
+        f"<h2>{html.escape(word('questions', lang))}</h2>"
+        f"{_fleet_questions(model, token, skip=first, lang=lang)}"
+        f"<h2>{html.escape(word('seats', lang))}</h2>{seats}"
+        f"<h2>{html.escape(word('tokens', lang))}</h2>{_meter(model['tokens'], lang)}"
+        f"<h2>{html.escape(word('board', lang))}</h2>{files}"
+        f"{_attach_html(model.get('attach') or '', lang)}"
         "</details>"
         f'<details id="controls" class="door" data-project="{_attr(_crumb_label(model, 1))}"'
         f' data-fleet="{_attr(_crumb_label(model, 2))}">'
-        "<summary>Controls</summary>"
-        f"{_fleet_controls(model, token)}</details>"
+        f"<summary>{html.escape(word('controls', lang))}</summary>"
+        f"{_fleet_controls(model, token, lang)}</details>"
     )
 
 
@@ -277,16 +390,15 @@ def _button(
     return f'<button type="button" disabled{"".join(parts)}>{html.escape(label)}</button>'
 
 
-def _control_open(project: str, fleet: str, *, ident: bool = True) -> str:
+def _control_open(project: str, fleet: str, *, ident: bool = True, lang: str = "en") -> str:
     project_attr = html.escape(project, quote=True)
     fleet_attr = html.escape(fleet, quote=True)
     name = ' id="controls"' if ident else ""
-    head = "<h2>Controls</h2>" if ident else ""
+    head = f"<h2>{html.escape(word('controls', lang))}</h2>" if ident else ""
     return (
         f'<section{name} data-project="{project_attr}" data-fleet="{fleet_attr}">'
         f"{head}"
-        '<p class="quiet">A tap runs as you. Kill, archive, and anything this '
-        "fleet's mandate does not cover ask first.</p>"
+        f'<p class="quiet">{html.escape(word("tap_runs", lang))}</p>'
     )
 
 
@@ -299,16 +411,18 @@ def _control_script(token: str) -> str:
     )
 
 
-def _fleet_controls(model: dict[str, Any], token: str) -> str:
+def _fleet_controls(model: dict[str, Any], token: str, lang: str = "en") -> str:
     project = model["crumbs"][1]["label"]
     fleet = model["crumbs"][2]["label"]
     if model["paused"]:
-        toggle = _button("Resume fleet", "resume-fleet", confirm=bool(model["resume_confirm"]))
+        toggle = _button(
+            word("resume_fleet", lang), "resume-fleet", confirm=bool(model["resume_confirm"])
+        )
     else:
-        toggle = _button("Pause", "pause", confirm=bool(model["pause_confirm"]))
+        toggle = _button(word("pause", lang), "pause", confirm=bool(model["pause_confirm"]))
     roles = model["roles"]
     if not roles:
-        listing = "<p>None.</p>"
+        listing = f"<p>{html.escape(word('none', lang))}</p>"
     else:
         items = []
         for row in roles:
@@ -316,12 +430,12 @@ def _fleet_controls(model: dict[str, Any], token: str) -> str:
                 detail = html.escape(row["note"])
                 button = ""
             else:
-                shown = row["model"] or "harness default"
+                shown = row["model"] or word("harness_default", lang)
                 if row.get("effort"):
-                    shown += f", {row['effort']} effort"
+                    shown += word("effort_suffix", lang, effort=str(row["effort"]))
                 detail = html.escape(f"{row['harness']} / {shown}")
                 button = _button(
-                    f"Spawn {row['role']}",
+                    word("spawn_role", lang, role=str(row["role"])),
                     "spawn",
                     role=row["role"],
                     confirm=bool(row["confirm"]),
@@ -329,17 +443,19 @@ def _fleet_controls(model: dict[str, Any], token: str) -> str:
             items.append(f"<li>{html.escape(row['role'])} <span>{detail}</span> {button}</li>")
         listing = "<ul>" + "".join(items) + "</ul>"
     goal = (
-        '<p><label>Fleet <input id="goal-fleet" maxlength="128"></label> '
-        '<label>Goal <input id="goal-task" maxlength="4000"></label> '
-        + _button("Start a new goal", "fleet")
+        f'<p><label>{html.escape(word("fleet_label", lang))} '
+        '<input id="goal-fleet" maxlength="128"></label> '
+        f'<label>{html.escape(word("goal_heading", lang))} '
+        '<input id="goal-task" maxlength="4000"></label> '
+        + _button(word("start_goal", lang), "fleet")
         + "</p>"
     )
     return (
-        _control_open(project, fleet, ident=False)
+        _control_open(project, fleet, ident=False, lang=lang)
         + toggle
-        + "<h2>Spawn</h2>"
+        + f"<h2>{html.escape(word('spawn', lang))}</h2>"
         + listing
-        + "<h2>New goal</h2>"
+        + f"<h2>{html.escape(word('new_goal', lang))}</h2>"
         + goal
         + _control_script(token)
     )
@@ -354,9 +470,9 @@ def _seat_controls(model: dict[str, Any], token: str) -> str:
     return _control_open(chat["project"], chat["fleet"]) + buttons + _control_script(token)
 
 
-def _lines(rows: list[str]) -> str:
+def _lines(rows: list[str], lang: str = "en") -> str:
     if not rows:
-        return "<p>None.</p>"
+        return f"<p>{html.escape(word('none', lang))}</p>"
     return "<ul>" + "".join(f"<li>{html.escape(row)}</li>" for row in rows) + "</ul>"
 
 
@@ -373,38 +489,43 @@ def _questions(rows: list[dict[str, Any]], token: str) -> str:
     return "<ul>" + "".join(blocks) + "</ul>"
 
 
-def _seats(rows: list[dict[str, Any]], token: str) -> str:
+def _seats(rows: list[dict[str, Any]], token: str, lang: str = "en") -> str:
     if not rows:
-        return "<p>None.</p>"
+        return f"<p>{html.escape(word('none', lang))}</p>"
     items = []
     for row in rows:
         link = _anchor(token, row["target"], row["name"])
-        branch = row["branch"] or "no branch"
+        branch = row["branch"] or word("no_branch", lang)
         totals = row["tokens"]
         detail = (
-            f"{row['template']} {row['state']} {branch} "
-            f"in {totals['input']} out {totals['output']}"
+            f"{row['template']} {_seat_word(str(row['state']), lang)} {branch} "
+            f"{word('tokens_in', lang, n=str(totals['input']))} "
+            f"{word('tokens_out', lang, n=str(totals['output']))}"
         )
         items.append(f"<li>{link}<span>{html.escape(detail)}</span></li>")
     return "<ul>" + "".join(items) + "</ul>"
 
 
-def _files(rows: list[dict[str, str]], token: str) -> str:
+def _files(rows: list[dict[str, str]], token: str, lang: str = "en") -> str:
     if not rows:
-        return "<p>None.</p>"
+        return f"<p>{html.escape(word('none', lang))}</p>"
     items = "".join(f"<li>{_anchor(token, row['target'], row['path'])}</li>" for row in rows)
     return "<ul>" + items + "</ul>"
 
 
-def _attach_html(command: str) -> str:
+def _attach_html(command: str, lang: str = "en") -> str:
     if not command:
-        return "<h2>Attach</h2><p>No session yet.</p>"
+        return (
+            f"<h2>{html.escape(word('attach', lang))}</h2>"
+            f"<p>{html.escape(word('no_session', lang))}</p>"
+        )
     shown = html.escape(command)
     value = html.escape(command, quote=True)
     return (
-        "<h2>Attach</h2>"
+        f"<h2>{html.escape(word('attach', lang))}</h2>"
         f'<p class="mono">{shown}</p>'
-        f'<button type="button" data-copy="{value}">Copy attach command</button>'
+        f'<button type="button" data-copy="{value}">'
+        f"{html.escape(word('copy_attach', lang))}</button>"
     )
 
 
@@ -455,23 +576,38 @@ def _seat_href(token: str, project: str, fleet: str, name: str) -> str:
     return _href(token, f"projects/{project}/fleets/{fleet}/seats/{name}")
 
 
-_STATE_WORD = {"working": "Working", "idle": "Idle", "paused": "Paused", "dead": "Stopped"}
+def _seat_word(state: str, lang: str = "en") -> str:
+    codes = {
+        "working": "seat_working",
+        "idle": "seat_idle",
+        "paused": "seat_paused",
+        "dead": "seat_dead",
+    }
+    code = codes.get(state)
+    if code:
+        return word(code, lang)
+    return state or word("seat_unknown", lang)
 
 
-def _seat_word(state: str) -> str:
-    return _STATE_WORD.get(state, state or "Unknown")
+def _merge_label(item: dict[str, Any], lang: str) -> str:
+    into = str(item.get("into") or "")
+    if into:
+        return word("merge_into", lang, into=into)
+    return word("merge_approve", lang)
 
 
-def _fleet_questions(model: dict[str, Any], token: str, skip: str = "") -> str:
+def _fleet_questions(
+    model: dict[str, Any], token: str, skip: str = "", lang: str = "en"
+) -> str:
     """Open questions beyond the summary's first card, masked and actionable."""
 
     rows = [row for row in model.get("ask_rows") or [] if row["id"] != skip]
     if not rows:
-        return "<p>None.</p>"
-    return "".join(_question_card(row, token) for row in rows)
+        return f"<p>{html.escape(word('none', lang))}</p>"
+    return "".join(_question_card(row, token, lang) for row in rows)
 
 
-def _question_card(row: dict[str, Any], token: str) -> str:
+def _question_card(row: dict[str, Any], token: str, lang: str = "en") -> str:
     """One question: its ask, evidence, recommendation, options and words."""
 
     linked = bool(row.get("links"))
@@ -479,11 +615,11 @@ def _question_card(row: dict[str, Any], token: str) -> str:
         " " + _anchor(token, item["target"], item["path"] or item["target"])
         for item in row.get("links") or []
     )
-    why = _ask_line("Why", row.get("why")) if linked else ""
+    why = _ask_line(word("why", lang), row.get("why")) if linked else ""
     recommended = ""
     ident = html.escape(row["id"], quote=True)
     if row.get("state") == "answered":
-        reply = '<p data-answered="yes">answered, waiting for lead</p>'
+        reply = f'<p data-answered="yes">{html.escape(word("answered", lang))}</p>'
         if row.get("answer"):
             reply += f"<p>{html.escape(row['answer'])}</p>"
     else:
@@ -496,9 +632,10 @@ def _question_card(row: dict[str, Any], token: str) -> str:
         reply = (
             '<div class="reply">'
             f"{options}"
-            f'<label for="{words_id}">Or reply in words</label>'
+            f'<label for="{words_id}">{html.escape(word("or_reply", lang))}</label>'
             f'<textarea id="{words_id}" data-words="{ident}" rows="2"></textarea>'
-            f'<button type="button" data-send="{ident}">Send this reply</button>'
+            f'<button type="button" data-send="{ident}">'
+            f"{html.escape(word('send_reply', lang))}</button>"
             "</div>"
         )
     asked = html.escape(row.get("ask") or row["id"])
@@ -530,7 +667,12 @@ def _slug(text: str) -> str:
 
 
 def _quote_html(
-    project: str, fleet: str, path: str, lines: list[str], token: str
+    project: str,
+    fleet: str,
+    path: str,
+    lines: list[str],
+    token: str,
+    lang: str = "en",
 ) -> str:
     """Numbered lines and a sentence. Empty when there is nothing to send."""
 
@@ -549,12 +691,12 @@ def _quote_html(
         f'data-path="{path_attr}">'
         f'<ol class="pick">{items}</ol>'
         "<form>"
-        f'<label for="{start_id}">Lines from</label>'
+        f'<label for="{start_id}">{html.escape(word("lines_from", lang))}</label>'
         f'<input id="{start_id}" data-start type="number" min="1" inputmode="numeric"> '
-        f'<label for="{end_id}">Lines to</label>'
+        f'<label for="{end_id}">{html.escape(word("lines_to", lang))}</label>'
         f'<input id="{end_id}" data-end type="number" min="1" inputmode="numeric">'
-        '<label>Sentence <textarea rows="2"></textarea></label>'
-        '<button type="submit">Send</button>'
+        f'<label>{html.escape(word("sentence", lang))} <textarea rows="2"></textarea></label>'
+        f'<button type="submit">{html.escape(word("send", lang))}</button>'
         '<p data-note class="quiet"></p>'
         "</form></section>"
         f'<script src="quote.js?token={script}" type="module"></script>'

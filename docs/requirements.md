@@ -611,7 +611,7 @@ optional `replaces`.
 
 **Overview timeline.** One fleet's events, derived from files: `status`, `asked`, `answered`, `dispatched`, `returned`, `decided`, `seat` (`pause`, `renew`, `kill`), and `merged`. Each event has a time and, when it belongs to a task, that task's key. A return known only from a result file uses that file's modification time and marks `approx`. The timeline takes no live seat state. It writes nothing.
 
-**Overview read cache.** A later overview or brief read in the same process may reuse a file's text or parse while the path, modification time, size, inode, and change time are unchanged. A file changed in the last 2 seconds is read again. The cache is gone when the process ends, and it writes nothing.
+**Overview read cache.** A later overview or brief read in the same process may reuse a file's text or parse while the path, modification time, size, inode, and change time are unchanged. The kept parse does not keep a second copy of the file text. When that identity changes, the previous copy for that path is dropped. A file changed in the last 2 seconds is read again. One read checks each path at least once and may skip a later check of the same path in that read. A later read may also reuse a checkout's Git common directory while that checkout and its `.git` are unchanged, including a worktree's `gitdir` file and `commondir` when those are present. A missing `.git`, or a failed lookup, is not kept. The cache is gone when the process ends, and it writes nothing. Bridge start fills this cache on its own thread and does not wait for that fill. A `GET` or `HEAD` of `/v1/overview` that arrives while the fill is still running waits for the fill, then reads. The wait is at most 8 seconds. If the fill fails or the wait ends, the request still reads.
 
 **Status log** (`fleets/<id>/run/status.log`, append-only, mode 0600). After a seat turn, and after a joined lead's `foil mail wait` or the notice that ends its other commands except `foil brief` and `foil inbox`, Foil reads `status.md` and appends one JSON line when the cleaned `state`, `updated`, six optional fields, and questions differ from the last stored line, ignoring `time`. A missing `status.md` writes nothing. The line holds `time`, `updated`, `file`, `state`, `title`, `now`, `next`, `wait_on`, `check_at`, `result`, and at most 20 questions as `id` and `ask` cut at 200 characters. Credential-shaped text is stored as `""` (N5). No body text. The write holds `run/status.lock`. At 64 KiB the file becomes `status.log.1` and a new `status.log` starts. A line is never split. A symlink is refused. A failed write does not stop a runner. `foil brief`, `foil inbox`, and the Bridge do not write this file. A question's asked time is the earlier of `time` and `updated` on the first line that has the same id and ask. With no log, a read passes no asked time. When the log is behind, the asked time is not later than the last recorded line.
 
@@ -1139,26 +1139,82 @@ changed and the client lists again. `GET /v1/items` and
 `GET /v1/items/<id>` return `id` and `mtime` and no file bytes. A missing
 id is 404.
 
-The home is `GET /`. It opens on a summary across fleets, computed from
-files in a fixed order with no model (design rules 2 and 5): per fleet its
-state and what needs the human now. Navigation separates that summary from
-the conversation, plan, watches, modes, and notifications, so long text
-stays behind the summary. The states are `Working`, `Waiting for you`,
-`Paused`, `Stuck`, `Done`, and `State unavailable`, in one fixed precedence
-computed from the files: `Waiting for you` (an open human question, or a
-merge proposal for that fleet) beside the file state, then `Paused`, then
-`Stuck` (blocked, a stopped seat, an undelivered message, a merge refusal,
-a conflict, or an unaccepted lifecycle), then `Done`, then `Working` (a
-reported `working`, or a fresh registry), then `State unavailable` when
-there is no evidence. A fleet can read `Working` and `Waiting for you` at
-once; the question is the headline and the file state is shown beside it.
-Each state carries a mark and the word, so a mark alone never carries it.
-The summary shows the fleet count, a `Needs you` line with the number of
-open human questions and the first short ask with its fleet, then a grouped
-list in the fleets-list order below. Each row is one link to its fleet: the
-project once per group, the fleet, its mark and word, and one short reason.
-Tapping the ask opens that question. Seats, merge proposals, `Evidence`, and
-`Controls` are on the fleet page, not the home summary.
+The home is `GET /`. It opens on one row per goal, computed from files
+with no model (design rules 2 and 5). One fleet is one goal. A fleet with
+no `status.md`, no task, no mail, and no alive seat is not a goal and is
+left out; the overview counts those as `empty`. Navigation separates that
+home from the conversation, plan, watches, modes, and notifications, so
+long text stays behind it. The states, in this order, are `needs_you`,
+`stalled`, `unclear`, `moving`, `waiting`, and `finished`. Inside a group:
+`needs_you` and `stalled` oldest `since` first, `moving` newest
+`last.time` first, `waiting` soonest `check_at` first, `finished` newest
+first. In `needs_you`, reason `question` sorts before `followup`. Ties
+break on project, then fleet. Each state carries a mark and the word, so
+a mark alone never carries it. The page words for those states and their
+reasons live in one file, `words.js`: Chinese when the browser language
+starts with `zh`, otherwise English. Goal and task text stays as the lead
+wrote it. Light and dark follow the system. The home, top to bottom, is
+`Since you left` (hidden when empty), `Needs you` (question cards, then
+open merge approvals; `Nothing needs you.` when empty), then `Goals`. A
+row is one link to its fleet: title, project in quiet text, state mark
+and word, then the reason with a relative time, then `now`. The title,
+the project, the reason, `now`, and the running-seat line each take at
+most two lines. A check
+time still ahead reads as time remaining, not `just now`. A `moving`
+row also names running seats. Finished rows fold behind `Finished (N)`.
+No row shows raw board text, a rank number, or a `kind`. A refused
+`status.md` names the line and does not show a salvaged `now` or `next`.
+A question card
+on the home shows the short form of the ask: the first sentence, cut at a
+word boundary at 64 characters, the same `short_ask` rule as a goal
+title. The overview record keeps the ask whole. When that short form is
+not the whole ask, the card offers `Show full question`, and the answer
+controls stay behind that until the person opens it. A timeline entry
+and a `Since you left` row use that same short form. No list carries the
+long raw text. After an answer
+the card stays and shows `Answered, waiting for the lead` with the
+answer, until the lead removes the question from `status.md`.
+
+`Since you left` is stored in the browser, two keys of stamps taken from
+the server's `at`, not the device clock: `foil.last`, updated after each
+successful paint while the page is visible, and `foil.seen`, the `since`
+sent to the server. On load, and when the page becomes visible, if
+`at - foil.last` is 10 minutes or more, `foil.seen` is set to `foil.last`
+and the page loads. `Got it` sets `foil.seen` to the current `at`. A
+refresh does not clear the list, and a glance away does not start a new
+one. With nothing stored, the page uses 24 hours ago and asks
+`GET /v1/overview` once. When storage throws, it behaves as if nothing
+is stored. The count line is written in words, such as `2 changes` or
+`2 项变化`. A change whose text equals its title shows the title once.
+
+On the home tab, after a change event the page waits 1 second and loads
+once. Two loads never run together. If events came during a load, one
+more load runs after it. The page reloads every 60 seconds while visible,
+because `stalled` and `check_overdue` happen because time passed. Both
+stop when the page is hidden, and the page loads once when it returns.
+Conversation and More load `GET /v1/home` when first opened, then follow
+the same rule while they are the open tab. A question card is not
+repainted while its text box has text or focus. After a successful
+answer the card is painted again, even if the text box still held the
+reply. The first load shows `Loading.` in each section. A later load
+keeps the rows already shown. A failed reload keeps the last rows, dims
+them, and says when they are from. A 401 shows the existing re-pair
+message. A request over 10 seconds counts as failed. One `unclear` row
+never blocks the others.
+
+`GET /v1/overview` and `HEAD /v1/overview` use the same token, host, and
+origin checks as `GET /v1/home`. There is no new write route. The
+response is `at`, `goals`, `finished_more`, `empty`, `approvals`, and
+`changes`. `goals` holds the overview records plus `target`
+(`projects/<key>/fleets/<fleet>`). At most 20 finished ones are listed;
+`finished_more` counts the rest. Every text value is masked. `approvals`
+are the master's open merge proposals; they show with the questions and
+do not change a goal's state. `since` is optional. A wrong format is 400
+`foil: since is YYYY-MM-DDTHH:MM:SSZ`. Older than 7 days, or missing, is
+clamped to 7 days. In the future, `at` is used. `changes.items` are
+newest first, at most 30, each `time`, `project`, `fleet`, `title`,
+`kind`, and `text`. Kinds are `finished`, `asked`, `blocked`, `returned`,
+`decided`, `seat`, and `merged`. `changes.more` counts the rest.
 
 The conversation with the master is read from `<root>/master/mail/` on each
 request. A renew does not change that directory, so the same messages are
@@ -1175,8 +1231,9 @@ endpoint and keys. When the browser refuses, the page says
 `This browser did not subscribe. The switch is saved.`
 
 The page fits a 360 CSS pixel viewport with no horizontal scrolling, needs
-no hover and no zoom (body and input text at least 16 CSS pixels), and gives
-interactive controls tap targets of at least 44 CSS pixels. Navigation,
+no hover and no zoom (body, quiet, tab, crumb, and input text at least 16 CSS pixels), and gives
+interactive controls tap targets of at least 44 CSS pixels. The home also
+fits 320, 390, and 430 CSS pixels with no sideways scroll. Navigation,
 tabs, and disclosures carry their roles and state, a status is text and not
 color alone, and every form field carries a label.
 
@@ -1202,7 +1259,9 @@ and is not the offline page. A background refresh leaves a question
 field that has text, or that is focused, in place and does not blur it.
 One home read remembers each checkout's git common directory for that
 read and does not remember a path that was not a repository. The same
-read keeps the directory it first resolved. The next read asks again.
+read keeps the directory it first resolved. A later read reuses that
+directory while the checkout and its `.git` are unchanged, and asks
+again when either has changed.
 On one 32-project, 38-fleet shape a fresh process took about 42 seconds
 before this read and 11.2 to 12.8 seconds after. That is one sample.
 One grouping in it took 9.888 seconds, including 227 exact probes
@@ -1216,7 +1275,7 @@ process group still exists. A missing window, or a window that does not carry th
 does not parse the tail, and the tail does not decide that a turn is
 running. That tail is the pane. A harness session file is `foil-bridge transcript`.
 
-The same response includes `fleets`, `log`, and `watches`. `fleets` groups every fleet that has a registry by project. A group is ordered by its top inbox rank, then the project key. A fleet with no inbox item sorts after every fleet that has one. Within a group the same order applies, then the fleet id. A row has `fleet`, `rank` (absent as JSON `null`), `kind`, `title`, and `target`. A symlinked board or run has no inbox item. The title is masked. The same response carries `summary`: one entry per fleet with its `state` and `headline` (one of the six words above), `mark`, `reason`, `waiting`, its `seats` (name, role, and reported `state`), the recorded `next` step when `log.md` has one, its open-question `questions` count, the first open question's `id` (empty when none), and its `merge_targets` (the merge mail `id` and `into` per proposal, after a success this fleet recorded drops the proposal it spent), all from the same read. `state` is always the file state, and `headline` is `Waiting for you` when the fleet has an open human question or a live merge proposal, else `state`. A fleet's `state`, when present, is a string. `log` reads every fleet section of `log.md`, including one that starts past 8 KiB. A section starts with `## <project> <fleet>`, where the project word is a letter or digit followed by up to 63 letters, digits, and hyphens, and the fleet is a fleet id. `### Did` and `### Next` collect bullets, lines that start with `- `. A bullet over 400 characters is shown as the first 400. A heading that does not match is skipped. When the file is over 8 KiB, each section keeps every `### Next` bullet and the three newest `### Did` bullets. `truncated` is true when a line was left out. An empty or unreadable log, and a symlink, is `{truncated: false, fleets: []}`, and the page says `No plan.` `watches` is each removable line of `watches.md`: `- <id> <YYYY-MM-DDTHH:MM:SSZ> <what>`, with `id` a safe id and `what` one line of 1–200 characters and no control character. A line that does not match stays in the file and is not a row. The first id wins. `on` is masked. `POST /v1/watch` with exactly `{"id": "<id>"}` calls `foil master unwatch` as `user`. Any other body is 400 with `foil: unknown watch`. A refusal from that command is the same 400. `modes` is `nudge`, `pause`, `resume`, and `renew`, in that order, each `observe` or `act`. A kind is `act` when `## Act` in `mandate.md` lists it, and `observe` otherwise. `POST /v1/mode` with exactly `{"kind","mode"}` calls `foil master mode` as `user`. Any other body is 400 with `foil: unknown mode`. The page shows each kind and a button that switches it.
+The same response includes `fleets`, `log`, and `watches`. `fleets` groups every fleet that has a registry by project. A group is ordered by its top inbox rank, then the project key. A fleet with no inbox item sorts after every fleet that has one. Within a group the same order applies, then the fleet id. A row has `fleet`, `rank` (absent as JSON `null`), `kind`, `title`, and `target`. A symlinked board or run has no inbox item. The title is masked. The home tab does not read this response; Conversation and More do. `log` reads every fleet section of `log.md`, including one that starts past 8 KiB. A section starts with `## <project> <fleet>`, where the project word is a letter or digit followed by up to 63 letters, digits, and hyphens, and the fleet is a fleet id. `### Did` and `### Next` collect bullets, lines that start with `- `. A bullet over 400 characters is shown as the first 400. A heading that does not match is skipped. When the file is over 8 KiB, each section keeps every `### Next` bullet and the three newest `### Did` bullets. `truncated` is true when a line was left out. An empty or unreadable log, and a symlink, is `{truncated: false, fleets: []}`, and the page says `No plan.` `watches` is each removable line of `watches.md`: `- <id> <YYYY-MM-DDTHH:MM:SSZ> <what>`, with `id` a safe id and `what` one line of 1–200 characters and no control character. A line that does not match stays in the file and is not a row. The first id wins. `on` is masked. `POST /v1/watch` with exactly `{"id": "<id>"}` calls `foil master unwatch` as `user`. Any other body is 400 with `foil: unknown watch`. A refusal from that command is the same 400. `modes` is `nudge`, `pause`, `resume`, and `renew`, in that order, each `observe` or `act`. A kind is `act` when `## Act` in `mandate.md` lists it, and `observe` otherwise. `POST /v1/mode` with exactly `{"kind","mode"}` calls `foil master mode` as `user`. Any other body is 400 with `foil: unknown mode`. The page shows each kind and a button that switches it.
 
 A message whose file name is in neither `delivered` nor the running
 turn's `inflight` is queued, except a message from `master`. The page
@@ -1360,24 +1419,34 @@ above, which are `POST /v1/control`. Before text from a file, a journal line, a 
 transcript is shown, the credential masker runs. The page ends with
 `Secrets are masked as a best effort.`
 
-A project page lists each fleet that has a registry, in the home's fleets-list order. A fleet whose `run` is a symlink, or whose registry cannot be looked up, is not in that list. Each listed fleet is one link to that fleet, shown with the same state word
-and mark Home shows (`Working`, `Waiting for you`, `Paused`, `Stuck`,
-`Done`, or `State unavailable`) and the same short reason. An empty
-project says `No fleet.`
+A project page lists each goal of that project, in the home's overview
+order. A fleet with no `status.md`, no task, no mail, and no alive seat is
+left out, as on the home. Each listed fleet is one link to that fleet,
+shown with the same state word and mark Home shows (`Waiting for you`,
+`Moving`, `Waiting on others`, `Stopped`, `Finished`, or `Can't tell`) and
+the same short reason. An empty project says `No fleet.`
 
-A fleet page opens on a summary: the goal (two lines, with `Show full goal`
-when it is longer), the state above (with `Paused` when the fleet is
-paused), `Needs you` with the first open question directly linked to its
-card below, its seats with each name, role, and state, each pending merge
-as a row with its supplied target and `Merge this fleet`, then `All
-questions` when there is more than one, `Evidence` and `Controls`, and the
-recorded `Next` when `log.md` has one. From that summary, answering a
-waiting question takes two taps, and approving a merge or pausing
-(and resuming) the fleet takes one tap plus any confirmation the mandate
-requires. The merge row posts the existing `POST /v1/act`, not a new
-control. The summary is followed, not preceded, by the long detail: the
-`decisions` list from `status.md` when that front matter parses, or `None.`
-when it has none. Each decision is one numbered line. A range on that list
+A fleet page opens on a summary headed by the goal title, with the
+project and fleet as quiet text under it. Then the goal (two lines, with
+`Show full goal` when it is longer), the overview state and reason,
+`now`, `next`, `wait`, and `result` when those are set, `Needs you` with
+the first open question directly linked to its card below, its seats
+with each name, role, and state, each pending merge as a row with its
+supplied target and `Merge this fleet`, then `All questions` when there
+is more than one, `Evidence` and `Controls`. After that summary comes
+the timeline, newest first, grouped by day in the viewer's time zone,
+each entry showing the local clock such as `20:42`. Timeline kinds are
+`status`, `asked`, `answered`, `dispatched`, `returned`, `decided`,
+`seat`, and `merged`. The page shows 100, then `N earlier`. An entry
+for a task links to its task or result file. From that summary,
+answering a waiting question takes two taps, and approving a merge or
+pausing (and resuming) the fleet takes one tap plus any confirmation
+the mandate requires. The merge row posts the existing `POST /v1/act`,
+not a new control. The server-rendered goal page, including `Evidence`
+and `Controls`, takes its words from `Accept-Language` the same way the
+home takes them from the browser language. The long detail
+follows: the `decisions` list from `status.md` when that front matter
+parses, or `None.` when it has none. Each decision is one numbered line. A range on that list
 is the path `status.md#decisions`. It shows the latest 40 journal lines, or `None.` when the
 log is empty or cannot be read. A board that is a symlink, or a
 `status.md` that is a symlink or cannot be opened, contributes no goal,

@@ -17,7 +17,7 @@ import pytest
 from foil_bridge import auth
 from foil_bridge.qr import svg
 from foil_bridge.server import open_server
-from foil_bridge.watch import diff
+from foil_bridge.watch import diff, scan
 
 from foil.bridge_cmd import read_desk_token
 from foil.cli import main
@@ -352,16 +352,17 @@ def test_startup_succeeds_on_a_large_store_and_mail_does_not_walk_it(
     entered = threading.Event()
     release = threading.Event()
     walked: list[str] = []
-    real_walk = os.walk
+    real_scandir = os.scandir
 
-    def recording(top: str, **kwargs: object):
+    def recording(path: str | os.PathLike[str]):
         first = not entered.is_set()
         entered.set()
         if first:
             release.wait(timeout=10)
-        yield from _record_walk(real_walk, top, walked, **kwargs)
+        walked.append(str(path))
+        return real_scandir(path)
 
-    monkeypatch.setattr("foil_bridge.watch.os.walk", recording)
+    monkeypatch.setattr("foil_bridge.watch.os.scandir", recording)
     done: list[bool] = []
     servers: list[object] = []
     errors: list[BaseException] = []
@@ -439,12 +440,6 @@ def test_startup_succeeds_on_a_large_store_and_mail_does_not_walk_it(
             found.server_close()
 
 
-def _record_walk(real_walk, top: str, walked: list[str], **kwargs: object):
-    for dirpath, dirnames, filenames in real_walk(top, **kwargs):
-        walked.append(dirpath)
-        yield dirpath, dirnames, filenames
-
-
 def test_doctor_is_clear_when_the_page_answers_401(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -485,6 +480,191 @@ def test_doctor_is_clear_when_the_page_answers_401(
         ]
 
 
+def test_overview_refuses_a_missing_token_a_wrong_host_and_post(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        status, body = _request(port, "GET", "/v1/overview")
+        assert status == 401 and body == b""
+        status, body = _request(
+            port, "GET", "/v1/overview", token=token, headers={"Host": "evil.example"}
+        )
+        assert status == 403 and body == b""
+        status, body = _request(
+            port,
+            "POST",
+            "/v1/overview",
+            token=token,
+            headers=_origin(port),
+            body={},
+        )
+        assert status == 404 and body == b""
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        payload = json.loads(body)
+        assert set(payload) == {
+            "at",
+            "goals",
+            "finished_more",
+            "empty",
+            "approvals",
+            "changes",
+        }
+        status, body = _request(port, "HEAD", "/v1/overview", token=token)
+        assert status == 200 and body == b""
+        status, body = _request(port, "GET", "/v1/home", token=token)
+        assert status == 200
+        assert "summary" not in json.loads(body)
+
+
+def test_overview_since_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        status, body = _request(port, "GET", "/v1/overview?since=yesterday", token=token)
+        assert status == 400
+        assert json.loads(body)["error"] == "foil: since is YYYY-MM-DDTHH:MM:SSZ"
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        payload = json.loads(body)
+        at = payload["at"]
+        missing = payload["changes"]["since"]
+        status, body = _request(
+            port, "GET", "/v1/overview?since=2020-01-01T00:00:00Z", token=token
+        )
+        assert status == 200
+        old = json.loads(body)
+        assert old["changes"]["since"] == missing
+        future = "2099-01-01T00:00:00Z"
+        status, body = _request(port, "GET", f"/v1/overview?since={future}", token=token)
+        assert status == 200
+        ahead = json.loads(body)
+        assert ahead["changes"]["since"] == ahead["at"]
+        assert at.endswith("Z")
+
+
+def test_a_request_during_the_fill_waits_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request that arrives during the start fill shares that fill."""
+
+    from foil_bridge import overview as overview_mod
+
+    active = {"n": 0, "peak": 0}
+    lock = threading.Lock()
+    real = overview_mod.snapshot
+
+    def slow(since: str = "") -> dict:
+        with lock:
+            active["n"] += 1
+            active["peak"] = max(active["peak"], active["n"])
+        time.sleep(0.8)
+        try:
+            return real(since)
+        finally:
+            with lock:
+                active["n"] -= 1
+
+    monkeypatch.setattr(overview_mod, "snapshot", slow)
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        deadline = time.time() + 2
+        while active["n"] == 0 and time.time() < deadline:
+            time.sleep(0.01)
+        assert active["n"] == 1
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        assert json.loads(body)["goals"] == []
+        assert server.overview_filled.is_set()
+        assert active["peak"] == 1
+
+
+def test_overview_answers_when_the_start_fill_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed start fill still lets GET /v1/overview answer."""
+
+    from foil_bridge import overview as overview_mod
+
+    real = overview_mod.snapshot
+    calls = {"n": 0}
+
+    def boom(since: str = "") -> dict:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("fill failed")
+        return real(since)
+
+    monkeypatch.setattr(overview_mod, "snapshot", boom)
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        deadline = time.time() + 2
+        while not server.overview_filled.is_set() and time.time() < deadline:
+            time.sleep(0.01)
+        assert server.overview_filled.is_set()
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        assert status == 200
+        assert json.loads(body)["goals"] == []
+        assert calls["n"] >= 2
+
+
+def test_overview_answers_when_the_start_fill_hangs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A hung start fill still lets GET /v1/overview answer after the wait."""
+
+    from foil_bridge import overview as overview_mod
+    from foil_bridge import server as server_mod
+
+    started = threading.Event()
+    release = threading.Event()
+    real = overview_mod.snapshot
+    calls = {"n": 0}
+
+    def hang(since: str = "") -> dict:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            started.set()
+            release.wait(30)
+        return real(since)
+
+    monkeypatch.setattr(server_mod, "_OVERVIEW_FILL_WAIT", 0.2)
+    monkeypatch.setattr(overview_mod, "snapshot", hang)
+    with _serving(monkeypatch) as server:
+        port = server.server_address[1]
+        token = read_desk_token()
+        assert started.wait(2)
+        began = time.time()
+        status, body = _request(port, "GET", "/v1/overview", token=token)
+        elapsed = time.time() - began
+        release.set()
+        assert status == 200
+        assert json.loads(body)["goals"] == []
+        assert elapsed < 2
+        assert not server.overview_filled.is_set()
+
+
 def test_a_large_change_is_one_star() -> None:
     current = {f"files/{index}.txt": 1 for index in range(501)}
     assert diff({}, current) == ["*"]
+
+
+def test_scan_records_board_files_and_skips_symlinks(tmp_path: Path) -> None:
+    board = tmp_path / "projects" / "demo" / "fleets" / "main" / "board"
+    board.mkdir(parents=True)
+    note = board / "status.md"
+    note.write_text("ok\n", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+    (board / "linked.md").symlink_to(outside)
+    work = tmp_path / "projects" / "demo" / "worktrees" / "main"
+    work.mkdir(parents=True)
+    (work / "hidden.md").write_text("no\n", encoding="utf-8")
+    found = scan(tmp_path)
+    assert "projects/demo/fleets/main/board/status.md" in found
+    assert "projects/demo/fleets/main/board/linked.md" not in found
+    assert "projects/demo/worktrees/main/hidden.md" not in found

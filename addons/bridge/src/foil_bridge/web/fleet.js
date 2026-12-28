@@ -1,6 +1,12 @@
 const token = new URLSearchParams(location.search).get("token") || "";
 const root = document.querySelector("#controls");
 const seen = new Set();
+let word = (code) => String(code || "");
+let wordsReady = import("./words.js?token=" + encodeURIComponent(token))
+  .then((module) => {
+    word = (code, vars) => module.word(code, vars);
+  })
+  .catch(() => {});
 
 // The fetch starts here but is not awaited: a top-level await would leave the
 // buttons below unbound until recover.js arrived, and a tap is lost. A failed
@@ -103,7 +109,13 @@ function beside(button, text) {
   const row = button.parentElement;
   const note = row.querySelector("p");
   if (!note) return;
-  if (note.dataset.target === undefined) note.dataset.target = note.textContent;
+  if (note.dataset.target === undefined) {
+    note.dataset.target = note.textContent;
+    // A wider fallback font can wrap the target onto a second line. The
+    // refusal is often one line, so hold the height the row already had.
+    const held = note.getBoundingClientRect().height;
+    if (held) note.style.minHeight = held + "px";
+  }
   note.dataset.error = "yes";
   note.setAttribute("role", "status");
   note.textContent = text;
@@ -113,6 +125,7 @@ function restore(row) {
   const note = row.querySelector("p[data-error]");
   if (!note) return;
   note.textContent = note.dataset.target || "";
+  note.style.minHeight = "";
   delete note.dataset.error;
   note.removeAttribute("role");
 }
@@ -167,7 +180,9 @@ function answered(button) {
   for (const node of card.querySelectorAll("[data-answer], [data-send]")) node.remove();
   const note = document.createElement("p");
   note.dataset.answered = "yes";
-  note.textContent = "answered, waiting for lead";
+  note.textContent = word("answered") === "answered"
+    ? "Answered, waiting for the lead"
+    : word("answered");
   card.append(note);
 }
 
@@ -179,7 +194,11 @@ function goal() {
   button.addEventListener("click", () => {
     const open = text.classList.toggle("open");
     button.setAttribute("aria-expanded", open ? "true" : "false");
-    button.textContent = open ? "Hide full goal" : "Show full goal";
+    const hide = word("hide_full_goal");
+    const show = word("show_full_goal");
+    button.textContent = open
+      ? (hide === "hide_full_goal" ? "Hide full goal" : hide)
+      : (show === "show_full_goal" ? "Show full goal" : show);
   });
 }
 
@@ -198,7 +217,65 @@ for (const button of document.querySelectorAll("[data-send]")) {
   });
 }
 
-goal();
+document.documentElement.dataset.fleetBound = "1";
+const queued = window.__foilTapQueue;
+if (queued) {
+  window.__foilTapQueue = [];
+  for (const button of queued) {
+    if (button.isConnected) button.click();
+  }
+}
+
+function localClock(stamp) {
+  const date = new Date(stamp);
+  if (Number.isNaN(date.getTime())) return stamp;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return hh + ":" + mm;
+}
+
+function paintTimelineTimes() {
+  for (const node of document.querySelectorAll("#timeline time[datetime]")) {
+    const stamp = node.getAttribute("datetime") || "";
+    if (stamp) node.textContent = localClock(stamp);
+  }
+}
+
+function timelineDays() {
+  const list = document.querySelector("#timeline-list");
+  if (!list) return;
+  paintTimelineTimes();
+  const items = [...list.querySelectorAll("li[data-time]")];
+  if (!items.length) return;
+  const groups = [];
+  let current = "";
+  for (const item of items) {
+    const stamp = item.dataset.time || "";
+    const day = stamp ? new Date(stamp).toLocaleDateString() : "";
+    if (day !== current) {
+      current = day;
+      groups.push({ day, items: [] });
+    }
+    groups[groups.length - 1].items.push(item);
+  }
+  list.replaceChildren();
+  for (const group of groups) {
+    const wrap = document.createElement("li");
+    wrap.className = "timeline-day";
+    const heading = document.createElement("p");
+    heading.className = "quiet";
+    heading.textContent = group.day;
+    const inner = document.createElement("ol");
+    for (const item of group.items) inner.append(item);
+    wrap.append(heading, inner);
+    list.append(wrap);
+  }
+}
+
+wordsReady.then(() => {
+  goal();
+  timelineDays();
+});
 
 // Warm the fetch now, after every listener above is bound.
 recover();

@@ -106,13 +106,21 @@ if (openButton && closeButton && screen && term) {
   });
 }
 
+let word = (code) => (code === "copied" ? "Copied" : code === "copy_failed" ? "Copy failed" : code);
+const wordsReady = import("./words.js?token=" + encodeURIComponent(token))
+  .then((module) => {
+    word = (code) => module.word(code);
+  })
+  .catch(() => {});
+
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.addEventListener("click", async () => {
+    await wordsReady;
     try {
       await navigator.clipboard.writeText(button.dataset.copy || "");
-      button.textContent = "Copied";
+      button.textContent = word("copied");
     } catch {
-      button.textContent = "Copy failed";
+      button.textContent = word("copy_failed");
     }
   });
 }

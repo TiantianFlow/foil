@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +19,16 @@ from foil.journal import render as render_event
 from foil.lifecycle import seat_rows
 from foil.project import checkout_for_key, foil_root
 from foil.quote import decision_lines
-from foil.store import fleet_dir, load_registry
+from foil.store import (
+    fleet_dir,
+    load_registry,
+    read_is_dir,
+    read_is_file,
+    read_is_symlink,
+    read_token,
+)
 from foil_bridge import home
+from foil_bridge import overview as overview_page
 from foil_bridge.controls import needs_confirm, next_roles
 from foil_bridge.terminal import attach_command, owned_worktree
 from foil_bridge.transcript import LEVELS, NOTE, event_line, mask, read
@@ -59,11 +68,7 @@ def page(target: str, level: str = "summary") -> dict[str, Any] | None:
 def _fleets(described: dict[str, str], checkout: Path) -> dict[str, Any]:
     project = described["project"]
     key = foil_root(checkout).name
-    rows = []
-    for row in home.brief(home.directory())["fleets"]:
-        if row["project"] != key:
-            continue
-        rows.append(row)
+    rows = [row for row in overview_page.records() if row.get("project") == key]
     return {
         "kind": "fleets",
         "title": "Fleets",
@@ -78,7 +83,20 @@ def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
     key = foil_root(checkout).name
     directory = fleet_dir(checkout, fleet)
     goal, state, paused, decisions, questions = _status_view(checkout, key, fleet, directory)
-    shown = home.fleet_summary(home.directory(), key, fleet)
+    shown = overview_page.one(key, fleet, checkout) or {
+        "project": key,
+        "fleet": fleet,
+        "title": fleet,
+        "state": "unclear",
+        "reason": "error",
+        "now": None,
+        "next": "",
+        "wait": None,
+        "result": None,
+        "questions": [],
+        "target": f"projects/{key}/fleets/{fleet}",
+    }
+    trail = overview_page.fleet_timeline(key, fleet, checkout)
     try:
         registry = load_registry(checkout, fleet)
         rows = seat_rows(checkout, registry, fleet=fleet)
@@ -104,13 +122,15 @@ def _fleet(described: dict[str, str], checkout: Path) -> dict[str, Any]:
         )
     return {
         "kind": "fleet",
-        "title": fleet,
+        "title": str(shown.get("title") or fleet),
         "crumbs": _crumbs(project, fleet),
         "note": NOTE,
         "goal": goal,
         "state": state,
         "summary": shown,
-        "ask_rows": _ask_rows(shown["project"], shown["fleet"]),
+        "timeline": trail,
+        "merge_targets": home._merge_targets(home.directory(), key, fleet),
+        "ask_rows": _ask_rows(key, fleet),
         "paused": paused,
         "decisions": decisions,
         "journal": _journal(directory),
@@ -359,26 +379,50 @@ def _crumbs(*parts: str) -> list[dict[str, str]]:
     return crumbs
 
 
+_listings: threading.local = threading.local()
+
+
 def board_listing(board: Path) -> list[str]:
     """Board files, skipping a symlink, a dot name, or a name that is not UTF-8."""
 
+    token = read_token()
+    cache: dict[str, list[str]] | None = None
+    if token is not None:
+        held = getattr(_listings, "held", None)
+        if held is None or held[0] is not token:
+            held = (token, {})
+            _listings.held = held
+        cache = held[1]
+        key = str(board)
+        if key in cache:
+            return cache[key]
     try:
-        if board.is_symlink() or not board.is_dir():
-            return []
+        if read_is_symlink(board) or not read_is_dir(board):
+            found: list[str] = []
+        else:
+            found = []
+            for top, dirs, names in os.walk(
+                board, followlinks=False, onerror=lambda _err: None
+            ):
+                base = Path(top)
+                dirs[:] = [
+                    name
+                    for name in dirs
+                    if _name_ok(name) and not read_is_symlink(base / name)
+                ]
+                for name in names:
+                    path = base / name
+                    if not _name_ok(name) or read_is_symlink(path) or not read_is_file(path):
+                        continue
+                    relative = path.relative_to(board).as_posix()
+                    if all(_name_ok(part) for part in relative.split("/")):
+                        found.append(relative)
+            found = sorted(found, key=lambda item: (item != "status.md", item))
     except OSError:
-        return []
-    found = []
-    for top, dirs, names in os.walk(board, followlinks=False, onerror=lambda _err: None):
-        base = Path(top)
-        dirs[:] = [name for name in dirs if _name_ok(name) and not (base / name).is_symlink()]
-        for name in names:
-            path = base / name
-            if not _name_ok(name) or path.is_symlink() or not path.is_file():
-                continue
-            relative = path.relative_to(board).as_posix()
-            if all(_name_ok(part) for part in relative.split("/")):
-                found.append(relative)
-    return sorted(found, key=lambda item: (item != "status.md", item))
+        found = []
+    if cache is not None:
+        cache[str(board)] = found
+    return found
 
 
 def _name_ok(name: str) -> bool:

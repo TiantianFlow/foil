@@ -39,6 +39,7 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _read_memo: threading.local = threading.local()
 _fact_lock = threading.Lock()
 _facts: dict[tuple, Any] = {}
+_fact_latest: dict[tuple, tuple] = {}
 _FACT_CAP = 100_000
 _RECENT_NS = 2_000_000_000
 
@@ -132,6 +133,12 @@ def reading_files() -> bool:
     return _memo() is not None
 
 
+def read_token() -> object | None:
+    """The current read's memo, or None outside a read. Identity changes each read."""
+
+    return _memo()
+
+
 def _now_ns() -> int:
     return time.time_ns()
 
@@ -166,6 +173,12 @@ def _fact_put(key: tuple, info: os.stat_result, value: Any) -> None:
     with _fact_lock:
         if len(_facts) >= _FACT_CAP:
             _facts.clear()
+            _fact_latest.clear()
+        slot = (key[0], key[1], key[2])
+        previous = _fact_latest.get(slot)
+        if previous is not None and previous != key:
+            _facts.pop(previous, None)
+        _fact_latest[slot] = key
         _facts[key] = value
 
 
@@ -386,7 +399,7 @@ def fleet_ids(toplevel: Path) -> list[str]:
 
     directory = foil_root(toplevel) / "fleets"
     try:
-        if directory.is_symlink() or not directory.is_dir():
+        if read_is_symlink(directory) or not read_is_dir(directory):
             return []
         names = list(directory.iterdir())
     except OSError:
@@ -396,7 +409,7 @@ def fleet_ids(toplevel: Path) -> list[str]:
         if not FLEET_ID.fullmatch(path.name):
             continue
         try:
-            if path.is_symlink() or not _registry_present(path):
+            if read_is_symlink(path) or not _registry_present(path):
                 continue
         except OSError:
             continue
@@ -407,7 +420,11 @@ def fleet_ids(toplevel: Path) -> list[str]:
 def _registry_present(fleet: Path) -> bool:
     run = fleet / "run"
     registry = run / "registry.json"
-    return not run.is_symlink() and not registry.is_symlink() and registry.is_file()
+    return (
+        not read_is_symlink(run)
+        and not read_is_symlink(registry)
+        and read_is_file(registry)
+    )
 
 
 @contextmanager

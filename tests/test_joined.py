@@ -251,6 +251,18 @@ def test_leave_needs_a_fresh_handoff(
     assert "New for lead (1):" in brief
 
 
+def test_leave_accepts_a_handoff_when_the_wall_clock_is_ahead_of_the_file(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = time.time
+    monkeypatch.setattr("foil.joined.time.time", lambda: real() + 1.0)
+    _join(repo, capsys)
+    monkeypatch.setattr("foil.joined.time.time", real)
+    _handoff(repo)
+    assert main(["seat", "leave"]) == 0
+    assert load_registry(repo)["seats"]["lead"]["state"] == "killed"
+
+
 def test_a_blocking_wait_leaves_items_new_and_timeout_0_marks_them_seen(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

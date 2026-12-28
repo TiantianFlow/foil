@@ -29,6 +29,7 @@ from foil_bridge import (
     evidence,
     home,
     mcp,
+    overview,
     push,
     quote,
     settings,
@@ -61,8 +62,10 @@ _SHELL = {
     "/term.js": ("term.js", "text/javascript", "max-age=0"),
     "/controls.js": ("controls.js", "text/javascript", "max-age=0"),
     "/fleet.js": ("fleet.js", "text/javascript", "max-age=0"),
+    "/taps.js": ("taps.js", "text/javascript", "max-age=0"),
     "/quote.js": ("quote.js", "text/javascript", "max-age=0"),
     "/recover.js": ("recover.js", "text/javascript", "max-age=0"),
+    "/words.js": ("words.js", "text/javascript", "max-age=0"),
     "/offline": ("offline.html", "text/html", "max-age=0"),
 }
 _PAGE_POLICY = (
@@ -70,6 +73,8 @@ _PAGE_POLICY = (
     "connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+# A hung fill must not hold /v1/overview past the page's 10 s request limit.
+_OVERVIEW_FILL_WAIT = 8.0
 
 
 def _websocket(headers: object) -> bool:
@@ -130,6 +135,7 @@ class BridgeServer(ThreadingTCPServer):
     node: tuple[str, str] | None
     watch: Watcher
     stopped: threading.Event
+    overview_filled: threading.Event
 
     def shutdown(self) -> None:
         terminal.end_sessions()
@@ -288,6 +294,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/home" and method in {"GET", "HEAD"}:
             self._call(home.snapshot)
+            return
+        if path == "/v1/overview" and method in {"GET", "HEAD"}:
+            query = parse_qs(urlsplit(self.path).query)
+            since = (query.get("since") or [""])[-1]
+            self.server.overview_filled.wait(_OVERVIEW_FILL_WAIT)
+            self._call(lambda: overview.snapshot(since))
             return
         if path == "/v1/send" and method == "POST":
             self._send_message()
@@ -795,7 +807,8 @@ class Handler(BaseHTTPRequestHandler):
         level = (query.get("level") or ["summary"])[-1]
         try:
             model = evidence.page(target, level)
-            body = None if model is None else evidence_html(model, token)
+            lang = self.headers.get("Accept-Language", "")
+            body = None if model is None else evidence_html(model, token, lang)
         except (OSError, UnicodeDecodeError, UnicodeEncodeError, ValueError):
             self._send(404, b"")
             return
@@ -852,6 +865,7 @@ def open_server(port: int | None = None) -> BridgeServer:
     server.root = store_root()
     server.node = tailnet.tailnet()
     server.stopped = threading.Event()
+    server.overview_filled = threading.Event()
     server.watch = Watcher(server.root, interval())
     server.watch.start()
     server.push_thread = threading.Thread(
@@ -864,7 +878,22 @@ def open_server(port: int | None = None) -> BridgeServer:
         server.server_close()
         server.push_thread.join(timeout=2)
         raise FoilError("foil: bridge watcher did not start")
+    threading.Thread(
+        target=_warm_overview, args=(server,), name="foil-bridge-overview", daemon=True
+    ).start()
     return server
+
+
+def _warm_overview(server: BridgeServer) -> None:
+    """Fill the in-process read cache. Writes nothing. Start does not wait."""
+
+    try:
+        overview.snapshot()
+    except Exception:
+        pass
+    finally:
+        server.overview_filled.set()
+
 
 
 def _push_loop(stopped: threading.Event) -> None:

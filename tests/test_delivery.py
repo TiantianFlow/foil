@@ -265,7 +265,8 @@ def test_a_worker_cannot_pause_and_a_joined_lead_is_told_once(
     from foil_bridge.pages import evidence_html
 
     html = evidence_html(fleet_page({"project": "local", "fleet": "main"}, repo), "token").decode()
-    assert 'data-state="Paused"' in html
+    assert 'data-state="stalled"' in html
+    assert "Paused" in html
 
 
 def test_mail_wait_appends_printed_for_a_joined_lead(

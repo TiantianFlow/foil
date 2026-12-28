@@ -11,16 +11,29 @@
 <body class="phone">
 <main>
 <p class="mark">Foil</p>
-<p class="lede" id="lede">The conversation with the master on this machine.</p>
+<p class="lede" id="lede" hidden>The conversation with the master on this machine.</p>
 <div id="opened"></div>
 <section id="home-panel" class="panel" role="tabpanel" aria-labelledby="tab-home">
-<h1>Fleets</h1>
-<p class="summary loading" id="fleet-count">Loading.</p>
-<div class="needs loading" id="needs-you">Loading.</div>
-<div id="fleets"><p class="quiet loading">Loading.</p></div>
+<section id="since-you-left" hidden>
+<h1 id="since-heading">Since you left</h1>
+<p class="quiet loading" id="since-count">Loading.</p>
+<div id="since-items"></div>
+<button type="button" id="since-all" hidden>Show all</button>
+<button type="button" id="since-got-it">Got it</button>
+</section>
 <section>
-<h2>Questions</h2>
+<h1 id="needs-heading">Needs you</h1>
+<div class="needs loading" id="needs-you">Loading.</div>
 <div id="questions"><p class="quiet loading">Loading.</p></div>
+<div id="approvals"></div>
+</section>
+<section>
+<h1 id="goals-heading">Goals</h1>
+<div id="fleets"><p class="quiet loading">Loading.</p></div>
+<details id="finished-fold" hidden>
+<summary id="finished-summary">Finished (0)</summary>
+<div id="finished"></div>
+</details>
 </section>
 </section>
 <section id="conversation-panel" class="panel" role="tabpanel" aria-labelledby="tab-conversation" hidden>

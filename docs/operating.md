@@ -126,7 +126,7 @@ The previous goal's `board/status.md`, in the project folder the report prints, 
 
 ## Bridge preview
 
-The Bridge is an optional separate package, not published on PyPI, and installed from this repository's `addons/bridge` subdirectory. It serves one local page on `127.0.0.1` for mail, answers, and fleet controls, and it has not been exercised beyond the automated browser tests.
+The Bridge is an optional separate package, not published on PyPI, and installed from this repository's `addons/bridge` subdirectory. It serves one local page on `127.0.0.1`. The home is one row per goal: waiting for you, stopped, unclear, moving, waiting on others, or finished, with the reason under the row. A long question stays short until you open it. Conversation, answers, and fleet controls stay on that page. It has not been exercised beyond the automated browser tests.
 
 ## Limits
 
