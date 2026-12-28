@@ -239,19 +239,11 @@ def asked_since(fleet: Path, question_id: str, ask: str) -> str | None:
             return min(stamps) if stamps else None
     if not lines:
         return None
-    # The question is on the board and not yet in the log. Skip older answers.
-    current = snapshot(fleet)
-    if current:
-        stamp = _stamp(current.get("updated"))
-        if stamp:
-            return stamp
+    # The question is on the board and not yet in the log. The asked time
+    # cannot be later than the last recorded line: a later status.md write
+    # must not hide an answer that already arrived.
     last = lines[-1]
-    stamps = [
-        stamp
-        for stamp in (_stamp(last.get("time")), _stamp(last.get("updated")))
-        if stamp
-    ]
-    return max(stamps) if stamps else None
+    return _stamp(last.get("time")) or _stamp(last.get("updated")) or None
 
 
 def first_seen(fleet: Path, key: str, value: str) -> str:

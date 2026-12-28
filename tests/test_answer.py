@@ -212,3 +212,53 @@ def test_an_old_q1_answer_does_not_close_a_new_q1_before_the_log_catches_up(
     assert len(files) == 2
     texts = [path.read_text(encoding="utf-8") for path in files]
     assert any("new answer" in text for text in texts)
+
+
+def test_a_later_status_write_does_not_hide_an_answer_before_the_log_catches_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    _fleet(repo, _seat("lead", window="@1"))
+    board = foil_root(repo) / "fleets" / "main" / "board"
+    fleet = foil_root(repo) / "fleets" / "main"
+    lead = board / "mail" / "lead"
+    lead.mkdir(parents=True, exist_ok=True)
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: working\nupdated: 2026-11-01T12:00:00Z\n"
+        "questions: []\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    from datetime import UTC, datetime, timedelta
+
+    from foil.answer import quoted_answer
+    from foil.statuslog import asked_since, read_lines, record
+
+    record(fleet)
+    logged = read_lines(fleet)[-1]["time"]
+    logged_at = datetime.strptime(logged, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    answered = (logged_at + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    later = (logged_at + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = answered.replace("-", "").replace(":", "")
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\nupdated: 2026-12-01T12:00:00Z\n"
+        "questions:\n  - Ship the notes too?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    (lead / f"{stamp}-user-bbbbbbbb.md").write_text(
+        "---\ncontract: mail/v1\nfrom: user\nto: lead\n"
+        f"time: {answered}\n---\n\nquestion: q1\n\nnew answer\n",
+        encoding="utf-8",
+    )
+    (board / "status.md").write_text(
+        "---\ncontract: status/v1\nstate: blocked\n"
+        f"updated: {later}\n"
+        "questions:\n  - Ship the notes too?\n---\n## Mandate\nDone when: shipped.\n",
+        encoding="utf-8",
+    )
+    since = asked_since(fleet, "q1", "Ship the notes too?")
+    assert quoted_answer(board, "q1", since) == "new answer"
+    capsys.readouterr()
+    assert main(["answer", "q1", "second answer"]) == 0
+    files = _lead_mail(repo)
+    assert len(files) == 1
+    assert "second answer" not in files[0].read_text(encoding="utf-8")
