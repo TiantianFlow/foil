@@ -352,16 +352,17 @@ def test_startup_succeeds_on_a_large_store_and_mail_does_not_walk_it(
     entered = threading.Event()
     release = threading.Event()
     walked: list[str] = []
-    real_walk = os.walk
+    real_scandir = os.scandir
 
-    def recording(top: str, **kwargs: object):
+    def recording(path: str | os.PathLike[str]):
         first = not entered.is_set()
         entered.set()
         if first:
             release.wait(timeout=10)
-        yield from _record_walk(real_walk, top, walked, **kwargs)
+        walked.append(str(path))
+        return real_scandir(path)
 
-    monkeypatch.setattr("foil_bridge.watch.os.walk", recording)
+    monkeypatch.setattr("foil_bridge.watch.os.scandir", recording)
     done: list[bool] = []
     servers: list[object] = []
     errors: list[BaseException] = []
@@ -437,12 +438,6 @@ def test_startup_succeeds_on_a_large_store_and_mail_does_not_walk_it(
                 found.shutdown()
                 serve.join(5)
             found.server_close()
-
-
-def _record_walk(real_walk, top: str, walked: list[str], **kwargs: object):
-    for dirpath, dirnames, filenames in real_walk(top, **kwargs):
-        walked.append(dirpath)
-        yield dirpath, dirnames, filenames
 
 
 def test_doctor_is_clear_when_the_page_answers_401(
