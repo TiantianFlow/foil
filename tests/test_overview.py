@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -690,6 +691,12 @@ def test_collect_subprocesses_do_not_grow_with_seats(
     assert counts["tmux"] <= 2
 
 
+def _age_clock(monkeypatch: pytest.MonkeyPatch, seconds: int = 3) -> None:
+    later = time.time_ns() + seconds * 1_000_000_000
+    monkeypatch.setattr("foil.store._now_ns", lambda: later)
+    monkeypatch.setattr("foil.overview.time.time_ns", lambda: later)
+
+
 def test_a_same_size_rewrite_is_read_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -703,13 +710,334 @@ def test_a_same_size_rewrite_is_read_again(
 
     assert _read_file(task) == "# AAAA\n"
     goal(repo, "main", "demo", at=AT)
+    _age_clock(monkeypatch)
+    assert _read_file(task) == "# AAAA\n"
     before = task.stat()
     task.write_text("# BBBB\n", encoding="utf-8")
     os.utime(task, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert task.stat().st_mtime_ns == before.st_mtime_ns
     assert task.stat().st_size == before.st_size
+    _age_clock(monkeypatch)
     assert _read_file(task) == "# BBBB\n"
     goal(repo, "main", "demo", at=AT)
+
+
+def test_a_file_changed_in_the_last_two_seconds_is_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _status(board)
+    task = board / "tasks" / "fresh.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text("# fresh\n", encoding="utf-8")
+    from foil.overview import _read_file
+
+    opened = {"n": 0}
+    real = Path.open
+
+    def counted(self: Path, *args: object, **kwargs: object):
+        if self == task:
+            opened["n"] += 1
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    assert _read_file(task) == "# fresh\n"
+    first = opened["n"]
+    assert first >= 1
+    assert _read_file(task) == "# fresh\n"
+    assert opened["n"] > first
+    _age_clock(monkeypatch)
+    assert _read_file(task) == "# fresh\n"
+    aged = opened["n"]
+    assert _read_file(task) == "# fresh\n"
+    assert opened["n"] == aged
+
+
+def test_collect_reads_each_board_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead"), "builder-1": _seat("builder-1", "implementer")})
+    _status(board, questions="\n  - id: ask1\n    ask: Which reading?\n    owner: human\n")
+    _task(board, "t1", "builder-1")
+    when = AT - timedelta(minutes=5)
+    _write(
+        board / "mail" / "lead" / _mail_name(when, "user", "cccccccc"),
+        "---\ncontract: mail/v1\nfrom: user\nto: lead\n"
+        f"time: {when.strftime('%Y-%m-%dT%H:%M:%SZ')}\n---\n\n"
+        "question: ask1\nask: Which reading?\n\nkeep\n",
+    )
+    _write(
+        board / "mail" / "user" / _mail_name(when, "lead", "dddddddd"),
+        "---\ncontract: mail/v1\nfrom: lead\nto: user\n"
+        f"time: {when.strftime('%Y-%m-%dT%H:%M:%SZ')}\n---\n\nhello\n",
+    )
+    from foil.board import write_mail_at
+
+    write_mail_at(board, "user", "seat died.", "foil")
+    opened: dict[str, int] = {}
+    real = Path.open
+
+    def counted(self: Path, *args: object, **kwargs: object):
+        key = str(self)
+        opened[key] = opened.get(key, 0) + 1
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    collect(at=AT)
+    board_opens = {path: n for path, n in opened.items() if str(board) in path}
+    assert board_opens
+    assert all(n == 1 for n in board_opens.values())
+
+
+def test_two_names_for_one_file_are_read_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    task = board / "tasks" / "alias.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text("# alias\n", encoding="utf-8")
+    other = board / "tasks" / "alias-link.md"
+    os.link(task, other)
+    from foil.overview import reading
+    from foil.store import remembered_text
+
+    opened = {"n": 0}
+    real = Path.open
+
+    def counted(self: Path, *args: object, **kwargs: object):
+        if self in {task, other}:
+            opened["n"] += 1
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    with reading():
+        assert remembered_text(task) == "# alias\n"
+        assert remembered_text(other) == "# alias\n"
+    assert opened["n"] == 1
+
+
+def test_collect_checks_each_board_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead")})
+    _status(board)
+    _task(board, "t1", "lead")
+    task = board / "tasks" / "t1.md"
+    seen = {"n": 0}
+    real_stat = Path.stat
+    real_lstat = Path.lstat
+
+    def counted_stat(self: Path, *, follow_symlinks: bool = True):
+        if self == task and follow_symlinks:
+            seen["n"] += 1
+        return real_stat(self, follow_symlinks=follow_symlinks)
+
+    def counted_lstat(self: Path):
+        if self == task:
+            seen["n"] += 1
+        return real_lstat(self)
+
+    monkeypatch.setattr(Path, "stat", counted_stat)
+    monkeypatch.setattr(Path, "lstat", counted_lstat)
+    collect(at=AT)
+    assert seen["n"] == 1
+
+
+def test_a_resolved_alias_is_read_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    task = board / "tasks" / "alias.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text("# alias\n", encoding="utf-8")
+    linked = tmp_path / "board-link"
+    linked.symlink_to(board)
+    other = linked / "tasks" / "alias.md"
+    from foil.overview import reading
+    from foil.store import remembered_text
+
+    opened = {"n": 0}
+    real = Path.open
+
+    def counted(self: Path, *args: object, **kwargs: object):
+        if self.name == "alias.md":
+            opened["n"] += 1
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    with reading():
+        assert remembered_text(task) == "# alias\n"
+        assert remembered_text(other) == "# alias\n"
+    assert opened["n"] == 1
+
+
+def test_brief_indexes_each_delivery_log_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead")})
+    _status(board)
+    folder = board / "mail" / "builder-1"
+    folder.mkdir(parents=True, exist_ok=True)
+    for index in range(4):
+        name = f"20200101T0000{index:02d}Z-lead-{index:08x}.md"
+        (folder / name).write_text(
+            "---\ncontract: mail/v1\nfrom: lead\nto: builder-1\n"
+            "time: 2020-01-01T00:00:00Z\n---\n\nwork\n",
+            encoding="utf-8",
+        )
+    from foil import mail_ops
+    from foil.inbox import collect_brief
+
+    calls = {"n": 0}
+    real = mail_ops.read_log
+
+    def counted(fleet: Path, seat: str):
+        calls["n"] += 1
+        return real(fleet, seat)
+
+    monkeypatch.setattr(mail_ops, "read_log", counted)
+    collect_brief(repo, ["main"], "demo")
+    assert calls["n"] == 1
+
+
+def test_stale_parse_does_not_hide_a_rewritten_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead"), "builder-1": _seat("builder-1", "implementer")})
+    _status(board)
+    task = board / "tasks" / "t1.md"
+    _write(
+        task,
+        "---\ncontract: task/v1\nid: t1\nowner: builder-1\nstate: open\n"
+        "acceptance: ok\n---\n# Old title\n",
+    )
+    _dispatch(board, "builder-1", "t1", AT - timedelta(minutes=10))
+    _rows(monkeypatch, {"lead": "idle", "builder-1": "working"})
+    from foil.overview import _parsed, _read_file, goal
+
+    _age_clock(monkeypatch)
+    text = _read_file(task)
+    assert text is not None
+    _parsed(task, text)
+    _write(
+        task,
+        "---\ncontract: task/v1\nid: t1\nowner: builder-1\nstate: open\n"
+        "acceptance: ok\n---\n# Newer title\n",
+    )
+    _age_clock(monkeypatch)
+    _parsed(task, text)
+    record = goal(repo, "main", "demo", at=AT)
+    assert [item["title"] for item in record["running"]] == ["Newer title"]
+
+
+def test_unread_mail_with_bad_bytes_after_the_front_still_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead")})
+    _status(board)
+    when = AT - timedelta(minutes=5)
+    path = board / "mail" / "user" / _mail_name(when, "lead", "bbbbbbbb")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    head = (
+        "---\ncontract: mail/v1\nfrom: lead\nto: user\n"
+        f"time: {when.strftime('%Y-%m-%dT%H:%M:%SZ')}\n---\n\n"
+    ).encode()
+    path.write_bytes(head + b"x" * 9000 + b"\xff")
+    record = collect(at=AT)[0]
+    assert any(item["kind"] == "mail" for item in record["alerts"])
+    from foil.inbox import collect as inbox_collect
+
+    items = inbox_collect(repo, ["main"], "demo")
+    assert any(item["kind"] == "mail" for item in items)
+
+
+def test_unread_crlf_mail_still_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _registry(repo, {"lead": _seat("lead", "lead")})
+    _status(board)
+    when = AT - timedelta(minutes=5)
+    path = board / "mail" / "user" / _mail_name(when, "lead", "eeeeeeee")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(
+        (
+            "---\r\ncontract: mail/v1\r\nfrom: lead\r\nto: user\r\n"
+            f"time: {when.strftime('%Y-%m-%dT%H:%M:%SZ')}\r\n---\r\n\r\nhello\r\n"
+        ).encode()
+    )
+    record = collect(at=AT)[0]
+    assert any(item["kind"] == "mail" for item in record["alerts"])
+    from foil.inbox import collect as inbox_collect
+
+    items = inbox_collect(repo, ["main"], "demo")
+    assert any(item["id"] == f"mail:mail/user/{path.name}" for item in items)
+
+
+class _FrozenStat:
+    def __init__(self, info: os.stat_result, **fields: int) -> None:
+        self._info = info
+        self._fields = fields
+
+    def __getattr__(self, name: str) -> int:
+        if name in self._fields:
+            return self._fields[name]
+        return getattr(self._info, name)
+
+
+def test_a_new_inode_is_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, monkeypatch)
+    board = _board(repo)
+    _status(board)
+    task = board / "tasks" / "inode.md"
+    task.parent.mkdir(parents=True, exist_ok=True)
+    task.write_text("# AAAA\n", encoding="utf-8")
+    from foil.overview import _read_file
+    from foil.store import read_lstat
+
+    _age_clock(monkeypatch)
+    assert _read_file(task) == "# AAAA\n"
+    before = task.lstat()
+    other = board / "tasks" / "inode-new.md"
+    other.write_text("# BBBB\n", encoding="utf-8")
+    os.replace(other, task)
+    os.utime(task, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = task.lstat()
+    assert after.st_size == before.st_size
+    assert after.st_ino != before.st_ino
+    real = read_lstat
+
+    def frozen(path: Path) -> os.stat_result:
+        info = real(path)
+        if path == task:
+            return _FrozenStat(  # type: ignore[return-value]
+                info,
+                st_mtime_ns=before.st_mtime_ns,
+                st_ctime_ns=before.st_ctime_ns,
+                st_size=before.st_size,
+            )
+        return info
+
+    monkeypatch.setattr("foil.store.read_lstat", frozen)
+    monkeypatch.setattr("foil.overview.read_lstat", frozen)
+    _age_clock(monkeypatch)
+    assert _read_file(task) == "# BBBB\n"
 
 
 def test_timeline_linked_board_is_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

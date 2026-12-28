@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -47,6 +48,10 @@ from foil.store import (
     fleet_dir,
     fleet_ids,
     load_registry,
+    read_is_dir,
+    read_is_file,
+    read_is_symlink,
+    read_lstat,
     remembered_reads,
     remembered_text,
 )
@@ -133,14 +138,47 @@ def _log_lines(directory: Path) -> list[dict[str, Any]]:
     return logs[key]
 
 
+_front_lock = threading.Lock()
+_fronts: dict[tuple, Any] = {}
+_FRONT_CAP = 100_000
+_RECENT_NS = 2_000_000_000
+
+
+def _front_info(path: Path) -> tuple[tuple, bool] | None:
+    try:
+        info = read_lstat(path)
+    except OSError:
+        return None
+    key = (str(path), info.st_mtime_ns, info.st_size, info.st_ino, info.st_ctime_ns)
+    recent = time.time_ns() - max(info.st_mtime_ns, info.st_ctime_ns) < _RECENT_NS
+    return key, recent
+
+
 def _parsed(path: Path, text: str) -> Any:
     cache = getattr(_read, "parsed", None)
-    if cache is None:
-        return parse_front(text)
     key = str(path)
-    if key not in cache:
-        cache[key] = parse_front(text)
-    return cache[key]
+    if cache is not None and key in cache:
+        stored = cache[key]
+        if stored[0] == text:
+            return stored[1]
+    found = _front_info(path)
+    front = None
+    if found is not None and not found[1]:
+        with _front_lock:
+            stored = _fronts.get(found[0])
+        if isinstance(stored, tuple) and stored[0] == text:
+            front = stored[1]
+    if front is None:
+        front = parse_front(text)
+        again = _front_info(path)
+        if found is not None and again is not None and not again[1] and again[0] == found[0]:
+            with _front_lock:
+                if len(_fronts) >= _FRONT_CAP:
+                    _fronts.clear()
+                _fronts[found[0]] = (text, front)
+    if cache is not None:
+        cache[key] = (text, front)
+    return front
 
 
 def _windows() -> dict[str, tuple[str, str, str]] | None:
@@ -254,16 +292,16 @@ def _age(stamp: str, at: datetime) -> float | None:
 
 def _file_stamp(path: Path) -> str:
     try:
-        return _stamp_of(datetime.fromtimestamp(path.stat().st_mtime, UTC))
+        return _stamp_of(datetime.fromtimestamp(read_lstat(path).st_mtime, UTC))
     except OSError:
         return ""
 
 
 def _read_file(path: Path) -> str | None:
     try:
-        if path.is_symlink() or not path.is_file():
+        if read_is_symlink(path) or not read_is_file(path):
             return None
-        if path.stat().st_size > STATUS_CAP:
+        if read_lstat(path).st_size > STATUS_CAP:
             return None
         return remembered_text(path)
     except (OSError, UnicodeDecodeError):
@@ -334,7 +372,7 @@ def _alert(kind: str, text: str) -> dict[str, str]:
 
 def _list_md(directory: Path) -> list[Path]:
     try:
-        if directory.is_symlink() or not directory.is_dir():
+        if read_is_symlink(directory) or not read_is_dir(directory):
             return []
         return sorted(path for path in directory.iterdir() if path.suffix == ".md")
     except OSError:
@@ -344,7 +382,7 @@ def _list_md(directory: Path) -> list[Path]:
 def _walk_md(directory: Path) -> list[Path]:
     found: list[Path] = []
     try:
-        if directory.is_symlink() or not directory.is_dir():
+        if read_is_symlink(directory) or not read_is_dir(directory):
             return []
         for path in directory.rglob("*.md"):
             found.append(path)
@@ -389,7 +427,7 @@ def _results(board: Path, aliases: dict[str, str]) -> dict[str, dict[str, str]]:
     found: dict[str, dict[str, str]] = {}
     root = board / "results"
     for path in _walk_md(root):
-        if path.is_symlink():
+        if read_is_symlink(path):
             continue
         text = _read_file(path)
         if text is None:
@@ -423,13 +461,17 @@ def _messages(board: Path) -> list[dict[str, Any]]:
     try:
         boxes = (
             []
-            if mail_root.is_symlink() or not mail_root.is_dir()
+            if read_is_symlink(mail_root) or not read_is_dir(mail_root)
             else list(mail_root.iterdir())
         )
     except OSError:
         boxes = []
     for mailbox in boxes:
-        if mailbox.is_symlink() or not mailbox.is_dir() or not SAFE_ID.fullmatch(mailbox.name):
+        if (
+            read_is_symlink(mailbox)
+            or not read_is_dir(mailbox)
+            or not SAFE_ID.fullmatch(mailbox.name)
+        ):
             continue
         for path in _list_md(mailbox):
             named = mail_from(board, mailbox.name, path.name)
@@ -457,13 +499,17 @@ def _messages(board: Path) -> list[dict[str, Any]]:
     try:
         rooms = (
             []
-            if room_root.is_symlink() or not room_root.is_dir()
+            if read_is_symlink(room_root) or not read_is_dir(room_root)
             else list(room_root.iterdir())
         )
     except OSError:
         rooms = []
     for directory in rooms:
-        if directory.is_symlink() or not directory.is_dir() or not _ROOM_ID.match(directory.name):
+        if (
+            read_is_symlink(directory)
+            or not read_is_dir(directory)
+            or not _ROOM_ID.match(directory.name)
+        ):
             continue
         for path in _list_md(directory):
             if path.name != f"{directory.name}.md" and not _ROOM_CHILD.match(path.name):
@@ -757,7 +803,7 @@ def _goal_record(
     directory = fleet_dir(root, fleet) if directory is None else directory
     board = directory / "board"
     record = _blank(project, fleet)
-    if board.is_symlink() or (directory / "run").is_symlink():
+    if read_is_symlink(board) or read_is_symlink(directory / "run"):
         record["state"], record["reason"] = "unclear", "linked"
         record["status_file"] = "linked"
         return record
@@ -1127,7 +1173,7 @@ def timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
 def _timeline(root: Path, fleet: str) -> list[dict[str, Any]]:
     directory = fleet_dir(root, fleet)
     board = directory / "board"
-    if board.is_symlink() or (directory / "run").is_symlink():
+    if read_is_symlink(board) or read_is_symlink(directory / "run"):
         return []
     status = _status_view(board, directory, datetime.now(UTC))
     tasks, aliases = _tasks(board)
@@ -1430,7 +1476,7 @@ def changes(records: list[dict[str, Any]], since: str) -> list[dict[str, Any]]:
             try:
                 directory = folder / "fleets" / fleet
                 board = directory / "board"
-                if board.is_symlink() or (directory / "run").is_symlink():
+                if read_is_symlink(board) or read_is_symlink(directory / "run"):
                     continue
                 tasks, aliases = _tasks(board)
                 results = _results(board, aliases)
