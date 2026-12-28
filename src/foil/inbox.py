@@ -20,7 +20,17 @@ from foil.journal import render as render_event
 from foil.mail_ops import undelivered
 from foil.merge import overlaps, recorded_refusal
 from foil.project import foil_root, project_record, store_root
-from foil.store import SAFE_ID, SCHEMA_VERSION, fleet_dir, fleet_ids, load_registry, remembered_text
+from foil.store import (
+    SAFE_ID,
+    SCHEMA_VERSION,
+    fleet_dir,
+    fleet_ids,
+    load_registry,
+    read_is_file,
+    read_is_symlink,
+    read_lstat,
+    remembered_text,
+)
 
 JOURNAL_TAIL = 5
 STATUS_CAP = 1024 * 1024
@@ -178,13 +188,13 @@ def _read_status(board: Path, read: dict[str, Any] | None = None) -> tuple[Any, 
 
     path = board / "status.md"
     try:
-        if path.is_symlink():
+        if read_is_symlink(path):
             _note(read, "linked")
             return None, "", None
-        if not path.is_file():
+        if not read_is_file(path):
             _note(read, "absent")
             return None, "", None
-        if path.stat().st_size > STATUS_CAP:
+        if read_lstat(path).st_size > STATUS_CAP:
             _note(read, "oversized")
             return None, "", None
         text = remembered_text(path)

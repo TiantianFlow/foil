@@ -17,6 +17,9 @@ from foil.store import (
     fleet_dir,
     fleet_ids,
     in_seat,
+    read_is_dir,
+    read_is_file,
+    read_is_symlink,
     remembered_text,
 )
 
@@ -143,24 +146,21 @@ def _first_quote(
     mail_dir = board / "mail"
     directory = mail_dir / "lead"
     if (
-        mail_dir.is_symlink()
-        or directory.is_symlink()
-        or not directory.is_dir()
+        read_is_symlink(mail_dir)
+        or read_is_symlink(directory)
+        or not read_is_dir(directory)
         or not directory.resolve().is_relative_to(mail_dir.resolve())
     ):
         return None
-    mail_root = mail_dir.resolve()
     first_name = ""
     first: tuple[str, str] | None = None
     prefix = f"question: {question_id}"
     wanted = None if ask is None else " ".join(str(ask).split())
     for path in directory.glob("*.md"):
         named = mail_name(path.name)
-        if named is None or named[1] != "user" or path.is_symlink() or not path.is_file():
+        if named is None or named[1] != "user" or read_is_symlink(path) or not read_is_file(path):
             continue
         if since and named[0] < since:
-            continue
-        if not path.resolve().is_relative_to(mail_root):
             continue
         try:
             text = remembered_text(path)

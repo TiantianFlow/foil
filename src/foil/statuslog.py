@@ -12,7 +12,14 @@ from typing import Any
 from foil.errors import FoilError
 from foil.front import parse_front
 from foil.inbox import STATUS_CAP, _line, _questions, _stamp
-from foil.store import exclusive_lock, remembered_bytes, scan
+from foil.store import (
+    exclusive_lock,
+    read_is_file,
+    read_is_symlink,
+    read_lstat,
+    remembered_bytes,
+    scan,
+)
 
 LIMIT = 64 * 1024
 ASK_CAP = 200
@@ -149,11 +156,11 @@ def salvage(raw: str) -> dict[str, str]:
 
 def _read_lines(path: Path) -> list[dict[str, Any]]:
     try:
-        if path.is_symlink() or path.parent.is_symlink():
+        if read_is_symlink(path) or read_is_symlink(path.parent):
             raise FoilError("foil: refusing symlink")
-        if not path.is_file():
+        if not read_is_file(path):
             return []
-        if path.stat().st_size > LIMIT:
+        if read_lstat(path).st_size > LIMIT:
             raise FoilError("foil: status log cannot be read")
         raw_lines = remembered_bytes(path).splitlines()
     except OSError as exc:

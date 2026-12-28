@@ -11,7 +11,14 @@ from pathlib import Path
 from typing import Any
 
 from foil.errors import FoilError
-from foil.store import exclusive_lock, remembered_bytes, scan
+from foil.store import (
+    exclusive_lock,
+    read_is_file,
+    read_is_symlink,
+    read_lstat,
+    remembered_bytes,
+    scan,
+)
 
 LIMIT = 64 * 1024
 TEXT_LIMIT = 400
@@ -71,11 +78,11 @@ def _paths(fleet: Path) -> tuple[Path, Path]:
 
 def _events(path: Path) -> list[dict[str, Any]]:
     try:
-        if path.is_symlink() or path.parent.is_symlink():
+        if read_is_symlink(path) or read_is_symlink(path.parent):
             raise FoilError("foil: refusing symlink")
-        if not path.is_file():
+        if not read_is_file(path):
             return []
-        if path.stat().st_size > LIMIT:
+        if read_lstat(path).st_size > LIMIT:
             raise FoilError("foil: journal cannot be read")
         raw_lines = remembered_bytes(path).splitlines()
     except OSError as exc:

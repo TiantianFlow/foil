@@ -63,10 +63,12 @@ def home_read() -> Iterator[None]:
         yield
         return
     _common_memo.dirs = {}
+    _common_memo.roots = {}
     try:
         yield
     finally:
         _common_memo.dirs = None
+        _common_memo.roots = None
 
 
 def require_host_tools() -> None:
@@ -150,11 +152,24 @@ def foil_root(toplevel: Path) -> Path:
     build a folder without running ``init``.
     """
 
+    memo = getattr(_common_memo, "roots", None)
+    key = str(toplevel)
+    if memo is not None and key in memo:
+        stored = memo[key]
+        if isinstance(stored, BaseException):
+            raise stored
+        return stored
     try:
         common = _common_dir(toplevel)
     except FoilError:
-        return toplevel / FOIL_DIRNAME
-    return store_root() / "projects" / project_key(common)
+        found = toplevel / FOIL_DIRNAME
+        if memo is not None:
+            memo[key] = found
+        return found
+    found = store_root() / "projects" / project_key(common)
+    if memo is not None:
+        memo[key] = found
+    return found
 
 
 def project_record(root: Path) -> dict[str, str]:
